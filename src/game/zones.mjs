@@ -1,0 +1,249 @@
+import { V, clamp, decay, lerp, smooth } from "../shared.mjs";
+
+// Anatomical left is +X on a rig facing +Z. Keep it independent of the
+// camera and orbit direction, including when the player crosses behind.
+export const parts = ["Nape", "Left leg", "Right leg", "Left arm", "Right arm", "Face"];
+export const sideOf = (zone) => (zone & 1 ? 1 : -1);
+export const regionOf = (zone) => (zone === 5 ? "face" : zone >= 3 ? "arm" : zone ? "leg" : "nape");
+export const blocksWith = (e, zone) => (zone === 3 || zone === 4) && e.guard?.side === sideOf(zone);
+export const downed = (e) => !!e?.hp && !!(e.fall || e.pose.rise);
+export const guidedPoint = (p, e) => (p.zone ? p.zonePoint : e.nape);
+export function strength(e, zone) {
+  if (!zone) return e.maxHp;
+  if (e.normal || zone === 5 || blocksWith(e, zone)) return 1;
+  const heavy = e.id === "armored" || e.id === "colossal";
+  return zone <= 2 ? (heavy ? 3 : 2) : heavy ? 2 : 1;
+}
+export function integrity(e, zone) {
+  if (!zone) return e.hp;
+  return Math.max(1, strength(e, zone) - (e.wounds?.[zone] || 0));
+}
+
+export function selectPart(g, input) {
+  const { p, e } = g;
+  if (p.pass || !e?.hp || g.next || g.down || g.you || g.trial || g.swarm?.shift) return;
+  const n = parts.length;
+  const reset = input.nape || input.skill || downed(e) || p.queue;
+  if (!reset && !input.part) return;
+  // From the nape, make the covering hand the first forward choice.
+  // Swap its slot with the leg instead of skipping a target in the cycle.
+  const hand = e.guard && !e.guard.done ? (e.guard.side > 0 ? 3 : 4) : 1;
+  const slot = (i) => (i === 1 ? hand : i === hand ? 1 : i);
+  const zone = reset ? 0 : slot((slot(p.zone) + Math.sign(input.part) + n) % n);
+  if (p.zone === zone) return;
+  p.zone = zone;
+  p.ready = p.precision = false;
+  p.focus = p.contact = p.intent = 0;
+  if (g.swarm) g.swarm.manualUntil = g.time + 3;
+  if (!input.skill) g.emit("zone", null, zone, parts[zone]);
+}
+
+const tmp = new V();
+// A four-metre lock can straddle a narrow roof corner or a trunk.
+// Use the same solid heights as movement before advertising a strike.
+export function clearLane(district, from, to, radius = 0.08) {
+  const n = Math.ceil(from.distanceTo(to) / 0.24);
+  for (let i = 1; i < n; i++) {
+    tmp.lerpVectors(from, to, i / n);
+    if (district.surface(tmp.x, tmp.z, radius) > tmp.y) return false;
+  }
+  return true;
+}
+
+// Test the scout's capsule on a short arc around a prone neck. A raised
+// shoulder, the back of the skull, or the ground can close this lane.
+// Select a clear approach before offering the blue prompt.
+export function proneOpening(p, e, district) {
+  const body = e.fall;
+  if (!body) return true;
+  if (body.age < 0.45 || e.nape.y < 0.19) return false;
+  tmp.set(0, 0, -1).transformDirection(e.model.bones.neck.matrixWorld);
+  if (tmp.y < -0.52) return false;
+  const x = p.pos.x - e.nape.x,
+    z = p.pos.z - e.nape.z;
+  const start = x * x + z * z < 0.16 ? Math.atan2(p.zoneAxis.x, p.zoneAxis.z) : Math.atan2(x, z);
+  for (const offset of [0, 0.32, -0.32, 0.63, -0.63, 1.04, -1.04, 1.39, -1.39, 1.89, -1.89]) {
+    const a = start + offset;
+    const dx = Math.sin(a),
+      dz = Math.cos(a);
+    if (tmp.y < 0.54 && dx * tmp.x + dz * tmp.z < 0.02) continue;
+    const px = e.nape.x + 1.04 * dx,
+      pz = e.nape.z + 1.04 * dz,
+      py = e.nape.y + 0.51;
+    if (district.surface(px, pz, 0.34) > py - 0.45) continue;
+    let clear = true;
+    for (const { at, r } of body.contacts) {
+      const y = clamp(at.y, py + 0.29, py + 1.51) - at.y;
+      if ((px - at.x) ** 2 + (pz - at.z) ** 2 + y * y < (r + 0.394) ** 2) {
+        clear = false;
+        break;
+      }
+    }
+    if (clear) {
+      p.zoneAxis.set(dx, 0, dz);
+      return true;
+    }
+  }
+  return false;
+}
+export function locatePart(p, e) {
+  const { zone, zonePoint: target, zoneAxis: axis } = p;
+  const m = e.model,
+    q = m.profile;
+  const radius = e.h / (q.bottom - q.top);
+  if (!zone) {
+    if (downed(e)) {
+      // Follow the actual neck instead of the yaw of the last standing pose.
+      axis.set(0, 0, -1).transformDirection(m.bones.neck.matrixWorld);
+      if (Math.hypot(axis.x, axis.z) < 0.25) {
+        axis.copy(p.pos).sub(e.nape);
+        if (Math.hypot(axis.x, axis.z) < 0.05) axis.set(-Math.sin(e.yaw), 0, -Math.cos(e.yaw));
+      }
+      axis.setY(0).normalize();
+    }
+    return;
+  }
+  if (zone === 5) {
+    axis.set(0, 0, 1).transformDirection(m.bones.head.matrixWorld).setY(0).normalize();
+    target.set(0, q.head * m.scale * 0.67, q.head * m.scale * 0.92).applyMatrix4(m.bones.head.matrixWorld);
+    return;
+  }
+  const sign = sideOf(zone),
+    limb = m.sides[sign > 0 ? 1 : 0];
+  const leg = zone <= 2;
+  const guard = blocksWith(e, zone) ? e.pose.cover || 0 : 0;
+  const a = leg ? limb.shin : limb.fore,
+    b = leg ? limb.foot : limb.hand;
+  target
+    .setFromMatrixPosition(a.matrixWorld)
+    .lerp(tmp.setFromMatrixPosition(b.matrixWorld), leg ? 0.235 : 0.27 + 0.55 * guard);
+  // The exposed side of a forearm changes as the hand moves to the neck.
+  // Keep a lateral component so the normal never flips through the body.
+  const yaw = e.yaw + sign * (leg ? 0.62 : 0.97 + guard * 1.68);
+  axis.set(Math.sin(yaw), 0, Math.cos(yaw));
+  target.addScaledVector(axis, radius * (leg ? q.leg[3] : q.arm[3]));
+}
+
+// Reel into the outside of the selected limb. If the cable is currently
+// across the torso, travel around it first. The usual scenery sweep still
+// decides where the scout can fly, including the last few metres.
+const radial = new V(),
+  wish = new V();
+// A fallen neck can be less than a metre from a wall. In that case
+// reeling straight out along its normal strands the scout on a roof.
+// Stay on the scout's side and find a clear tangent at street level.
+function openSide(district, target, normal, scout, radius) {
+  const angle = Math.atan2(normal.x, normal.z);
+  const nearX = scout.x - target.x,
+    nearZ = scout.z - target.z;
+  const length = Math.max(0.1, Math.hypot(nearX, nearZ));
+  let cost = Infinity;
+  for (const offset of [
+    0,
+    0.4,
+    -0.4,
+    0.8,
+    -0.8,
+    1.19,
+    -1.19,
+    1.56,
+    -1.56,
+    1.93,
+    -1.93,
+    2.33,
+    -2.33,
+    2.74,
+    -2.74,
+    Math.PI,
+  ]) {
+    const dx = Math.sin(angle + offset),
+      dz = Math.cos(angle + offset);
+    const x = target.x + radius * dx,
+      z = target.z + radius * dz;
+    if (
+      district.surface(x, z, 0.54) > target.y + 0.18 ||
+      district.surface(target.x + dx, target.z + dz, 0.41) > target.y + 0.18
+    )
+      continue;
+    const facing = (nearX * dx + nearZ * dz) / length;
+    const score = Math.abs(offset) - 0.9 * facing;
+    if (score < cost) {
+      wish.set(x - scout.x, 0, z - scout.z);
+      cost = score;
+    }
+    if (!offset) break;
+  }
+}
+export function reelPart(g, p, e, input, dt) {
+  const { pos, vel, zoneAxis: normal } = p;
+  const target = guidedPoint(p, e),
+    prone = downed(e);
+  const dir = p.zone && p.zone !== 5 ? sideOf(p.zone) : p.dir;
+  const center = prone ? e.pivot : e.pos;
+  radial.copy(pos).sub(center).setY(0);
+  const r = Math.max(0.01, radial.length());
+  radial.divideScalar(r);
+  const behind = smooth((0.12 - radial.dot(normal)) / 0.95) * smooth((r - 1.7) / 2.1);
+  const speed = (p.boost ? 49 : 33) * (1 + input.z * 0.17);
+  const outside = 1.83 + (prone ? 0.25 : 0);
+  wish.copy(target).addScaledVector(normal, outside).sub(pos).setY(0);
+  if (prone) openSide(g.district, target, normal, pos, outside);
+  const distance = wish.length();
+  const clearance = (e.low ? e.h * 0.3 : e.h * 0.16) + 2.3;
+  if (behind && !prone) {
+    const d = clearance - r;
+    const around = radial.z * normal.x - radial.x * normal.z;
+    const orbit = Math.abs(around) > 0.1 ? Math.sign(around) : dir;
+    tmp.set(radial.z * orbit * clearance + d * radial.x, 0, -radial.x * orbit * clearance + d * radial.z);
+    wish.lerp(tmp, behind);
+  }
+  wish.multiplyScalar(5.2).clampLength(0, speed);
+  if (!prone) wish.addScaledVector(e.vel, 0.78);
+  const k = decay(p.dist < 9 ? 14 : 8.4, dt);
+  vel.x = lerp(vel.x, wish.x, k);
+  vel.z = lerp(vel.z, wish.z, k);
+  let height = target.y - 0.79 + (prone ? 0.98 : 0);
+  if (g.forest) g.district.skirt(pos, vel, dir);
+  else {
+    // Don't reserve altitude for a roof beyond a close, stationary goal.
+    const horizon = prone ? Math.min(0.38, distance / Math.max(0.01, Math.hypot(vel.x, vel.z))) : 0.38;
+    for (let i = 1; i <= 5; i++) {
+      const t = (i * horizon) / 5;
+      const roof = g.district.surface(pos.x + vel.x * t, pos.z + vel.z * t, 0.44);
+      if (roof > 0) height = Math.max(height, roof + 1.25);
+    }
+  }
+  vel.y = lerp(vel.y, clamp((height - pos.y) * 5.23, -27, 37), decay(11, dt));
+  p.lean = lerp(p.lean, dir * clamp((p.dist - 2) / 11, 0, 0.86), decay(8, dt));
+}
+
+// At shin height the usual high-speed nape exit can run straight into
+// the next house. Find a clear tangent for the release, with room for
+// the camera behind it. This sets momentum only, never a new position.
+export function partExit(g, pass) {
+  const { pos, vel } = g.p;
+  const height = pass.zone && pass.zone <= 2 ? 12.2 : 10.3;
+  const speed = pass.zone ? 17.9 : 19.4;
+  let best = -1,
+    heading = -pass.heading;
+  for (const offset of [1.11, -1.11, 0.64, -0.64, 0.13]) {
+    const angle = -pass.heading + offset * pass.dir;
+    const dx = Math.sin(angle),
+      dz = Math.cos(angle);
+    let span = 0;
+    for (let i = 1; i <= 14; i++) {
+      const distance = i * 1.35,
+        t = distance / speed;
+      const floor = g.district.surface(pos.x + dx * distance, pos.z + dz * distance, 0.53);
+      if (floor > 0 && floor > pos.y + t * (height - 11.5 * t) - 0.35) break;
+      span++;
+    }
+    if (span > best) {
+      best = span;
+      heading = angle;
+    }
+    if (span === 14) break;
+  }
+  const rate = Math.min(speed, Math.max(7.6, best * 2.14));
+  vel.set(Math.sin(heading) * rate, height, Math.cos(heading) * rate);
+}

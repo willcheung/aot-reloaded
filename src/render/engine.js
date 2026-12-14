@@ -1,0 +1,482 @@
+import { fallStudy, frameFall } from "../animation/fall-study.mjs";
+import { scoutLens, scoutStudy } from "../animation/scout-study.mjs";
+import { hands } from "../animation/grip.mjs";
+import { curlFingers } from "../animation/boulder.mjs";
+import { debris } from "./debris.js";
+import { fadeAt, clearAt } from "../animation/fall.mjs";
+import { cameraRig } from "./camera.mjs";
+import { effects } from "./effects.js";
+import * as T from "three";
+import { V, smooth, pi } from "../shared.mjs";
+import { lens, targetLight } from "./lens.js";
+import { haze } from "./weather.js";
+import { makeWorld } from "./sky.js";
+import { frameOpening, openingCrowd, frameExtra } from "../ui/title.mjs";
+import { roost } from "../world/roost.js";
+import { study, studioKey } from "../ui/gallery.js";
+import { procession } from "../characters/procession.js";
+import { manifestations } from "./hardening.js";
+import { makeFigure } from "../characters/forms.js";
+import { suit, fallenGear } from "../characters/costume.js";
+import { titanPose, scoutPose } from "../animation/motion.mjs";
+import { pilotMotion } from "../animation/acrobatics.mjs";
+import { roster } from "../characters/blueprints.mjs";
+import { launch } from "../world/ward.mjs";
+import { startPoint, clearingStart } from "../world/woodland.mjs";
+import { pacePilot } from "./ghost.js";
+import { belfry } from "../world/belfry.js";
+import { shiftTiming, shiftPose } from "../game/shift.mjs";
+export function viewport(canvas) {
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: "high-performance",
+    alpha: false,
+  });
+  renderer.localClippingEnabled = true;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.16;
+  const scene = new T.Scene(),
+    cam = new T.PerspectiveCamera(56, 1, 0.065, 800);
+  const world = makeWorld(scene),
+    film = lens(renderer, world),
+    weather = haze(scene, world.chimneys, world.dusk);
+  const hero = suit(makeFigure("rider")),
+    props = roost(scene);
+  const pace = pacePilot(scene, hero);
+  const inspectionLight = studioKey(scene);
+  const preview = manifestations(scene);
+  let previewForm = null;
+  function previewForge(stage) {
+    const form = stage?.form;
+    const age = form ? (stage.clock % 3.65) - 1.976 : -1;
+    if (previewForm && (!form || age < 0 || form !== previewForm)) {
+      preview.clear();
+      previewForm = null;
+    }
+    if (age < 0) return;
+    if (!previewForm) {
+      previewForm = form;
+      const point = new V(0, 0, form.type === "wall" ? 0 : 13.4);
+      preview.event({ point, data: { form, height: 15.41, yaw: form.type === "sketch" ? 0.858 : 0 } }, 0);
+    }
+    preview.draw(age * (form.type === "wall" ? 1.51 : 1.08));
+  }
+  hero.root.position.copy(launch);
+  scene.add(hero.root);
+  const castCache = {};
+  const tower = belfry(scene);
+  let foe;
+  const camera = cameraRig(cam),
+    fx = effects(scene),
+    fragments = debris(scene);
+  let flash = 0,
+    hurt = 0,
+    last = 0,
+    still = false;
+  let playing = false;
+  const sight = new V();
+  function model(id, slot = 0) {
+    const key = slot ? id + slot : id;
+    if (!castCache[key]) {
+      castCache[key] = suit(makeFigure(id, slot));
+      const m = castCache[key];
+      // The skin atlas can also be used by a living actor (the conjured
+      // form). Keep opacity local and keep the artist's shader hooks.
+      const original = m.mesh.material;
+      m.mesh.material = original.clone();
+      m.mesh.material.onBeforeCompile = original.onBeforeCompile;
+      m.rim = targetLight(m.mesh.material, sight);
+      m.mesh.material.alphaHash = true;
+      scene.add(m.root);
+    }
+    return castCache[key];
+  }
+  function resetCast() {
+    pace.clear();
+    hero.fallen = null;
+    for (const m of Object.values(castCache)) {
+      m.root.visible = false;
+      m.fallen = null;
+      hands(m, null);
+      m.mesh.material.opacity = 1;
+      m.mesh.castShadow = true;
+    }
+    fragments();
+  }
+  function select(id, slot = 0) {
+    if (foe) foe.root.visible = false;
+    foe = model(id, slot);
+    foe.root.visible = true;
+    return foe;
+  }
+  function resize(quality = 1) {
+    const w = innerWidth,
+      h = innerHeight;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, Math.sqrt(2290000 / (w * h))) * quality);
+    renderer.setSize(w, h, false);
+    renderer.shadowMap.enabled = quality > 0.75;
+    film.resize(quality > 0.75);
+    cam.aspect = w / h;
+    cam.updateProjectionMatrix();
+  }
+  function title(t, idx = 0, swarm = false, trial = false, night = false, forest = false) {
+    demo = null;
+    inspectionLight.visible = false;
+    tower(null);
+    if (playing) {
+      previewForge(null);
+      resetCast();
+      playing = false;
+      fx.clear();
+      hero.root.visible = true;
+      world.stage(false);
+      world.damage(null);
+    }
+    world.stage(trial ? "forest" : forest ? "glade" : false);
+    if (trial) {
+      for (const m of Object.values(castCache)) m.root.visible = false;
+      props(null);
+      previewForge(null);
+      hero.root.position.copy(startPoint);
+      hero.root.rotation.set(0, pi + 0.08, 0);
+      hero.root.visible = true;
+      scoutPose(hero, t, { menu: true });
+      const mobile = cam.aspect <= 1;
+      cam.fov = mobile ? 60 : 51;
+      cam.position.set(mobile ? -0.54 : -1.21, startPoint.y + (mobile ? 1.06 : 1.26), 117.6);
+      cam.lookAt(mobile ? 0.41 : -5.1, startPoint.y + (mobile ? 0.14 : 2.29), 101);
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld();
+      world.tick(t, cam, startPoint, { index: 0, last: -5, radius: night ? 4.04 : 5.32 });
+      weather(t, hero, null, startPoint.y);
+      film.draw(scene, cam, t);
+      return;
+    }
+    const f = select(roster[idx].id);
+    frameOpening(t, cam, hero, f, forest);
+    for (const id of openingCrowd) {
+      if (castCache[id]) castCache[id].root.visible = false;
+      if (!swarm) continue;
+      const unit = model(id);
+      unit.root.visible = true;
+      frameExtra(t, cam, f, unit);
+    }
+    if (forest) {
+      props(f.id === "jaw" ? null : f);
+      world.tick(t, cam, clearingStart);
+      weather(t, hero, f, 0, 0, 0, false, null, true, true);
+      film.draw(scene, cam, t);
+      return;
+    }
+    props(f);
+    world.tick(t, cam, launch);
+    weather(t, hero, f, launch.y, 0, 0, false, null, false, true);
+    film.draw(scene, cam, t);
+  }
+
+  function sync(m, a, t, keep = false) {
+    m.root.visible = true;
+    m.root.position.copy(a.model.root.position);
+    m.root.rotation.copy(a.model.root.rotation);
+    m.root.scale.copy(a.model.root.scale);
+    m.fallen = a.fall ? a : null;
+    hands(m, a.fall, a.pose.rise);
+    const visibility = keep ? 1 : 1 - smooth((a.dead - fadeAt) / (clearAt - fadeAt));
+    m.mesh.material.opacity = visibility;
+    m.mesh.castShadow = visibility > 0.41;
+    // Display the exact skeleton used for contacts, including the
+    // follow-through saved on a parry. Only the high-detail rig has
+    // individual fingers and the hand-held relic.
+    for (const bone of a.model.list) {
+      const dest = m.bones[bone.name];
+      dest.position.copy(bone.position);
+      dest.quaternion.copy(bone.quaternion);
+    }
+    if (m.fallen || a.pose.rise) return;
+    if (m.id === "beast") curlFingers(m.sides[1], a.wind, a.smash, a.pose.show);
+  }
+  function launchGame(g, reduced, savedFlight = null) {
+    previewForge(null);
+    inspectionLight.visible = false;
+    props(null);
+    playing = true;
+    resetCast();
+    if (g.trial) pace.start(g.trial, savedFlight);
+    camera.reset();
+    still = reduced;
+    fx.clear();
+    hero.root.visible = !g.you;
+    world.stage(g.trial ? "forest" : g.forest ? "glade" : !!g.you);
+    world.damage(g.district);
+    world.lighting(g.night);
+    flash = hurt = last = 0;
+  }
+  function frame(g, events = [], reduced = still, studyView = null) {
+    const { p, e, you, time: t } = g;
+    let dt = Math.max(0, g.total - last);
+    last = g.total;
+    still = reduced;
+    world.damage(g.district);
+    fragments(g, events, still);
+    for (const m of Object.values(castCache)) m.root.visible = false;
+    const a = e ? model(e.id, e.slot) : null;
+    if (g.swarm) {
+      for (const unit of g.swarm.units) if (unit.hp && !unit.fall) sync(model(unit.id, unit.slot), unit, t);
+    } else if (e?.hp && !e.fall) sync(a, e, t);
+    for (const { e: body } of g.falls) if (body.id !== "rider") sync(model(body.id, body.slot), body, t);
+    tower(g, still);
+    let actor = hero;
+    const shift = g.swarm?.shift;
+    if (g.down) {
+      sync(hero, g.down.e, t, true);
+      hero.scarf(t, 0, 0, 0, false, null, g.down);
+      fallenGear(hero, g.down, g.district);
+    } else if (shift?.age >= shiftTiming.appear) {
+      actor = model("war", 1);
+      actor.root.visible = true;
+      actor.root.position.copy(shift.pos);
+      actor.root.rotation.set(0, shift.yaw, 0);
+      titanPose(actor, t, shiftPose(shift));
+      hero.root.visible = false;
+    } else if (you) {
+      actor = model(you.id);
+      if (you.hp) sync(actor, you, t);
+      hero.root.visible = g.arrival >= 0 && g.arrival < 0.62;
+      if (hero.root.visible) {
+        hero.root.position.copy(you.pos);
+        hero.root.rotation.set(0, pi, 0);
+        scoutPose(hero, t, { lean: 0.31, hit: smooth(g.arrival * 2) });
+      }
+      actor.root.visible = !hero.root.visible;
+      if (g.arrival >= 0.62) {
+        titanPose(actor, t, { ...you.pose, emerge: 1 - smooth((g.arrival - 0.62) / 1.14) });
+      }
+    } else {
+      hero.root.visible = true;
+      hero.fallen = null;
+      hero.root.position.copy(p.pos);
+      hero.root.rotation.set(0, pi - p.yaw, 0);
+      scoutPose(hero, t, pilotMotion(p));
+    }
+    flash *= Math.exp(-dt * 9.41);
+    hurt *= Math.exp(-dt * 3.99);
+    for (let k of events) {
+      if (k.type === "skip") {
+        flash = 0;
+        fx.clear();
+        camera.reset();
+      }
+      fx.event(g, k);
+      switch (k.type) {
+        case "sling":
+          flash = 0.073;
+          camera.shake(0.28);
+          break;
+        case "rewind":
+          fx.clear();
+          camera.reset();
+          break;
+        case "return":
+          camera.reset();
+          flash = 0.61;
+          break;
+        case "burst":
+          camera.shake(1.55);
+          break;
+        case "shift":
+          flash = 0.78;
+          camera.shake(1.58);
+          break;
+        case "break":
+        case "hit":
+          flash = k.type === "break" ? (you ? 0.38 : 0.172) : 0.118;
+          camera.shake(k.type === "break" ? 1.38 : 0.94);
+          break;
+        case "hurt":
+          hurt = 0.82;
+          camera.shake(1.36);
+          break;
+        case "breach":
+          camera.shake(0.62);
+          break;
+        case "ice":
+          if (shift && k.data?.form === shift.form) flash = 0.37;
+          camera.shake(0.84);
+          break;
+        case "pulse":
+        case "rock":
+        case "steam":
+          camera.shake(0.84);
+          break;
+        case "dash":
+          camera.shake(0.25);
+          break;
+        case "evade":
+          flash = 0.128;
+          break;
+        case "impact": {
+          const range = cam.position.distanceTo(k.point);
+          camera.shake((Math.min(1, k.number) * (you ? 0.58 : 1.3)) / (1 + range * 0.031));
+          break;
+        }
+        case "land":
+          camera.shake(0.17 + 0.42 * k.number);
+          break;
+        case "spring":
+          camera.shake(0.32);
+          break;
+        case "counter":
+          camera.shake(0.68);
+          flash = 0.19;
+          break;
+      }
+    }
+    const inspection = studyView ? scoutLens(g, studyView, cam, inspectionLight) : null;
+    if (!inspection) camera.update(g, still);
+    if (g.trial) pace.frame(g, cam, still);
+    let steam = e ? Math.max(0, e.id === "colossal" ? e.wind * 0.53 + e.smash * 0.41 : e.hit * 0.31) : 0;
+    world.tick(t, cam, actor.root.position, g.trial, still);
+    weather(
+      t,
+      hero.root.visible ? hero : actor,
+      a,
+      you ? 0 : p.floor,
+      Math.min(steam, 1),
+      g.arrival >= 0.5
+        ? smooth((2.1 - g.arrival) / 1.36)
+        : you
+          ? Math.min(1, you.id === "colossal" ? you.wind * 0.36 + you.smash * 0.74 : you.hit * 0.32)
+          : 0,
+      false,
+      g.swarm ? g : null,
+      g.forest,
+    );
+    fx.draw(g, cam, hero, !!inspection);
+    if (!you && !inspection && !g.down && !shift) {
+      sight.copy(p.pos);
+      sight.y += 0.99 - p.slide * 0.34;
+      sight.applyMatrix4(cam.matrixWorldInverse);
+    }
+    const marked =
+      !you &&
+      !inspection &&
+      !g.down &&
+      !shift &&
+      e?.hp > 0 &&
+      (g.swarm || p.cable === "titan" || p.ready || p.pass);
+    const rim = a?.rim;
+    if (marked) {
+      const bright = p.ready || p.pass;
+      const intensity = bright ? 1.13 : p.cable === "titan" ? 0.96 : 0.72;
+      if (bright) rim.set(0.19, 1.46, 2.09, 0);
+      else rim.set(1.94, 0.92, 0.27, 0);
+      rim.multiplyScalar(intensity);
+      rim.w = film.outline ? 1 : 0;
+    }
+    film.draw(
+      scene,
+      cam,
+      t,
+      still || you || inspection ? 0 : p.vel.length(),
+      still || inspection ? flash * 0.22 : flash,
+      inspection ? 0 : hurt,
+      inspection?.range,
+      rim,
+    );
+    rim?.setScalar(0);
+    sight.setScalar(0);
+  }
+  const parade = procession(model);
+  let grouping = false,
+    fallView = false,
+    demo = null;
+  function inspect(stage, reduced = false) {
+    // The white shell catches the afternoon sun from behind. Hold detail
+    // in its ridges as the user turns the figure towards the key light.
+    inspectionLight.intensity =
+      !stage.scout && !stage.actor && stage.mode < 2 && roster[stage.index].id === "war"
+        ? 1.39 - 0.92 * smooth(-Math.cos(stage.yaw))
+        : 1.76;
+    if (stage.scout) {
+      const g = scoutStudy(stage);
+      if (g !== demo) {
+        launchGame(g, reduced);
+        demo = g;
+        fallView = grouping = false;
+        last = g.total;
+      }
+      const events = g.take().filter((k) => k.type !== "lost");
+      frame(g, events, reduced, stage);
+      return events;
+    }
+    if (demo) {
+      demo = null;
+      playing = false;
+      world.damage(null);
+    }
+    if (!playing) {
+      playing = true;
+      resetCast();
+      props(null);
+      fx.clear();
+      hero.root.visible = false;
+      tower(null);
+    }
+    if (stage.mode === 4) {
+      fallView = true;
+      previewForge(null);
+      props(null);
+      for (const m of Object.values(castCache)) m.root.visible = false;
+      grouping = false;
+      world.stage(false);
+      const g = fallStudy(stage);
+      const f = select(g.e.id, g.e.slot);
+      sync(f, g.e, g.clock, true);
+      world.damage(g.district);
+      fragments(g, g.events, reduced, true);
+      const shot = frameFall(g, stage, cam, inspectionLight);
+      world.tick(g.clock, cam, shot.center);
+      weather(g.clock, hero, f, 0, 0, 0, true);
+      film.draw(scene, cam, g.clock, 0, 0, 0, shot.range);
+      return g.events;
+    }
+    if (fallView) {
+      resetCast();
+      world.damage(null);
+      fallView = false;
+    }
+    world.stage(true);
+    if (grouping && stage.mode !== 3) for (const m of Object.values(castCache)) m.root.visible = false;
+    grouping = stage.mode === 3;
+    const f = stage.actor ? select(stage.actor.id, stage.actor.slot) : select(roster[stage.index].id);
+    const motion = grouping ? parade(cam, inspectionLight, stage) : study(f, cam, inspectionLight, stage);
+    previewForge(stage);
+    props(f, motion);
+    world.tick(stage.clock, cam, f.root.position);
+    weather(stage.clock, hero, f, 0, f.id === "colossal" ? 0.35 * motion.wind : 0, 0, true, motion.crowd);
+    let fog = scene.fog.density;
+    scene.fog.density = 0.0038;
+    film.draw(scene, cam, stage.clock, 0, 0, 0, motion.range);
+    scene.fog.density = fog;
+  }
+  resize();
+  return {
+    scene,
+    cam,
+    renderer,
+    world,
+    film,
+    weather,
+    hero,
+    bestFlight: pace.finish,
+    select,
+    resize,
+    title,
+    launchGame,
+    frame,
+    inspect,
+  };
+}

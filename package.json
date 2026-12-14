@@ -1,0 +1,60 @@
+{
+  "name": "aot-reloaded",
+  "private": true,
+  "description": "A single-player 3D fan game with grappling, rooftop defense, Titan duels and timed forest flights.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "npm run build:web && node scripts/serve.cjs",
+    "build": "node scripts/build.cjs",
+    "build:archive": "node scripts/build.cjs --editions-only",
+    "build:classic": "npm --prefix legacy/classic run build",
+    "build:personal": "node scripts/build.cjs --personal",
+    "build:web": "node scripts/build.cjs --web",
+    "test": "node scripts/test.cjs unit",
+    "test:browser": "node scripts/test.cjs browser",
+    "test:camera": "node scripts/test.cjs camera",
+    "test:classic": "npm --prefix legacy/classic test",
+    "test:comparison": "node tests/browser/editions.cjs && node tests/browser/compare.cjs",
+    "test:links": "node scripts/check-docs.cjs",
+    "test:personal": "node tests/browser/score.cjs --personal",
+    "test:web": "node tests/browser/web.cjs",
+    "qa": "npm run test:links && npm run build && npm test && npm run test:camera && npm run test:browser && npm run build:web && npm run test:web",
+    "format": "prettier --write \"src/**/*.{js,mjs}\" \"tests/**/*.{mjs,cjs}\" \"scripts/*.cjs\" \"studio/*.cjs\" \"studio/portfolio/*.cjs\" \"web/*.css\"",
+    "stills": "node studio/view.cjs && node studio/swarm-portraits.cjs --gallery --stills",
+    "stills:grip": "node studio/grip.cjs --save",
+    "stills:openings": "node studio/openings.cjs --save",
+    "preview": "node studio/reel.cjs hunt moves forge faces --star && node studio/highlights.cjs",
+    "preview:beast": "node studio/beast-film.cjs",
+    "preview:compare": "node tests/browser/compare.cjs --capture",
+    "preview:evolution": "node studio/evolution.cjs",
+    "preview:flight": "node studio/flight-film.cjs",
+    "preview:impacts": "node studio/fall-film.cjs",
+    "preview:motion": "node studio/motion-film.cjs",
+    "preview:portfolio": "npm --prefix studio/portfolio run capture && npm --prefix studio/portfolio run encode",
+    "preview:reloaded": "node studio/reloaded.cjs",
+    "preview:stances": "node studio/stance-film.cjs && npm --prefix studio/stances run render && ffmpeg -nostdin -hide_banner -loglevel error -y -ss 0.84 -i offline/stance-comparison.mp4 -frames:v 1 -q:v 2 offline/stance-comparison.jpg",
+    "preview:strides": "node studio/strides.cjs",
+    "preview:swarm": "node studio/reel.cjs swarm",
+    "preview:war": "node studio/war-hammer.cjs"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/cinzel": "^5.3.1",
+    "lucide": "^1.91.0",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright": "^1.64.0",
+    "prettier": "^3.10.2",
+    "sharp": "0.34.5"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/willcheung/aot-reloaded.git"
+  },
+  "homepage": "https://aot-reloaded.vibecodingdad.com/"
+}

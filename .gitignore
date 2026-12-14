@@ -1,0 +1,27 @@
+# Output and tools
+node_modules/
+/dist/
+/offline/
+.vercel/
+.hyperframes/
+renders/
+__pycache__/
+*.py[cod]
+.DS_Store
+*.log
+coverage/
+test-results/
+playwright-report/
+
+# Personal inputs, local archives and recordings
+/local/
+.env
+.env.*
+*.m4a
+*.wav
+*.mp4
+*.mov
+*.webm
+*.pcm
+*.key
+*.pem

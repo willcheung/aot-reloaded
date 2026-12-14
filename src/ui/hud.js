@@ -1,0 +1,587 @@
+import { sat } from "../shared.mjs";
+import { roster } from "../characters/blueprints.mjs";
+import { releaseAt, counterWindow } from "../game/rival.mjs";
+import { parts, guidedPoint, integrity, strength, downed } from "../game/zones.mjs";
+import { sweepTime } from "../game/nape.mjs";
+import { fastestThreat } from "../game/swarm.mjs";
+import { radar } from "./radar.js";
+import { fullCharge, canShift, shiftForm, shiftRadius } from "../game/shift.mjs";
+import { horizontal } from "../characters/giant.mjs";
+import { moves } from "../game/skills.mjs";
+import { activeGate, flightTime } from "../game/trial.mjs";
+import { gates, featherCount } from "../world/woodland.mjs";
+const $ = (id) => document.getElementById(id);
+const write = (id, s) => {
+  let a = $(id);
+  if (a.textContent !== String(s)) a.textContent = s;
+};
+const bar = (id, ratio) => {
+  $(id).style.transform = "scaleX(" + sat(ratio) + ")";
+};
+function mark(g, cam, ready = g.p.ready) {
+  const { e, p } = g;
+  let point = (g.trial ? activeGate(g.trial).center : guidedPoint(p, e)).clone().project(cam);
+  let outside = Math.abs(point.x) > 0.93 || Math.abs(point.y) > 0.84 || point.z > 1 || point.z < 0;
+  let visible =
+    ready ||
+    p.zone ||
+    downed(e) ||
+    ((p.dist > 10 || e?.covered) && Math.abs(p.angle) > 1.41 && p.cable !== "roof");
+  let target = $("track");
+  target.hidden = !!g.trial || outside || e.hp <= 0 || !visible;
+  let arrow = $("trailMarker");
+  arrow.hidden = !outside || e?.hp <= 0;
+  if (!target.hidden) {
+    target.style.transform =
+      "translate(" + ((1 + point.x) * innerWidth) / 2 + "px," + ((1 - point.y) * innerHeight) / 2 + "px)";
+    target.classList.toggle("open", ready);
+    const guarded = !p.zone && !!e.covered;
+    target.classList.toggle("covered", guarded);
+    // Leave the actual hand visible. Put the shield opposite the elbow,
+    // flipping it in toward the playfield near the edge of the view.
+    const edge = innerWidth < 540 ? 0.44 : 0.64;
+    target.classList.toggle("west", guarded && (point.x > edge || (point.x > -edge && e.guard?.side < 0)));
+    target.classList.toggle("limb", !!p.zone);
+    write("meters", p.zone ? parts[p.zone] : e.covered ? "Guarded" : ready ? "" : Math.round(p.dist) + " m");
+  } else if (!arrow.hidden) {
+    let k = point.z > 1 ? -1 : 1;
+    let phi = Math.atan2(point.x * k, point.y * k);
+    let scale = Math.min(
+      (0.43 * innerWidth) / Math.abs(Math.sin(phi)),
+      (0.31 * innerHeight) / Math.abs(Math.cos(phi)),
+    );
+    let x = innerWidth * 0.5 + Math.sin(phi) * scale,
+      y = innerHeight * 0.5 - Math.cos(phi) * scale;
+    arrow.style.transform = "translate(" + x + "px," + y + "px) translate(-50%,-50%) rotate(" + phi + "rad)";
+  }
+}
+function keys(list) {
+  return list.map(([key, label]) => "<span><kbd>" + key + "</kbd> " + label + "</span>").join("");
+}
+export function HUD() {
+  const chart = radar($("radar"), $("contacts"));
+  const skills = moves.map((move, index) => {
+    const button = $(move.id);
+    button.title = move.name + " · " + move.gas + " gas · " + move.detail;
+    button.setAttribute("aria-label", button.title);
+    button.setAttribute("aria-keyshortcuts", String(index + 1));
+    return {
+      button,
+      move,
+      kbd: button.querySelector("kbd"),
+      timer: button.querySelector("b"),
+      line: button.querySelector("i"),
+    };
+  });
+  function skillBar(p) {
+    for (const [i, { button, move, kbd, timer, line }] of skills.entries()) {
+      const time = p.cooldowns[i];
+      const active = p.pass?.move === move.id;
+      const queued = p.queue?.index === i || (i === 1 && !!p.relay);
+      const short = p.tired || p.gas < move.gas;
+      const state = active ? "active" : queued ? "queued" : time ? "cooling" : short ? "empty" : "ready";
+      const message =
+        active || queued
+          ? ""
+          : time
+            ? (time > 3 ? Math.ceil(time) : Math.max(0.1, time).toFixed(1)) + "s"
+            : short
+              ? move.gas + " gas"
+              : "";
+      const key = pad ? move.pad : String(i + 1);
+      if (kbd.textContent !== key) kbd.textContent = key;
+      if (button.dataset.state !== state) button.dataset.state = state;
+      if (timer.textContent !== message) timer.textContent = message;
+      line.style.transform =
+        "scaleX(" + (time && !queued && !active ? sat(1 - time / move.cooldown) : 1) + ")";
+    }
+  }
+  let lastEnemy = null,
+    until = 0,
+    touch = false,
+    pad = false,
+    padKnown = null,
+    freeKnown = null;
+  function reset(g, isTouch) {
+    touch = isTouch;
+    lastEnemy = padKnown = null;
+    until = 0;
+    document.body.classList.toggle("duel", !!g.you);
+    document.body.classList.toggle("defending", !!g.swarm);
+    document.body.classList.toggle("racing", !!g.trial);
+    $("progress").hidden = !g.trial;
+    if (g.trial) {
+      $("gates").replaceChildren(...gates.map(() => document.createElement("i")));
+      $("danger").hidden = $("glare").hidden = true;
+    }
+    document.body.classList.remove("shifting");
+    $("charge").hidden = $("tShift").hidden = true;
+    for (const id of ["contacts", "radar", "defense", "tCycle"]) $(id).hidden = !g.swarm;
+    $("touch").hidden = !touch;
+    $("scope").hidden = !!g.you;
+    $("partSelect").hidden = !!g.you || !!g.trial;
+    document.body.classList.remove("down");
+    $("arena").hidden = !g.you;
+    $("timer").hidden = !g.night || !!g.you || !!g.swarm || !!g.trial;
+    let sculpt = g.you?.id === "war";
+    $("tRoof").hidden = !!g.you && !sculpt;
+    $("tRoof").dataset.key = sculpt ? "forge" : "left";
+    write("tRoof", sculpt ? "Forge" : g.trial || g.forest ? "Tree" : "Roof");
+    write("tCycle", g.trial ? "Reset" : "Target");
+    if (g.trial) $("tCycle").hidden = false;
+    $("forgeOpen").hidden = !sculpt || touch;
+    write("tHook", g.you ? "Skill" : "Hook");
+    write("tJump", g.you ? "Guard" : "Jump");
+    $("tDive").hidden = !!g.you;
+    write("tStrike", g.you ? "Punch" : g.trial ? "Boost" : "Strike");
+    $("hud").hidden = false;
+    $("toast").hidden = true;
+    $("cue").hidden = true;
+  }
+  function popup(g, title, subtitle, duration = 1.27) {
+    let box = $("toast");
+    box.replaceChildren(document.createTextNode(title));
+    if (subtitle) {
+      let line = document.createElement("span");
+      line.textContent = subtitle;
+      box.append(line);
+    }
+    until = g.total + duration;
+  }
+  function trial(g, cam, events, hints) {
+    const { trial: t, p } = g;
+    if (padKnown !== pad || freeKnown !== p.free) {
+      padKnown = pad;
+      freeKnown = p.free;
+      $("shortcuts").innerHTML = keys([
+        [pad ? "RT" : "Space", "Hook"],
+        [pad ? "X" : "J", "Boost"],
+        [pad ? "B" : "Shift", "Dash"],
+        [pad ? "← →" : "R", "Reset"],
+        [pad ? "Y" : "F", p.free ? "Track" : "Look"],
+      ]);
+    }
+    $("shortcuts").hidden = !hints;
+    $("reticle").hidden = !p.free || p.cable !== "";
+    $("reticle").classList.toggle("attach", !pad && !touch && !!p.sight && !p.pinDown);
+    mark(g, cam);
+    write("objective", "Flight trial   ·   " + (g.night ? "Nightfall" : "Daylight"));
+    write("targetName", "Gate " + Math.min(t.index + 1, gates.length) + " / " + gates.length);
+    write("targetDistance", Math.round(t.distance) + " m");
+    const bars = $("gates").children;
+    for (let i = 0; i < bars.length; i++) {
+      bars[i].classList.toggle("past", i < t.index);
+      bars[i].classList.toggle("next", i === t.index);
+    }
+    write("score", flightTime(t.clock));
+    write("chain", g.combo ? "×" + g.combo + " boost chain" : "Time");
+    write("feathers", t.night ? t.feathers + " / " + featherCount + " feathers" : "");
+    const delta = t.record && t.index ? t.splits.at(-1) - t.record[t.index - 1] : null;
+    write(
+      "split",
+      delta == null
+        ? t.record
+          ? "Best  " + flightTime(t.record.at(-1))
+          : "Gold  0:18.00"
+        : (delta < 0 ? "−" : "+") +
+            Math.abs(delta).toFixed(2) +
+            " s   ·   Best  " +
+            flightTime(t.record.at(-1)),
+    );
+    $("split").className = delta == null ? "" : delta < 0 ? "ahead" : "behind";
+    write("pace", Math.round(p.vel.length()) + " m/s");
+    write("lock", p.pin ? "Anchored" : p.free ? "Free look" : "Tracking");
+    write("gas", Math.round(p.gas));
+    bar("gasBar", p.gas * 0.01);
+    const launch = touch ? "Hold Hook" : pad ? "Hold RT" : "Hold Space";
+    const boost = touch ? "Boost" : pad ? "X  ·  Boost" : "Click or J  ·  Boost";
+    const timely = (t.ready || (t.late && !t.cooldown)) && !t.armed;
+    const prompt = timely
+      ? boost
+      : p.tired
+        ? "Refilling gas"
+        : !hints
+          ? ""
+          : !t.started
+            ? launch + " to start"
+            : t.distance > 42
+              ? launch + " to return"
+              : t.night && !t.feathers && activeGate(t).feather && t.index < 7
+                ? (activeGate(t).side > 0 ? "Steer right" : "Steer left") + " for a feather"
+                : !t.slings && t.index < 2
+                  ? "Boost when the ring turns gold"
+                  : "";
+    $("cue").hidden = !prompt;
+    write("cue", prompt);
+    $("cue").className = timely ? "gold" : "";
+    $("tStrike").classList.remove("ready");
+    $("tStrike").classList.toggle("gold", !!timely);
+    for (const k of events) {
+      if (k.type === "rewind") popup(g, "Gate reset", "+1.5 s", 0.76);
+      if (k.type === "sling" && k.number % 5 === 0) popup(g, "×" + k.number + " chain", null, 0.57);
+      if (k.type === "feather") popup(g, "Tailwind", k.number + " / " + featherCount, 0.55);
+    }
+    $("toast").hidden = g.total >= until;
+  }
+  function draw(g, cam, events, hints, usingPad) {
+    const { p, e, you } = g;
+    pad = usingPad;
+    touch = document.body.classList.contains("touch") && !pad;
+    document.body.classList.toggle("arrival", g.arrival >= 0);
+    document.body.classList.toggle("shifting", !!g.swarm?.shift);
+    document.body.classList.toggle("down", !!g.down);
+    if (g.trial) return trial(g, cam, events, hints);
+    if (!you) skillBar(p);
+    if (lastEnemy !== e) {
+      lastEnemy = e;
+      if (!you) {
+        write("targetName", e.name + " Titan");
+        write(
+          "objective",
+          (g.forest ? "Elderwood  " : "Hunt  ") +
+            String(g.defeated + 1).padStart(2, "0") +
+            " / " +
+            String(roster.length).padStart(2, "0"),
+        );
+        $("segments").replaceChildren(...Array.from({ length: e.maxHp }, () => document.createElement("i")));
+      } else {
+        write("youName", you.name);
+        write("enemyName", e.name);
+      }
+    }
+    if (padKnown !== pad || freeKnown !== p.free) {
+      padKnown = pad;
+      freeKnown = p.free;
+      $("shortcuts").innerHTML = keys(
+        you
+          ? [
+              [pad ? "X" : "J", "Punch"],
+              [pad ? "RT" : "Space", "Skill"],
+              [pad ? "A" : "C", "Guard"],
+              [pad ? "B" : "Shift", "Dodge"],
+            ]
+          : [
+              [pad ? "RT" : "Space", "Hook"],
+              [pad ? "X" : "J", "Strike"],
+              [pad ? "LB RB" : "Q E", g.forest ? "Tree" : "Roof"],
+              [pad ? "B" : "Shift", "Dash"],
+            ],
+      );
+      if (you?.id === "war") {
+        $("forgeOpen").hidden = touch;
+        $("forgeOpen").querySelector("kbd").textContent = pad ? "Y" : "R";
+        $("shortcuts").innerHTML += keys([[pad ? "LB RB" : "Q E", "Cycle"]]);
+      }
+      if (g.swarm) $("shortcuts").innerHTML += keys([[pad ? "← →" : "R", "Target"]]);
+      if (!you) $("shortcuts").innerHTML += keys([[pad ? "Y" : "F", p.free ? "Track" : "Look"]]);
+    }
+    $("shortcuts").hidden = !hints;
+    for (let k of events) {
+      if (k.type === "hit" || k.type === "break") {
+        const final = k.type === "break";
+        popup(
+          g,
+          final && k.id === "perfect"
+            ? "Perfect cut"
+            : final
+              ? e.name + " down"
+              : you
+                ? k.id === "heavy"
+                  ? you.move
+                  : "Direct hit"
+                : k.id === "perfect"
+                  ? "Perfect cut"
+                  : "Nape strike",
+          you ? k.number + " damage" : "+" + k.number + " pts",
+          final ? (g.swarm?.alive ? 0.91 : 1.71) : 0.74,
+        );
+      } else if (k.type === "wound")
+        popup(g, k.id, k.number + " more " + (k.number === 1 ? "hit" : "hits"), 0.8);
+      else if (k.type === "topple") popup(g, "Knockdown", k.id + " gave way", 1.04);
+      else if (k.type === "arm")
+        popup(g, k.id + " disabled", e.guard ? "Guard still up" : "Nape exposed", 0.91);
+      else if (k.type === "daze") popup(g, "Dazed", "Nape exposed", 0.88);
+      else if (k.type === "resist") popup(g, "Recovering", "Switch targets", 0.75);
+      else if (k.type === "hurt") popup(g, "−" + k.number + " HP", null, 0.69);
+      else if (k.type === "unavailable") popup(g, k.id, null, 0.72);
+      else if (k.type === "missedMove") popup(g, "Out of reach", "Circle behind the neck", 0.69);
+      else if (k.type === "gust" && k.data.count > 1)
+        popup(g, "Cyclone", k.data.count + " interrupted", 0.85);
+      else if (k.type === "relay") popup(g, "Crosscut", "Second target", 0.8);
+      else if (k.type === "evade") popup(g, "Perfect dodge", null, 0.83);
+      else if (k.type === "counter")
+        popup(g, k.id === "stone" ? "Boulder shattered" : "Parry", "+" + k.number + " pts", 0.83);
+      else if (k.type === "block") popup(g, "Guard", null, 0.47);
+      else if (k.type === "guard")
+        popup(
+          g,
+          "Miss",
+          p.zone ? "Close in on the " + parts[p.zone].toLowerCase() : "Circle behind the neck",
+          0.72,
+        );
+      else if (k.type === "deflect") popup(g, "Blocked", "Wait for blue or use Cyclone", 0.83);
+      else if (k.type === "disarm")
+        popup(g, "Guard broken", k.number ? parts[k.number] + " disabled" : "Cyclone", 0.91);
+      else if (k.type === "empty") popup(g, "Out of gas", "Release to recharge", 0.93);
+      else if (k.type === "bonus")
+        popup(
+          g,
+          "Perfect pair",
+          "+475 pts  ·  " + (g.swarm.strength === 100 ? "Bell full" : "Bell repaired"),
+          1.06,
+        );
+      else if (k.type === "ward") popup(g, "Bell protected", "Repair crew", 0.76);
+      else if (k.type === "shift" && g.swarm) popup(g, "War Hammer", shiftForm(g.swarm).name, 0.96);
+      else if (k.type === "burst")
+        popup(g, k.id, k.number + " " + (k.number === 1 ? "Titan" : "Titans") + " hit", 1.16);
+      else if (k.type === "spawn" && g.swarm)
+        popup(
+          g,
+          "Wave " + g.swarm.wave,
+          g.swarm.captain ? g.swarm.captain.name + " Titan approaching" : "Defend the bell",
+          1.36,
+        );
+    }
+    $("toast").hidden = g.total >= until;
+    write("score", String(g.score).padStart(5, "0"));
+    write("chain", g.combo > 1 ? "×" + g.combo + " chain" : "Score");
+    const threat = fastestThreat(g);
+    const counter = !(p.zone && p.ready) && counterWindow(g, threat);
+    const armed = !you && p.counter && threat === p.counter.attacker;
+    const shot = g.stones.find((s) => s.sender === threat);
+    const sweep = sweepTime(threat);
+    const rear = Number.isFinite(sweep) && (!shot || sweep < shot.duration - shot.age);
+    const danger =
+      threat?.hp > 0 &&
+      (rear || (threat.wind > 0 && !threat.resolved) || (shot && !Number.isFinite(shot.stop)));
+    let keepDodge = false;
+    $("danger").hidden = !danger;
+    if (danger) {
+      const duration = rear ? 0.97 : shot ? shot.duration : releaseAt(threat);
+      const remaining = rear ? sweep : duration - (shot ? shot.age : threat.attackTime);
+      const level = 1 - remaining / duration;
+      const dodge =
+        remaining <= 0.34 &&
+        (rear || shot || threat.id !== "beast") &&
+        (you
+          ? !you.dodge && !you.stun && !you.attackTime && !you.light && you.stamina >= 16
+          : (!p.ready || remaining + p.contact < 0.084) &&
+            !p.pass &&
+            !g.freeze &&
+            p.invuln < remaining &&
+            !p.cd &&
+            !p.stun &&
+            p.gas >= 13);
+      // A blue opening can begin just a few milliseconds before contact.
+      // Keep the prior evade cue for windows under ~210 ms in focus time.
+      // This only affects prompts. A buffered strike can still connect.
+      keepDodge = dodge && p.ready && !counter && !armed;
+      $("danger").classList.toggle("urgent", dodge && !counter && !armed);
+      $("danger").classList.toggle("gold", !!(counter || armed));
+      const parry = touch ? "Strike to parry" : pad ? "X  ·  Parry" : "Click or J  ·  Parry";
+      const warning = dodge
+        ? touch
+          ? "Dash now"
+          : pad
+            ? "B  ·  Dodge"
+            : "Shift  ·  Dodge"
+        : rear
+          ? "Backhand"
+          : threat.move;
+      write("warning", armed ? "Braced" : counter ? parry : warning);
+      bar("fuse", level);
+    }
+    const glint = $("glare");
+    glint.hidden = true;
+    if (counter) {
+      const target = (
+        counter.shot
+          ? counter.shot.pos
+          : counter.rear
+            ? threat.guard.side > 0
+              ? threat.palm
+              : threat.handL
+            : threat.face
+      )
+        .clone()
+        .project(cam);
+      if (target.z > 0 && target.z < 1 && Math.abs(target.x) < 1 && Math.abs(target.y) < 1) {
+        glint.hidden = false;
+        glint.style.left = (1 + target.x) * 50 + "%";
+        glint.style.top = (1 - target.y) * 50 + "%";
+        glint.style.opacity = Math.min(1, 0.56 + counter.remaining * 2);
+      }
+    }
+    let cue = "",
+      color = "";
+    if (!you) {
+      const s = g.swarm;
+      $("reticle").hidden = !p.free || p.ready;
+      $("reticle").classList.toggle("attach", !pad && !touch && !!p.sight && !p.pinDown);
+      if (s) {
+        const ready = canShift(g);
+        $("charge").hidden = s.used;
+        $("tShift").hidden = !ready || !touch;
+        $("charge").classList.toggle("charged", ready);
+        bar("chargeBar", s.charge / fullCharge);
+        const count = ready
+          ? s.units.filter((unit) => unit.hp && horizontal(unit.pos, e.pos) <= shiftRadius(s)).length
+          : 0;
+        const action = touch ? "Shift" : (pad ? "↑" : "V") + "  ·  Shift";
+        write("chargeLabel", ready ? action + "    ×" + count : "Shift  " + s.charge + " / " + fullCharge);
+        $("barrier").hidden = !s.shield;
+        write("barrier", "◆".repeat(s.shield));
+        write("objective", "Wave " + s.wave + " / 3   ·   " + s.alive + " left");
+        write("integrity", s.strength);
+        bar("bellBar", s.strength / 100);
+        const atBell = s.units.some((e) => e.hp && e.sieging && !e.resolved);
+        $("defense").classList.toggle("alarm", !!s.alarm || atBell);
+        write(
+          "bonus",
+          atBell
+            ? "Bell under attack"
+            : s.precise >= 2
+              ? "✦  Bonus secured"
+              : "✦  Perfect cuts  " + s.precise + " / 2",
+        );
+        chart(g, cam);
+      }
+      if (g.night && !s)
+        write(
+          "timer",
+          Math.floor(g.remaining / 60) + ":" + String(Math.floor(g.remaining % 60)).padStart(2, "0"),
+        );
+      write(
+        "targetDistance",
+        e.hp ? (e.normal ? "" : e.hp + " / " + e.maxHp + " HP  ·  ") + Math.round(p.dist) + " M" : "",
+      );
+      $("partSelect").hidden = !e.hp;
+      $("partSelect").classList.toggle("targeted", !!p.zone);
+      $("partSelect").classList.toggle("opening", !!e.openTime || downed(e));
+      $("partSelect").classList.toggle("blocking", !p.zone && !!e.covered && !e.guard?.done);
+      $("partSelect").disabled = !!p.pass || downed(e);
+      $("partKey").hidden = touch;
+      write("partKey", pad ? (s ? "View" : "← →") : "T");
+      const lock = e.refractory?.[p.zone] || 0;
+      const bars = p.zone ? integrity(e, p.zone) : 0;
+      write("partLabel", parts[p.zone]);
+      write(
+        "partBars",
+        p.zone
+          ? lock
+            ? Math.ceil(lock) + "s"
+            : "◆".repeat(bars) + "◇".repeat(strength(e, p.zone) - bars)
+          : e.covered && !e.guard?.done
+            ? "› Arm"
+            : downed(e)
+              ? e.pose.rise
+                ? "Rising"
+                : "Down"
+              : "",
+      );
+      $("segments").classList.toggle("guarded", !!e.covered);
+      for (let i = 0; i < e.maxHp; i++) $("segments").children[i].classList.toggle("live", i < e.hp);
+      write("hp", Math.ceil(p.health));
+      bar("hpBar", p.health * 0.01);
+      write("gas", Math.round(p.gas));
+      bar("gasBar", p.gas * 0.01);
+      write("pace", Math.round(p.vel.length()) + " M/S");
+      write(
+        "lock",
+        p.pin
+          ? "Anchored"
+          : p.free
+            ? "Free look"
+            : p.cable === "roof"
+              ? g.forest
+                ? "Tree line"
+                : "Roof line"
+              : p.cable === "titan"
+                ? "Grappled"
+                : "Tracking",
+      );
+      mark(g, cam, p.ready && !keepDodge);
+      if (p.pass?.move || counter || armed || keepDodge) {
+        cue = "";
+      } else if (lock && !p.pass && !p.stun) {
+        cue = "Recovering  ·  Switch part";
+      } else if (!p.zone && e.covered && !p.pass && !p.stun) {
+        const arm = pad ? (s ? "View" : "→") + "  Arm" : touch ? "Tap Nape" : "T  Target arm";
+        const use = pad ? "↓  Cyclone" : touch ? "Cyclone" : "3  Cyclone";
+        cue =
+          rear && sweep < 0.43
+            ? ""
+            : p.queue?.index === 1
+              ? "Crosscut queued"
+              : !hints
+                ? "Nape covered"
+                : !p.cooldowns[2] && p.gas >= 28
+                  ? arm + "  ·  " + use
+                  : arm;
+        color = "guarded";
+      } else if (p.queue || p.relay) {
+        cue =
+          p.queue?.second || p.relay
+            ? "Crosscut  ·  Follow-up"
+            : moves[p.queue.index].name + "  ·  Reeling in";
+      } else if (p.ready) {
+        color = "on";
+        cue =
+          (touch ? "Strike" : pad ? "X  ·  Strike" : "Click or J  ·  Strike") + (p.precision ? "  ✦" : "");
+      } else if (p.tired) {
+        cue = "Refilling gas";
+        color = "hot";
+      } else if (p.pin || p.jet || p.dash || p.plunge || p.skate || p.kick) {
+        cue = "";
+      } else if (!p.grip && !p.stun && e.hp > 0 && hints && !p.swing && (!p.free || !g.hits)) {
+        if (p.cable === "titan") {
+          if (!g.hits && p.dist < 22) cue = p.zone ? "Wait for blue" : "Wait for the nape";
+        } else if (!p.cable && g.total > 0.38) {
+          cue = touch ? "Hold hook" : pad ? "Hold RT to grapple" : "Hold Space to grapple";
+        }
+      }
+      $("tStrike").classList.toggle("ready", p.ready && !keepDodge);
+      $("tStrike").classList.toggle("gold", !!counter);
+    } else {
+      bar("youBar", you.hp / you.maxHp);
+      bar("enemyBar", e.hp / e.maxHp);
+      bar("power", you.stamina * 0.01);
+      write("powerValue", Math.round(you.stamina));
+      write(
+        "signature",
+        (you.equipped?.name || you.move) +
+          " · " +
+          (you.special > 0 ? you.special.toFixed(1) + "s" : you.stamina < 26 ? "Recharging" : "Ready"),
+      );
+      if (you.ward > 0) cue = "Shielded";
+      else if (you.brace) cue = "Guarding";
+      else if (you.wind && !you.resolved) {
+        cue = you.move;
+        color = "on";
+      } else if (you.id === "war" && hints && g.elapsed > 0.31 && g.elapsed < 6 && !g.swings)
+        cue = touch
+          ? "Forge to draw  ·  Skill to create"
+          : pad
+            ? "Y to draw  ·  LB / RB to choose  ·  RT to cast"
+            : "R to draw  ·  1–4 to choose  ·  Space to cast";
+      else if (
+        hints &&
+        g.elapsed > 1 &&
+        g.elapsed < 6 &&
+        g.hits === 0 &&
+        !g.next &&
+        !you.attackTime &&
+        !you.light &&
+        you.pos.distanceTo(e.pos) > 14
+      )
+        cue = touch ? "Move in and punch" : pad ? "Move in and press X" : "Hold W to close in  ·  J to punch";
+      $("tHook").classList.toggle("ready", !you.special && you.stamina >= 26);
+    }
+    $("cue").hidden = !cue;
+    if (cue) {
+      write("cue", cue);
+      $("cue").className = color;
+    }
+  }
+  return { draw, reset };
+}

@@ -1,0 +1,21 @@
+# Vercel needs only game sources, not captures, tests or personal data.
+.git
+.vercel
+node_modules
+local
+offline
+dist
+tests
+studio
+docs
+legacy
+*.md
+*.log
+*.m4a
+*.mp4
+*.wav
+*.mov
+*.webm
+*.pcm
+.env*
+assets/audio/bells-of-vesper.mp3

@@ -1,0 +1,11 @@
+{
+  "name": "aot-reloaded-portfolio",
+  "private": true,
+  "scripts": {
+    "capture": "node capture.cjs",
+    "dev": "npx --yes hyperframes@0.10.36 preview",
+    "check": "npx --yes hyperframes@0.10.36 check",
+    "render": "npx --yes hyperframes@0.10.36 render --fps 30 --workers 1 --output ../../offline/portfolio.mp4",
+    "encode": "node encode.cjs"
+  }
+}

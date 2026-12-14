@@ -1,0 +1,163 @@
+import { V, clamp, decay, lerp, smooth } from "../shared.mjs";
+
+const { min, max, sin, cos, hypot } = Math;
+export const flightCeiling = 68;
+const walls = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+
+// Flight is still governed by the same capsule, gas tank and impact solver.
+// These controls give the scout a way to trade height for speed and back.
+export function resetTraversal(p) {
+  p.edge = p.ignition = p.kick = p.climbing = p.diving = p.slide = p.skate = 0;
+  p.jet = p.plunge = p.crouch = p.pinDown = false;
+  p.springSide = 1;
+  p.pin = p.sight = null;
+  p.counter = null;
+}
+export function breakLine(p) {
+  p.cable = "";
+  p.pin = null;
+  p.roof.fill(null);
+  p.hookTime = 0;
+}
+function wallNormal(g, p, input) {
+  // A small amount of anticipation lets a jump on the last approach frame
+  // count as a plant. Do not kick off a ledge the boots have already cleared.
+  const { pos, vel } = p;
+  let best = -Infinity,
+    normal;
+  for (const [x, z] of walls) {
+    const speed = vel.x * x + vel.z * z;
+    if (speed < -3) continue;
+    const reach = 0.82 + clamp(speed * 0.045, 0, 0.83);
+    if (g.district.surface(pos.x + x * reach, pos.z + z * reach, 0.03) < pos.y + 0.73) continue;
+    const face =
+      (x * sin(p.view) - z * cos(p.view)) * input.z + (x * cos(p.view) + z * sin(p.view)) * input.x;
+    const score = speed + face * 3;
+    if (score > best) {
+      normal = new V(-x, 0, -z);
+      best = score;
+    }
+  }
+  return normal;
+}
+function leap(g, p, input) {
+  const { pos, vel } = p;
+  const n = !p.kick && wallNormal(g, p, input);
+  if (n) {
+    const incoming = vel.dot(n);
+    const outward = clamp(10.2 - incoming * 0.53, 10.2, 19.7);
+    vel.addScaledVector(n, outward - incoming);
+    vel.y = clamp(14.5 + max(0, vel.y) * 0.49 - min(0, incoming) * 0.18, 14.5, 24);
+    p.springSide = n.x * cos(p.yaw) + n.z * sin(p.yaw) < 0 ? 1 : -1;
+    p.kick = 0.47;
+    p.grip = max(p.grip, 0.18);
+    p.dash = 0;
+    breakLine(p);
+    g.emit("spring", pos.clone().addScaledVector(n, -0.31), outward);
+  } else if (p.ground || p.edge) {
+    vel.y = p.skate ? 12.5 : 10.6;
+    g.emit("jump", pos);
+  } else if (!p.ignition && !p.tired && p.gas >= 6 && pos.y < flightCeiling - 0.2) {
+    vel.y = max(vel.y, clamp(vel.y + 9.5, 7.4, 22.4));
+    p.gas -= 6;
+    p.boost = max(p.boost, 0.228);
+    g.emit("jet", pos);
+  } else return;
+  p.ignition = 0.27;
+  p.edge = 0;
+  p.skate = 0;
+  p.ground = false;
+}
+export function takeOff(g, input, dt) {
+  const { p } = g;
+  // The last boot can still push off for a few frames at a roof edge.
+  p.edge = p.ground && !p.cable && !p.dash ? 0.105 : max(0, p.edge - dt);
+  p.kick = max(0, p.kick - dt);
+  p.ignition = max(0, p.ignition - dt);
+  if (input.jump && !p.stun) leap(g, p, input);
+  // Leave the beginning of a normal ground jump unpowered. A brief tap
+  // costs no gas. Opposite vertical controls cancel each other.
+  const blocked = !!(p.stun || p.pass || p.dash || p.queue || p.assist);
+  const lift = !blocked && input.rise && !input.dive && !p.tired && !p.ground && p.ignition < 0.15;
+  if (lift && !p.jet && !p.boost) g.emit("jet", p.pos);
+  p.jet = !!lift;
+  const down = !!(
+    !blocked &&
+    input.dive &&
+    !input.rise &&
+    !input.hook &&
+    !input.left &&
+    !input.right &&
+    !input.pin
+  );
+  if (down && !p.ground && !p.plunge && !p.kick && p.slide < 0.02 && p.diving < 0.02 && p.climbing < 0.02)
+    p.springSide = p.plant || 1;
+  p.plunge = down && !p.ground;
+  if (down && p.ground && !p.crouch) startSlide(g, p, 0, p.pos);
+  p.crouch = down;
+  p.skate = down && p.ground ? max(0, p.skate - dt) : 0;
+  if (p.skate && hypot(p.vel.x, p.vel.z) < 3.1) p.skate = 0;
+}
+export function startSlide(g, p, drop, where) {
+  const { vel } = p;
+  const across = hypot(vel.x, vel.z);
+  if (across < 5.2 || p.stun || p.pass) return false;
+  // Carry some of the fall into forward motion. Only part of the available
+  // energy survives contact and a static vertical drop still lands in place.
+  const speed = min(37, hypot(across * (drop ? 0.92 : 1), drop * 0.42));
+  vel.x *= speed / across;
+  vel.z *= speed / across;
+  if (!drop && p.slide < 0.02) p.springSide = sin(p.phase) > 0 ? 1 : -1;
+  p.skate = min(1.4, 0.48 + speed * 0.038);
+  p.land = 0;
+  g.emit("slide", where, speed);
+  if (drop > 8) g.emit("land", where, clamp((drop - 6.5) / 20, 0, 1));
+  return true;
+}
+export function steerSlide(p, move, dt) {
+  const { vel } = p;
+  const speed = hypot(vel.x, vel.z);
+  const brake = max(0, -vel.dot(move) / speed);
+  const remaining = max(0, speed - (6.7 + speed * 0.32 + brake * 16) * dt);
+  const turn = clamp((vel.z * move.x - vel.x * move.z) / speed, -1, 1) * dt * 2.68;
+  const a = Math.atan2(vel.x, vel.z) + turn;
+  vel.x = sin(a) * remaining;
+  vel.z = cos(a) * remaining;
+}
+export function trimFlight(p, dt) {
+  if (p.jet) {
+    // Ease into a powered hover at the ceiling. Cutting the jet here
+    // let gravity restart it every few ticks and refill gas during ascent.
+    const climb = max(p.vel.y, lerp(p.vel.y, 18.7, decay(p.cable ? 17 : 6.4, dt)));
+    p.vel.y = min(climb, max(0, flightCeiling - p.pos.y) * 3.1);
+  }
+  if (p.plunge) p.vel.y = min(p.vel.y, lerp(p.vel.y, -37, decay(5.3, dt)));
+}
+export function blendTraversal(p, dt) {
+  const loose = !p.stun && !p.pass && !p.swing;
+  const coast = loose && p.skate > 0 && p.ground;
+  // Unroll into the boot that will meet the ground. Keep the same lead
+  // through touchdown instead of choosing a new leg on the landing tick.
+  const brake =
+    loose && p.plunge && !p.ground && p.vel.y < -4 && hypot(p.vel.x, p.vel.z) > 5.2
+      ? smooth(1 - (p.pos.y - p.floor) / (-p.vel.y * 0.274))
+      : 0;
+  const tuck = loose && p.plunge && !p.ground ? smooth((-p.vel.y - 2) / 15) * (1 - smooth(p.prepare)) : 0;
+  p.diving = lerp(p.diving, tuck, decay(tuck ? 11 : 21, dt));
+  p.climbing = lerp(p.climbing, loose && p.jet ? 1 : 0, decay(11, dt));
+  // Cushion the first steps out of a skid. A pure exponential drops
+  // fastest on the release frame, before the supporting boot can push.
+  if (coast || brake) {
+    p.slideOut = 0;
+    p.slide = lerp(p.slide, coast ? 1 : brake * 0.95, decay(22, dt));
+  } else if (p.slide > 0) {
+    p.slideOut = Math.min(0.3, (p.slideOut || 0) + dt);
+    p.slide = Math.max(0, p.slide - dt * Math.min(5.75, 88 * p.slideOut, 13 * p.slide));
+    if (p.slide < 0.001) p.slide = 0;
+  }
+}

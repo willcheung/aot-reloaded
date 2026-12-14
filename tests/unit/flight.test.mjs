@@ -1,0 +1,354 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Line3, Quaternion } from "three";
+import { Run } from "../../src/simulation.mjs";
+import { rig } from "../../src/animation/rig.mjs";
+import { V, pi, tau, random } from "../../src/shared.mjs";
+import { pilotMotion } from "../../src/animation/acrobatics.mjs";
+import { scoutStudy } from "../../src/animation/scout-study.mjs";
+import { scoutPose } from "../../src/animation/motion.mjs";
+import { suit } from "../../src/characters/costume.js";
+import { vault, cyclone } from "../../src/animation/choreography.mjs";
+import { massCenter, propPoint } from "../../src/animation/articulation.mjs";
+import { roster } from "../../src/characters/blueprints.mjs";
+
+const dt = 1 / 120;
+const world = (bone) => bone.getWorldPosition(new V());
+const relative = (m, bone) => world(bone).sub(m.root.position);
+function rider(full = false) {
+  const m = rig("rider");
+  m.root.add(m.bones.hips);
+  m.root.scale.setScalar(m.profile.height / 1.8);
+  if (full) suit(m);
+  return m;
+}
+function draw(m, { p, time }) {
+  m.root.rotation.set(0, pi - p.yaw, 0);
+  m.root.position.copy(p.pos);
+  scoutPose(m, time, pilotMotion(p));
+  m.root.updateMatrixWorld(true);
+}
+// Remove controller translation only. Sample the whole skeleton in world
+// axes so a sudden change in facing cannot hide behind the root transform.
+function continuity(m, limits) {
+  const previous = new Map();
+  const peak = {};
+  return () => {
+    for (const bone of [m.bones.head, ...m.sides.flatMap((s) => [s.hand, s.foot, s.tip].filter(Boolean))]) {
+      const key = bone.name.replace(/-?1$/, "") || "tip";
+      const now = relative(m, bone);
+      const last = previous.get(bone);
+      if (last) {
+        const d = last.distanceTo(now);
+        peak[key] = Math.max(d, peak[key] ?? 0);
+        assert.ok(d < limits[key], key + " moved " + d + " m in a single tick");
+      }
+      previous.set(bone, now);
+    }
+    return peak;
+  };
+}
+test("Vault folds into a single turn and Cyclone varies the rate through two turns", () => {
+  for (const [spin, turns] of [
+    [vault, 1],
+    [cyclone, 2],
+  ]) {
+    const delta = Array.from({ length: 100 }, (_, i) => spin.phase((i + 1) / 100) - spin.phase(i / 100));
+    assert.ok(delta.every((v) => v >= 0));
+    assert.ok(Math.abs(spin.phase(1) - turns * tau) < 1e-8);
+    const rate = (a, b) => (spin.phase(b) - spin.phase(a)) / (b - a);
+    assert.ok(rate(0.33, 0.48) > rate(0.05, 0.17) * 1.4);
+    assert.ok(rate(0.28, 0.43) > rate(0.78, 0.95) * 1.5);
+    assert.ok(Math.max(...delta) < 0.27);
+  }
+});
+
+test("the moving rig turns around its centre of mass, with a leading knee and a trailing boot", () => {
+  const m = rider();
+  for (const demo of [0, 2]) {
+    const stage = { demo };
+    let samples = 0,
+      inverted = false,
+      spread = 0;
+    for (let j = 0; j < 194; j++) {
+      stage.clock = j * dt;
+      const g = scoutStudy(stage),
+        a = g.p.pass;
+      if (!a?.move || a.age < 0.18 || a.age > a.duration - 0.19) continue;
+      draw(m, g);
+      const center = m.root.worldToLocal(massCenter(m, new V()));
+      assert.ok(center.distanceTo(new V(0, 0.946, 0.023)) < 0.003);
+      const { head, hips } = m.bones;
+      inverted ||= world(head).y < world(hips).y - 0.15;
+      spread = Math.max(spread, world(m.sides[0].foot).distanceTo(world(m.sides[1].foot)));
+      samples++;
+    }
+    assert.ok(samples > 44 && inverted && spread > 0.65, "inversion and opening in demo " + demo);
+  }
+});
+
+test("all three studies retain the original hit frames and blend through every release", () => {
+  const m = rider(true);
+  for (const [demo, expected] of [
+    [0, [198]],
+    [1, [136, 206]],
+    [2, [158]],
+  ]) {
+    const stage = { demo },
+      hits = [],
+      prev = new Map();
+    const sample = continuity(m, { hand: 0.19, foot: 0.21, head: 0.105, tip: 0.5 });
+    let releases = 0;
+    const grip = m.sides.map(() => new Quaternion());
+    let last = null;
+    for (let j = 0; j <= 360; j++) {
+      stage.clock = j * dt;
+      const g = scoutStudy(stage);
+      draw(m, g);
+      sample();
+      const { p } = g;
+      if (last && !p.pass) releases++;
+      for (const [i, s] of m.sides.entries()) {
+        if (!j) grip[i].copy(s.blade.quaternion);
+        assert.ok(grip[i].angleTo(s.blade.quaternion) < 1e-6);
+        assert.ok(propPoint(s, new V()).distanceTo(world(s.tip)) < 1e-6);
+        const point = relative(m, s.hand);
+        if (last && !p.pass) assert.ok(point.distanceTo(prev.get(i)) < 0.14);
+        prev.set(i, point);
+      }
+      last = p.pass;
+      if (g.take().some((ev) => ev.type === "hit" || ev.type === "break")) hits.push(j);
+    }
+    assert.deepEqual(hits, expected);
+    assert.equal(releases, demo === 0 ? 2 : 1);
+  }
+});
+
+test("the gear stays clear of the skull, torso, knees and boots throughout the three studies", () => {
+  const m = rider(true);
+  for (const demo of [0, 1, 2]) {
+    const stage = { demo };
+    for (let j = 0; j < 360; j++) {
+      stage.clock = j * dt;
+      draw(m, scoutStudy(stage));
+      const { head, neck, chest, spine, hips } = m.bones;
+      const samples = [
+        [world(head), 0.12],
+        [world(neck), 0.097],
+        [world(chest), 0.16],
+        [world(spine), 0.119],
+        [world(hips), 0.177],
+      ];
+      for (const s of m.sides) {
+        const knee = world(s.shin),
+          boot = world(s.foot);
+        samples.push(
+          [knee, 0.077],
+          [boot, 0.067],
+          [knee.clone().lerp(boot, 0.5), 0.071],
+          [knee.clone().lerp(world(s.thigh), 0.5), 0.1],
+        );
+      }
+      for (const s of m.sides) {
+        const line = new Line3(world(s.blade), world(s.tip)),
+          hand = world(s.hand);
+        line.start.lerp(line.end, 0.125);
+        for (const [centre, r] of samples) {
+          assert.ok(line.closestPointToPoint(centre, true, new V()).distanceTo(centre) > r + 0.021);
+          assert.ok(hand.distanceTo(centre) > r + 0.046);
+        }
+      }
+    }
+  }
+});
+
+test("repeated grounded attacks change sides without swapping the feet or striking the roof", () => {
+  const m = rider(true),
+    g = new Run(),
+    seen = [];
+  const sample = continuity(m, { hand: 0.17, foot: 0.078, head: 0.052, tip: 0.5 });
+  let old;
+  const lifted = [false, false];
+  for (let j = 0; j < 202; j++) {
+    g.step(dt, { strike: j % 10 === 3 });
+    draw(m, g);
+    sample();
+    const { p } = g,
+      action = p.flightState.action;
+    if (action && old !== action) seen.push(action.dir);
+    old = action;
+    assert.ok(p.ground);
+    let support = Infinity;
+    for (const [i, s] of m.sides.entries()) {
+      const y = world(s.foot).y - p.floor;
+      assert.ok(y > 0.08 && y < 0.19);
+      support = Math.min(y, support);
+      lifted[i] ||= y > 0.16;
+      assert.ok(world(s.tip).y - p.floor > 0.043);
+    }
+    assert.ok(support < 0.151);
+  }
+  assert.deepEqual(seen, [1, -1, 1, -1, 1]);
+  assert.ok(lifted.every(Boolean));
+});
+
+test("a sprinting strike can flow into a landing and a running dash can leave it", () => {
+  const m = rider();
+  for (const dash of [false, true]) {
+    const g = new Run({ start: dash ? 1 : 0 });
+    const sample = continuity(m, { hand: 0.22, foot: 0.2, head: 0.12 });
+    let landed = false;
+    for (let j = 0; j < (dash ? 320 : 195); j++) {
+      const input = dash
+        ? { strike: j % 47 === 1, z: j % 160 < 75 ? 1 : -1, x: j % 90 < 45 ? -0.5 : 1, dash: j % 100 === 60 }
+        : { strike: j % 47 === 0, z: 1 };
+      g.step(dt, input);
+      draw(m, g);
+      sample();
+      landed ||= !!g.p.land && !!g.p.flightState.action;
+    }
+    assert.ok(landed);
+  }
+});
+
+test("Vault can hand off to either special without resetting the pose", () => {
+  const m = rider(true);
+  for (const next of [2, 3]) {
+    const g = new Run({ start: 1 });
+    const sample = continuity(m, { hand: 0.18, foot: 0.19, head: 0.102, tip: 0.51 });
+    const sequence = new Set();
+    let hits = 0;
+    for (let j = 0; j < 410; j++) {
+      g.step(dt, { skill: j === 0 ? 1 : j === 136 ? next : 0 });
+      draw(m, g);
+      sample();
+      if (g.p.pass) sequence.add(g.p.pass.move);
+      if (g.take().some((k) => ["hit", "break"].includes(k.type))) hits++;
+    }
+    assert.deepEqual([...sequence], ["vault", next === 2 ? "crosscut" : "cyclone"]);
+    assert.equal(hits, next === 2 ? 2 : 1);
+  }
+});
+
+test("both flanks align the moving prop with the existing hit marker on all seven bosses", () => {
+  const m = rider(true);
+  let count = 0,
+    maxGap = 0;
+  for (const skill of [0, 1, 2, 3])
+    for (const [start, entry] of roster.entries())
+      for (const dir of [-1, 1]) {
+        const g = new Run({ start }),
+          { p } = g;
+        p.side = dir;
+        let hits = 0,
+          triggered = false;
+        for (let j = 0; j < 490; j++) {
+          const strike = skill <= 1 && p.ready && p.contact > 0.08 && !triggered;
+          g.step(dt, { strike, hook: !skill && !triggered, skill: j === 0 ? skill : 0 });
+          triggered ||= strike;
+          if (g.down || g.result) break;
+          if (!g.take().some((k) => k.type === "hit" || k.type === "break")) continue;
+          draw(m, g);
+          const a = p.flightState.action;
+          const lead = a.dir * (a.double && a.age > a.duration * 0.5 ? -1 : 1);
+          const s = m.sides.find((s) => s.s === lead);
+          const path = new Line3(world(s.blade), world(s.tip));
+          const gap = path.closestPointToPoint(g.e.nape, true, new V()).distanceTo(g.e.nape);
+          assert.ok(gap < 0.28, entry.id + " skill " + skill + " gap " + gap);
+          maxGap = Math.max(maxGap, gap);
+          hits++;
+          count++;
+          if (!a.double || hits === 2) break;
+        }
+        assert.ok(hits > 0, entry.id + " skill " + skill + " flank " + dir);
+      }
+  assert.equal(count, roster.length * 2 * 5); // Crosscut lands both passes on every boss.
+  assert.ok(maxGap > 0);
+});
+
+test("the scarf follows the air through inversions and resets on replay", () => {
+  const m = rider(true);
+  for (const demo of [0, 1, 2]) {
+    let stage = { demo },
+      last = null,
+      travel = 0,
+      n = 0;
+    for (let j = 0; j < 360; j++) {
+      stage.clock = j * dt;
+      const g = scoutStudy(stage);
+      draw(m, g);
+      if (!m.silk || m.silk.weight < 0.28 || g.p.flightState.wind[1].length() < 3) {
+        last = null;
+        continue;
+      }
+      const { paths, bounds } = m.silk;
+      for (const path of paths) {
+        for (const knot of path.slice(2)) {
+          assert.ok(Math.abs(knot.edge.length() - 1) < 1e-5);
+          for (const b of bounds) assert.ok(knot.p.distanceTo(b.center) > b.r);
+        }
+      }
+      const tail = m.bones.neck.localToWorld(paths[0].at(-1).p.clone()).sub(world(m.bones.neck));
+      travel -= tail.dot(g.p.flightState.wind[1].clone().normalize());
+      if (last) assert.ok(last.distanceTo(tail) < 0.32);
+      last = tail;
+      n++;
+    }
+    assert.ok(n > 175 && travel / n > 0.86);
+    // Clock and controls are identical even if rendering skipped over
+    // poses. Seek back through a turn, then compare to a fresh replay.
+    const capture = () => {
+      stage.clock = 1.13;
+      draw(m, scoutStudy(stage));
+      return [
+        ...m.list.map((b) => world(b)),
+        ...m.silk.paths.flatMap((path) => path.map((q) => q.p.clone())),
+      ];
+    };
+    const expected = capture();
+    for (const fps of [30, 60, 144]) {
+      stage = { demo };
+      for (let f = 0; f / fps < 1.13; f++) {
+        stage.clock = f / fps;
+        draw(m, scoutStudy(stage));
+      }
+      capture().forEach((point, i) => assert.ok(point.distanceTo(expected[i]) < 1e-6));
+    }
+  }
+});
+
+test("regression sequences for switching cables, catching a fall and brushing a roof during a roll", () => {
+  const m = rider();
+  // Seeds found in the mixed-input sweep. Each goes through public Run
+  // inputs including controls issued between an approach and its recovery.
+  for (const seed of [6, 35, 45, 51, 88, 282, 285]) {
+    const rng = random(seed + 5384),
+      g = new Run({ start: seed % 7, mode: seed % 4 === 0 ? "swarm" : "hunt" });
+    const sample = continuity(m, { hand: 0.32, foot: 0.32, head: 0.14 });
+    let keys,
+      change = 0;
+    for (let j = 0; j < 665; j++) {
+      if (j >= change) {
+        const i = Math.floor(rng() * 9);
+        keys = {
+          x: rng() > 0.5 ? (rng() > 0.5 ? -1 : 1) : 0,
+          z: rng() > 0.5 ? (rng() > 0.3 ? 1 : -1) : 0,
+          hook: i <= 2,
+          left: i === 3,
+          right: i === 4,
+        };
+        change = j + Math.floor(15 + 74 * rng());
+      }
+      g.step(dt, {
+        ...keys,
+        skill: rng() < 0.009 ? 1 + Math.floor(rng() * 3) : 0,
+        dash: rng() < 0.005,
+        jump: rng() < 0.007,
+        strike: rng() < 0.024,
+      });
+      g.take();
+      draw(m, g);
+      sample();
+    }
+  }
+});

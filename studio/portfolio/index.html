@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=800, height=500">
+    <title>Attack on Titan Reloaded · Portfolio preview</title>
+    <script src="assets/gsap.min.js"></script>
+    <style>
+      html,body,#root,video { width:800px; height:500px; margin:0; overflow:hidden }
+      #root { position:relative; background:#101419 }
+      video { position:absolute; inset:0; object-fit:cover }
+    </style>
+  </head>
+  <body>
+    <main id="root" data-composition-id="main" data-start="0" data-duration="5" data-width="800" data-height="500">
+      <video id="rooftop" class="clip" data-start="0" data-duration="0.6" data-track-index="0"
+        data-media-start="0" src="assets/rooftop.mp4" muted playsinline aria-label="Scout facing the Attack Titan above Vesper Ward"></video>
+      <video id="hunt" class="clip" data-start="0.6" data-duration="2.8" data-track-index="0"
+        data-media-start="0" src="assets/hunt.mp4" muted playsinline aria-label="Grapple past the Titan's shoulder and land a strike"></video>
+      <video id="race" class="clip" data-start="3.4" data-duration="1.6" data-track-index="0"
+        data-media-start="0.3" src="assets/race.mp4" muted playsinline aria-label="Boost through two gates in Elderwood"></video>
+    </main>
+    <script>
+      const timeline = gsap.timeline({paused:true});
+      timeline.addLabel("Rooftop",0).addLabel("Hunt",0.6).addLabel("Elderwood",3.4).to({}, {duration:5},0);
+      window.__timelines = window.__timelines || {};
+      window.__timelines.main = timeline;
+    </script>
+  </body>
+</html>

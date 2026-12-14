@@ -1,0 +1,306 @@
+// World units are metres. Fixed substeps keep presses, contacts and the
+// time-slowing strike window consistent over different rendering frame rates.
+import { selectPart } from "./game/zones.mjs";
+import { openHunt } from "./animation/stances.mjs";
+import { clamp } from "./shared.mjs";
+import { roster } from "./characters/blueprints.mjs";
+import { guardNape, stopCut } from "./game/nape.mjs";
+import { pilot, fly } from "./game/scout.mjs";
+import { knockDown, followFall } from "./game/knockdown.mjs";
+import { facing, giant, horizontal, poseGiant } from "./characters/giant.mjs";
+import { startFall, advanceFalls, pendingLanding } from "./animation/fall.mjs";
+import { District, spawns } from "./world/ward.mjs";
+import { oppose, cancel, guardStrike } from "./game/rival.mjs";
+import { setupClash, duel } from "./game/clash.mjs";
+import { useForge } from "./game/forge.mjs";
+import { setupSwarm, advanceSwarm, finishTransfer, rewardCut, target, fastestThreat } from "./game/swarm.mjs";
+import { startShift, advanceShift } from "./game/shift.mjs";
+import { setupTrial, beginTrialStep, endTrialStep } from "./game/trial.mjs";
+import { Woodland, glade, forestSpawns, clearingStart } from "./world/woodland.mjs";
+export const neutral = {
+  x: 0,
+  z: 0,
+  dx: 0,
+  dy: 0,
+  look: false,
+  left: false,
+  right: false,
+  hook: false,
+  strike: false,
+  dash: false,
+  jump: false,
+  rise: false,
+  dive: false,
+  pin: false,
+  heavy: false,
+  skill: 0,
+  part: 0,
+  nape: false,
+};
+export class Run {
+  constructor({
+    start = 0,
+    mode = "hunt",
+    night = false,
+    rival = -1,
+    intro = false,
+    splits = null,
+    forest = false,
+  } = {}) {
+    this.start = start;
+    this.rival = rival;
+    this.mode = mode;
+    this.forest = mode === "hunt" && forest;
+    this.district =
+      mode === "trial" ? null : this.forest ? new Woodland(glade) : new District(mode === "clash");
+    this.falls = [];
+    this.night = night;
+    this.p = pilot();
+    if (this.forest) {
+      this.p.pos.copy(clearingStart);
+      this.p.surface = this.p.floor = clearingStart.y;
+    }
+    this.e = null;
+    this.events = [];
+    this.stones = [];
+    this.time = 0;
+    this.elapsed = 0;
+    this.total = 0;
+    this.remaining = night ? 130 : 0;
+    this.result = "";
+    this.defeated = 0;
+    this.score = 0;
+    this.streak = 0;
+    this.combo = 0;
+    this.bestCombo = 0;
+    this.precise = 0;
+    this.counters = 0;
+    this.freeze = 0;
+    this.next = 0;
+    this.hits = 0;
+    this.partHits = this.topples = 0;
+    this.swings = 0;
+    this.arrival = mode === "clash" && intro ? 0 : -1;
+    if (mode === "clash") setupClash(this);
+    else if (mode === "trial") setupTrial(this, splits);
+    else if (mode === "swarm") setupSwarm(this);
+    else this.spawn(intro);
+  }
+  emit(type, point, number = 0, id = "", data = null) {
+    this.events.push({ type, point: point?.clone(), number, id, time: this.total, data });
+    if (this.events.length > 100) this.events.shift();
+  }
+  take() {
+    return this.events.splice(0);
+  }
+  spawn(intro = false) {
+    const locations = this.forest ? forestSpawns : spawns;
+    let [x, z] = locations[this.defeated],
+      p = this.p;
+    if (Math.hypot(p.pos.x - x, p.pos.z - z) < 20) {
+      let i = (this.defeated + 3) % locations.length;
+      [x, z] = locations[i];
+    }
+    let index = (this.start + this.defeated) % roster.length;
+    this.e = giant(index, x, z, Math.atan2(p.pos.x - x, p.pos.z - z));
+    if (this.night) {
+      this.e.maxHp = ++this.e.hp;
+      this.e.timeout = 0.72;
+    }
+    let e = this.e;
+    e.aim = clamp(Math.atan2(e.face.y - p.pos.y - 0.94, horizontal(e.pos, p.pos)), -0.32, 0.44);
+    if (intro) openHunt(e, this.time);
+    poseGiant(e, this.time);
+    this.stones.length = 0;
+    p.zone = 0;
+    p.ready = p.precision = false;
+    p.contact = p.focus = 0;
+    p.dist = e.nape.distanceTo(p.pos);
+    p.health = Math.min(100, p.health + (this.night ? 9 : 18));
+    p.gas = 100;
+    p.tired = false;
+    p.grip = 0;
+    p.swing = 0;
+    p.cable = "";
+    this.next = 0;
+    this.emit("spawn", e.pos, this.defeated + 1, e.id);
+  }
+  toggleLook() {
+    if (this.you) return;
+    this.p.free = !this.p.free;
+    this.p.pitch = this.forest && !this.time && this.p.free ? Math.atan2(this.e.h * 0.44, 41) : 0;
+  }
+  damageTarget(e, impulse, approachSpeed = 0) {
+    if (!e.hp) return;
+    e.hp--;
+    e.hit = 1;
+    this.hits++;
+    this.combo++;
+    this.bestCombo = Math.max(this.bestCombo, this.combo);
+    if (!e.hp) {
+      this.defeated++;
+      if (!impulse) {
+        impulse = this.p.vel.clone().setY(0);
+        const speed = impulse.length();
+        if (speed < 0.1) impulse.copy(facing(e.yaw));
+        const release = clamp(speed * 0.48 + approachSpeed * 0.51, 7, 21);
+        impulse.setLength(release * Math.sqrt(e.h / 18));
+        impulse.y = clamp(this.p.vel.y * 0.22, -4, 4);
+      }
+      startFall(this, e, impulse);
+      e.vel.set(0, 0, 0);
+      if (!this.swarm || e === this.swarm.captain) this.stones.length = 0;
+    }
+    cancel(e, 0.68);
+    guardNape(this, e);
+    if (e.dropSpeed == null && e.hp && !e.fall) e.pos.y = 0;
+  }
+  critical(perfect, speed) {
+    const e = this.e;
+    if (!e.hp || stopCut(this, e)) return false;
+    this.damageTarget(e, null, speed);
+    if (perfect) this.precise++;
+    let gain = 200 + Math.floor(Math.min(speed, 40) * 4) + (perfect ? 175 : 0) + Math.min(this.combo, 9) * 25;
+    this.freeze = 0.064;
+    if (!e.hp) {
+      this.next = 2.27;
+      gain += 350;
+      this.freeze = 0.093;
+    }
+    this.score += gain;
+    this.emit(e.hp ? "hit" : "break", e.nape, gain, perfect ? "perfect" : e.id);
+    if (this.swarm) rewardCut(this, perfect);
+    return true;
+  }
+  end(state) {
+    if (this.result) return;
+    this.result = state;
+    if (state === "won")
+      this.score += Math.floor(
+        (this.mode === "clash" ? this.you.hp : this.p.health) * 5 + this.remaining * 8,
+      );
+    this.emit(state);
+  }
+  step(dt, keys = {}) {
+    if (this.result || this.swarm?.interlude || !(dt > 0)) return;
+    const input = { ...neutral, ...keys };
+    if (!this.down && input.look) this.toggleLook();
+    if (!this.down && this.swarm && !this.swarm.shift) {
+      target(this, input);
+      if (input.shift) startShift(this);
+    }
+    if (this.you) useForge(this.you, input);
+    else selectPart(this, input);
+    const frames = Math.max(1, Math.ceil(dt * 120)),
+      slice = dt / frames;
+    input.dx /= frames;
+    input.dy /= frames;
+    for (let n = 0; n < frames && !this.result; n++) {
+      this.total += slice;
+      if (this.trial) {
+        this.time += slice;
+        beginTrialStep(this, input, slice);
+        fly(this, input, slice);
+        endTrialStep(this, slice);
+        input.strike = input.dash = input.jump = input.rewind = false;
+        continue;
+      }
+      if (this.arrival >= 0) {
+        if (
+          input.hook ||
+          input.strike ||
+          input.dash ||
+          input.jump ||
+          input.heavy ||
+          Math.abs(input.x) + Math.abs(input.z) > 0.14
+        ) {
+          this.arrival = -1;
+          this.emit("skip");
+        } else {
+          let start = this.arrival;
+          this.arrival += slice;
+          this.time += slice;
+          if (start < 0.51 && this.arrival >= 0.51) this.emit("shift", this.you.pos, this.you.h, this.you.id);
+          if (this.arrival >= 2.15) this.arrival = -1;
+          continue;
+        }
+      }
+      if (this.freeze > 0) {
+        this.freeze = Math.max(0, this.freeze - slice);
+        if (this.you) {
+          if (input.strike) this.you.buffer = 0.31;
+          if (input.heavy || input.hook) this.you.bufferSpecial = 0.23;
+        } else {
+          if (input.strike) this.p.intent = 0.21;
+          if (input.skill) this.p.bufferMove = input.skill;
+        }
+        input.skill = 0;
+        input.strike = false;
+        continue;
+      }
+      let slow = this.mode !== "clash" && this.p.ready && this.p.focus < 0.41 && !this.p.swing;
+      let scale = slow ? 0.39 : 1,
+        q = slice * scale;
+      this.time += q;
+      this.elapsed += slice;
+      const worldStep = this.swarm?.shift ? q * 0.24 : q;
+      this.district.clock += worldStep;
+      advanceFalls(this, worldStep);
+      if (this.down) {
+        followFall(this);
+        continue;
+      }
+      if (this.mode === "clash") duel(this, input, q);
+      else {
+        if (
+          !this.swarm &&
+          this.night &&
+          !this.next &&
+          (this.remaining = Math.max(0, this.remaining - q)) <= 0
+        )
+          this.end("timeout");
+        if (this.swarm?.shift) {
+          // The shot runs at real speed while the district moves slowly.
+          advanceSwarm(this, worldStep);
+          if (!this.result) advanceShift(this, q);
+          input.strike = input.dash = input.jump = false;
+          continue;
+        }
+        // Catch the press before this substep resolves an incoming hit.
+        // A parry never counts against the player's nape accuracy.
+        if (this.p.counter && (this.p.counter.expires < this.time || input.dash)) this.p.counter = null;
+        if (
+          input.strike &&
+          !(this.p.zone && this.p.ready) &&
+          !input.dash &&
+          guardStrike(this, fastestThreat(this))
+        )
+          input.strike = false;
+        if (this.swarm) advanceSwarm(this, q);
+        else oppose(this, q);
+        if (this.result) break;
+        if (!this.p.health) {
+          knockDown(this);
+          continue;
+        }
+        if (input.strike) this.swings++;
+        fly(this, input, q);
+        if (this.next) {
+          this.next -= q;
+          if (this.next <= 0) {
+            const lastInWave = this.swarm ? !this.swarm.alive : this.defeated === roster.length;
+            if (lastInWave && pendingLanding(this)) this.next = 0.05;
+            else if (this.swarm) {
+              finishTransfer(this);
+              if (this.swarm.interlude) break;
+            } else if (this.defeated === roster.length) this.end("won");
+            else this.spawn();
+          }
+        }
+      }
+      input.strike = input.dash = input.heavy = input.look = false;
+      input.skill = 0;
+      if (this.mode !== "clash") input.jump = false;
+    }
+  }
+}

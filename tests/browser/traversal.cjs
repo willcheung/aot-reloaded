@@ -1,0 +1,121 @@
+const { launch, play, fingersFor } = require("../helpers/chrome.cjs");
+const assert = require("node:assert/strict");
+
+// No simulation hooks. The sight changes shape in the browser when the
+// camera and the scout can both see the same piece of masonry.
+async function desktop(browser) {
+  const { page, click, frame, status, done } = await play(browser, { width: 1280, height: 720, low: false });
+  const keys = page.keyboard;
+  await click("#hunt");
+  await click("#start");
+  await frame(2);
+  await keys.down("ArrowRight");
+  await frame(9, 30);
+  await keys.down("ArrowDown");
+  await frame(3, 34);
+  await keys.up("ArrowRight");
+  await keys.up("ArrowDown");
+  await frame(9, 27);
+  assert.ok(await page.locator("#reticle.attach").isVisible());
+  await keys.down("g");
+  await frame(5, 40);
+  assert.equal((await status()).lock, "Anchored");
+  await keys.up("g");
+  await frame();
+  assert.equal((await status()).lock, "Free look");
+  await keys.down("c");
+  await frame(17, 32);
+  assert.equal(await page.locator("#gas").count(), 1);
+  assert.ok(await page.isVisible("#vitals .gas #gas"));
+  assert.ok(await page.locator("#gasIcon path").count());
+  assert.ok(Number((await status()).gas) < 92);
+  await keys.up("c");
+  await keys.down("x");
+  await frame(9, 50);
+  assert.ok(parseInt(await page.textContent("#pace")) > 25);
+  await keys.up("x");
+  await keys.press("p");
+  await click("#quit");
+  await click("#hunt");
+  await click("#faces button:nth-child(6)");
+  await click("#start");
+  await frame(40, 80);
+  assert.match(await page.textContent("#warning"), /Parry/);
+  assert.ok(await page.locator("#glare").isVisible());
+  await page.mouse.down();
+  await frame();
+  await page.mouse.up();
+  assert.match(await page.textContent("#warning"), /Braced/);
+  await frame(9, 40);
+  assert.match(await page.textContent("#toast"), /Boulder shattered/);
+  assert.equal((await status()).score, 150);
+  assert.equal((await status()).health, "100");
+  await keys.press("p");
+  await click("#quit");
+  await click("#swarm");
+  await click("#dayTime");
+  await click("#start");
+  await frame(20);
+  await keys.down("Space");
+  assert.equal(await waitForCut(page), true);
+  await frame(9);
+  await keys.press("j");
+  for (let i = 0; i < 12; i++) {
+    await frame();
+    assert.ok(await page.isHidden("#danger.urgent"), "dodge unavailable during a protected strike");
+  }
+  await keys.up("Space");
+  assert.ok((await status()).score > 500);
+  await done();
+  console.log("FREE FLIGHT · precision reel, release, climb, dive and boulder parry passed");
+}
+async function waitForCut(page) {
+  return page.evaluate(() => {
+    for (let i = 0; i < 170; i++) {
+      if (document.querySelector("#cue.on:not([hidden])")) return true;
+      window.advance();
+    }
+    return false;
+  });
+}
+async function touchScreen(browser) {
+  const { page, ctx, box, click, frame, status, done } = await play(browser, {
+    width: 844,
+    height: 390,
+    touch: true,
+  });
+  const { touch, release } = await fingersFor(ctx, page, box);
+  await click("#hunt");
+  await click("#start");
+  await touch(1, "#tJump");
+  await frame(16, 45);
+  assert.ok(Number((await status()).gas) < 94);
+  await release(1);
+  await touch(2, "#tDive");
+  // Measure in the air, then check the same input once the boots land.
+  await frame(6, 45);
+  assert.ok(parseInt(await page.textContent("#pace")) > 23);
+  await frame(8, 45);
+  assert.equal(parseInt(await page.textContent("#pace")), 0);
+  await release(2);
+  await click("#pauseGame");
+  await click("#quit");
+  await click("#clash");
+  await click("#start");
+  await frame(2);
+  assert.ok(await page.locator("#tDive").isHidden());
+  await done();
+  console.log("TOUCH · held climb, dive and duel exclusion passed");
+}
+(async () => {
+  const browser = await launch();
+  try {
+    await desktop(browser);
+    await touchScreen(browser);
+  } finally {
+    await browser.close();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

@@ -1,0 +1,313 @@
+// A short, fading balance response drives the articulated body. No part is
+// moved to a prescribed landing position. Contacts always have the last say.
+import { Quaternion } from "three";
+import { V, clamp, smooth, sat } from "../shared.mjs";
+import { measureSpin, braceSpine } from "./torso.mjs";
+import { houseContact } from "./contact.mjs";
+import { nearby } from "../world/ward.mjs";
+const torque = new V(),
+  anchor = new V(),
+  norm = new V(),
+  next = new V();
+const f = new V(),
+  r = new V(),
+  down = new V(0, -1, 0),
+  to = new V(),
+  toFore = new V(),
+  target = new V();
+const d = new V(),
+  joint = new V(),
+  old = new V(),
+  dv = new V(),
+  kick = new V(),
+  tmp = new V();
+const local = new Quaternion(),
+  roll = new Quaternion(),
+  axis = new V();
+const { abs, min, max, sqrt } = Math;
+const homes = new Set();
+export function reflex(body, impulse) {
+  const { e, arms, legs } = body;
+  const b = e.model.bones;
+  const forward = new V(0, 0, 1).applyQuaternion(body.basis).setY(0).normalize();
+  const right = new V(forward.z, 0, -forward.x);
+  const drive = impulse.clone().addScaledVector(e.vel, 0.48).setY(0);
+  const speed = drive.length(),
+    travel = speed > 0.1 ? drive.normalize() : forward.clone();
+  const across = travel.dot(right);
+  const lead = abs(across) > 0.11 ? Math.sign(across) : legs[1].toe.p.y > legs[0].toe.p.y ? 1 : -1;
+  body.tempo = clamp(sqrt(e.h / 18), e.id === "rider" ? 0.44 : 0.79, 1.45);
+  body.response = {
+    travel,
+    right,
+    forward,
+    across,
+    lead,
+    pitch: travel.dot(forward),
+    heavy: e.id === "armored" || e.id === "colossal" || e.id === "bulky",
+    airborne: sat(e.pos.y / (e.h * 0.14)),
+    delay: e.id === "slender" ? 0.013 : e.id === "bulky" ? 0.091 : 0.042,
+    head: b.head.quaternion.clone(),
+    jaw: b.mandible?.quaternion.clone(),
+    hair: b.locks?.quaternion.clone(),
+    belly: b.belly?.position.clone(),
+    brace: 0,
+    give: 0,
+    guard: 0,
+    twist: 0,
+    recoil: 0,
+    compression: 0,
+  };
+  for (const arm of arms) {
+    arm.extend = 0;
+    arm.reach =
+      arm.shoulder.p.distanceTo(arm.elbow.p) +
+      arm.elbow.p.distanceTo(arm.wrist.p) +
+      arm.palm.p.distanceTo(arm.wrist.p);
+    arm.aim = new V();
+  }
+  for (const a of body.nodes) {
+    a.impact = 0;
+    a.normal = new V();
+    a.lastTouch = -10;
+    a.stamp = Infinity;
+    a.peak = 0;
+  }
+}
+// Look for an obstruction just ahead of the upper body. A close wall will
+// bring the hand up. Over an open street both arms have room to swing.
+function surfaceAhead(g, body, arm) {
+  const { travel } = body.response;
+  const { p, v } = arm.shoulder;
+  const reach = arm.reach;
+  const ahead = reach * 1.14;
+  const t = body.tempo * 0.21;
+  const x = p.x + travel.x * ahead + v.x * t,
+    z = p.z + travel.z * ahead + v.z * t;
+  nearby(
+    Math.min(p.x, x) - 0.35,
+    Math.min(p.z, z) - 0.35,
+    Math.max(p.x, x) + 0.35,
+    Math.max(p.z, z) + 0.35,
+    homes,
+    g.district,
+  );
+  let best = 0;
+  for (const h of homes) {
+    if (h.fixture) continue;
+    const b = g.district.block(h);
+    // Sphere cast toward the leading eave including the descending arc.
+    for (let j = 1; j <= 5; j++) {
+      const k = j / 5;
+      next.set(p.x + (x - p.x) * k, p.y + k * (min(0, v.y) * t - reach * 0.38), p.z + (z - p.z) * k);
+      const depth = houseContact(b, next, reach * 0.37, norm);
+      if (depth <= 0) continue;
+      const score = 1.3 - k + depth / reach;
+      if (score > best) {
+        anchor
+          .copy(next)
+          .addScaledVector(norm, depth - reach * 0.37)
+          .sub(p);
+        if (anchor.dot(travel) > 0 && anchor.lengthSq() > 0.01) {
+          arm.aim.copy(anchor).normalize();
+          best = score;
+        }
+      }
+      break;
+    }
+  }
+  return best > 0;
+}
+function planArm(g, body, arm, t, tone, force) {
+  const { response: s, ribs, e, age } = body;
+  const { shoulder, elbow, wrist, palm, side } = arm;
+  const front = side === s.lead;
+  const inside = front || s.pitch > 0.72;
+  const contact = Math.min(elbow.stamp, wrist.stamp, palm.stamp, shoulder.stamp);
+  const ms = (age - contact) / body.tempo;
+  const collapse = smooth((ms - 0.014) / 0.17);
+  const reach = inside ? smooth((t - (front ? 0 : 0.094)) / 0.29) : smooth((t - 0.073) / 0.34);
+  const descending = smooth((0.63 - shoulder.p.y / e.h) / 0.46);
+  const activity = reach * (1 - 0.49 * collapse);
+  arm.extend = activity * (0.26 + 0.74 * tone) * (1 - 0.42 * collapse);
+  const reaching = inside && t < 0.9 && !collapse && surfaceAhead(g, body, arm);
+  const back = max(0, -s.pitch);
+  // On the loaded side reach down and out. The other arm swings wide for
+  // balance, then crosses the chest. Jaw runs on its forelimbs.
+  if (inside) {
+    to.copy(s.travel)
+      .multiplyScalar(0.88)
+      .addScaledVector(s.right, side * (0.28 + 0.54 * back))
+      .addScaledVector(s.forward, 0.23 + 0.37 * back);
+    to.y = -0.38 - 0.9 * descending - 0.18 * back;
+    to.normalize();
+    if (reaching) to.lerp(arm.aim, 0.77).normalize();
+    if (e.low) to.lerp(down, 0.54);
+    toFore
+      .copy(to)
+      .addScaledVector(s.forward, 0.52 + back * 0.25)
+      .addScaledVector(s.right, -0.15 * side)
+      .addScaledVector(down, 0.17);
+    to.addScaledVector(s.forward, -0.27).addScaledVector(down, 0.19);
+  } else {
+    const fold = smooth((t - 0.33) / 0.61);
+    to.copy(r)
+      .multiplyScalar(side * (1.02 - fold * 0.81))
+      .addScaledVector(f, 0.09 + fold * 0.81);
+    to.y += 0.23 - 0.35 * fold;
+    toFore
+      .copy(f)
+      .multiplyScalar(0.94)
+      .addScaledVector(r, side * (0.55 - 1.4 * fold));
+    toFore.y += 0.47 - 0.86 * fold;
+  }
+  if (ms > 0 && ms < 0.44) {
+    // A flexing elbow absorbs the impact. A planted hand is free to slide.
+    to.addScaledVector(f, -0.84 * collapse);
+    toFore.addScaledVector(f, 0.82 * collapse);
+  }
+  const effort = force * (front ? 1 : 0.82) * (e.low ? 0.46 : e.id === "beast" ? 0.56 : 1);
+  const strength = tone * (1 - 0.79 * collapse);
+  drive(shoulder, elbow, ribs, to, activity, effort * 0.011, 2.43, strength);
+  drive(elbow, wrist, ribs, toFore, activity, effort * 0.01, 2.39, strength);
+  // Keep wrist aligned with the forearm, let its own weight pull it down.
+  target
+    .subVectors(wrist.p, elbow.p)
+    .normalize()
+    .addScaledVector(down, 0.26)
+    .addScaledVector(r, side * 0.11);
+  drive(wrist, palm, ribs, target, reach * (0.78 - 0.18 * collapse), 0.01, 0.99, 0.37 + strength * 0.55);
+}
+function planLeg(body, leg, t, tone, force) {
+  const { response: s, e, pelvis, age } = body;
+  const { leg: hip, knee, ankle, toe, side } = leg;
+  const lead = s.lead === side;
+  const weak = s.buckle === side;
+  const drop = weak ? smooth(t / 0.26) : smooth((t - (lead ? 0.14 : 0.03)) / 0.44);
+  const step = smooth((t - 0.02) / 0.24) * (1 - smooth((t - 0.29) / 0.29)) * (1 - s.airborne);
+  const contact = smooth((age - knee.stamp) / 0.11);
+  const intensity = drop * (lead ? 1 : 0.53) * (1 - contact * 0.65);
+  const stagger = (weak ? -0.13 : s.buckle ? 0.64 : lead ? 1 : -0.27) * step;
+  const spread = 0.16 + 0.15 * drop;
+  // The supporting leg crumples first, the other leg tries a short step.
+  // The desired thigh direction and the shin diverge around the knee.
+  r.copy(s.right).applyQuaternion(pelvis.rotation);
+  f.copy(s.forward).applyQuaternion(pelvis.rotation);
+  to.set(0, -1, 0)
+    .applyQuaternion(pelvis.rotation)
+    .multiplyScalar(1 - 0.47 * intensity)
+    .addScaledVector(r, side * spread)
+    .addScaledVector(f, 0.26 + 0.82 * intensity)
+    .addScaledVector(s.travel, 0.59 * stagger);
+  toFore
+    .copy(down)
+    .multiplyScalar(1 - 0.44 * intensity)
+    .addScaledVector(r, side * 0.14)
+    .addScaledVector(f, -0.22 - 0.75 * intensity)
+    .addScaledVector(s.travel, 0.61 * stagger - 0.31 * drop);
+  const motion = e.low ? 0.14 : smooth(t / 0.22);
+  const strength = force * (1 - contact * 0.66) * (e.low ? 0.4 : 1);
+  drive(hip, knee, pelvis, to, motion * (1 - 0.43 * s.airborne), strength * 0.008, 1.55, tone);
+  drive(knee, ankle, pelvis, toFore, motion, strength * 0.008, 1.88, tone);
+  const planted = age - toe.lastTouch < 0.048;
+  target
+    .copy(f)
+    .addScaledVector(r, side * 0.14)
+    .addScaledVector(down, planted ? 0.44 : 0.88);
+  drive(ankle, toe, pelvis, target, motion * 0.79, 0.013, 1.1, 0.45 + tone * 0.45);
+}
+
+// Pairwise spring torque in the moving frame. Change direction, never the
+// segment length. Damping follows the base angular velocity on a roll.
+function drive(a, b, frame, aim, weight, strength, limit, tone) {
+  old.copy(b.release).applyQuaternion(frame.rotation);
+  const length = b.span;
+  joint.subVectors(b.p, a.p);
+  const fraction = joint.dot(old) / (length * length);
+  const beyond = max(0, Math.cos(limit) - fraction);
+  const k = strength * tone;
+  d.copy(old);
+  if (weight > 0) {
+    d.lerp(aim.setLength(length), weight);
+    d.setLength(length);
+  }
+  dv.crossVectors(frame.omega, joint).add(a.v).sub(b.v);
+  kick
+    .subVectors(d, joint)
+    .multiplyScalar(k)
+    .addScaledVector(tmp.subVectors(old, joint), 0.047 * min(1, beyond))
+    .addScaledVector(dv, (0.012 + 1.18 * sqrt(k) + 0.043 * beyond) / 120);
+  // A straight limb can't stretch just because its muscle is pulling.
+  kick.addScaledVector(joint, -kick.dot(joint) / max(0.000001, joint.lengthSq()));
+  kick.clampLength(0, 0.013 * length).multiplyScalar(1 / (a.w + b.w));
+  b.p.addScaledVector(kick, b.w);
+  a.p.addScaledVector(kick, -a.w);
+  frame.reaction.sub(torque.crossVectors(joint, kick));
+}
+export function react(g, body, dt) {
+  const { age, response: s, tempo, e, ribs, neck, head, arms, legs } = body;
+  measureSpin(body);
+  const t = age / tempo - s.delay;
+  const since = body.landedAt ? (age - body.landedAt) / tempo : -1;
+  const lead = s.lead;
+  const brace = smooth(t / 0.31) * (1 - smooth((t - 0.63) / 0.61));
+  const give = smooth(since / 0.17);
+  const relax = max(smooth((t - 0.58) / 0.69), smooth((since - 0.025) / 0.37));
+  const tone = 1 - 0.963 * relax;
+  const strength = clamp(1 / (tempo * tempo), 0.63, 1.37);
+  const nod = smooth((t - 0.14) / 0.29) * (1 - smooth((t - 0.71) / 0.62));
+  const catchArm = arms[lead === 1 ? 1 : 0];
+  const contact = Math.min(catchArm.palm.stamp, catchArm.wrist.stamp, catchArm.elbow.stamp);
+  const held = smooth((age - contact) / 0.123) * (1 - smooth((age - contact - 0.13) / 0.43));
+  const buckle = smooth((t - 0.12) / 0.31) * (1 - smooth((t - 0.57) / 0.71));
+  const tension = e.low ? 0.54 : s.heavy ? 0.83 : 1;
+  s.brace = brace;
+  s.give = give;
+  // A short twist away from the impact followed by a protective curl.
+  body.targetBend
+    .set(
+      (0.27 + 0.15 * s.pitch) * buckle + 0.22 * held + 0.1 * give,
+      lead * tension * (0.29 * brace - 0.37 * held),
+      s.across * (-0.23 * brace + 0.31 * held),
+    )
+    .multiplyScalar(tone);
+  f.copy(s.forward).applyQuaternion(ribs.rotation);
+  r.copy(s.right).applyQuaternion(ribs.rotation);
+  // Recoil and chin tuck. The camera and the collision volume both use
+  // this moving head, which remains tethered to the top of the spine.
+  to.copy(head.release)
+    .applyQuaternion(ribs.rotation)
+    .normalize()
+    .addScaledVector(f, 0.4 * nod + 0.23 * held)
+    .addScaledVector(r, -0.26 * s.across * brace);
+  drive(neck, head, ribs, to, smooth(t / 0.15), 0.013 * strength, 0.72, 0.18 + tone * 0.82);
+  s.guard = nod * (1 - give * 0.89);
+  s.twist += clamp(lead * (0.17 * brace - 0.34 * held + 0.19 * give) - s.twist, -dt * 2.9, dt * 2.9);
+  const shock = Math.max(head.impact, body.chest.impact * 0.65, neck.impact * 0.82);
+  s.recoil += shock * 0.0085;
+  s.recoil *= Math.exp(-11 * dt);
+  s.compression += max(0, body.hip.impact + body.waist.impact + body.chest.impact * 0.44) * 0.021;
+  s.compression *= Math.exp(-7 * dt);
+  for (const a of arms) planArm(g, body, a, t, tone, strength * tension);
+  for (const leg of legs) planLeg(body, leg, t, tone, strength);
+  braceSpine(body, dt, tone);
+}
+export function followHead(body) {
+  const { response: s, e } = body;
+  const { head, mandible, locks, belly } = e.model.bones;
+  const pitch = 0.19 * s.guard + min(0.16, s.recoil);
+  head.quaternion
+    .copy(s.head)
+    .multiply(roll.setFromAxisAngle(axis.set(0, 1, 0), s.twist))
+    .multiply(roll.setFromAxisAngle(axis.set(1, 0, 0), pitch));
+  if (mandible)
+    mandible.quaternion
+      .copy(s.jaw)
+      .multiply(roll.setFromAxisAngle(axis.set(1, 0, 0), -0.23 * s.guard + min(0.15, s.recoil)));
+  if (locks)
+    locks.quaternion
+      .copy(s.hair)
+      .multiply(roll.setFromAxisAngle(axis.set(0, 0, 1), s.across * (0.21 * s.brace - 0.17 * s.give)));
+  if (belly)
+    belly.position.copy(s.belly).addScaledVector(axis.set(0, -1, 0), min(0.032, s.compression * 0.05));
+}

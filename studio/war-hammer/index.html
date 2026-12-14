@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=1920, height=1080">
+    <title>Attack on Titan Reloaded · War Hammer motion</title>
+    <script src="assets/gsap.min.js"></script>
+    <style>
+      html,body,#root,video{margin:0;width:1920px;height:1080px;overflow:hidden}
+      #root{position:relative;background:#101419}
+      video{position:absolute;inset:0;object-fit:contain}
+    </style>
+  </head>
+  <body>
+    <main id="root" data-composition-id="main" data-start="0" data-duration="18" data-width="1920" data-height="1080">
+      <video id="grip" class="clip" data-start="0" data-duration="3" data-track-index="0"
+        data-media-start="0" playsinline data-has-audio="true" src="assets/war-hammer-motion.mp4"
+        aria-label="Orbit from the thumb across the front to four curled fingers behind"></video>
+      <video id="stance" class="clip" data-start="3" data-duration="1.8" data-track-index="0"
+        data-media-start="3" playsinline data-has-audio="true" src="assets/war-hammer-motion.mp4"
+        aria-label="Planted wrist in the opening stance"></video>
+      <video id="cast" class="clip" data-start="4.8" data-duration="2.7" data-track-index="0"
+        data-media-start="4.8" playsinline data-has-audio="true" src="assets/war-hammer-motion.mp4"
+        aria-label="The hand follows the forearm into a cast"></video>
+      <video id="tower" class="clip" data-start="7.5" data-duration="2.4" data-track-index="0"
+        data-media-start="7.5" playsinline data-has-audio="true" src="assets/war-hammer-motion.mp4"
+        aria-label="The hammer retracts and the arm opens during a fall"></video>
+      <video id="hunt" class="clip" data-start="9.9" data-duration="8.1" data-track-index="0"
+        data-media-start="9.9" playsinline data-has-audio="true" src="assets/war-hammer-motion.mp4"
+        aria-label="The scout hits the left leg twice and War Hammer gets up"></video>
+    </main>
+    <script>
+      const timeline = gsap.timeline({paused:true});
+      timeline.addLabel("Grip",0).addLabel("Stance",3).addLabel("Cast",4.8).addLabel("Tower",7.5)
+        .addLabel("Scout hunt",9.9).addLabel("First wound",11.45).addLabel("Knockdown",12.86667)
+        .addLabel("Stand up",15.46667).addLabel("Standing",17.93333).to({}, {duration:18},0);
+      window.__timelines = window.__timelines || {};
+      window.__timelines.main = timeline;
+    </script>
+  </body>
+</html>

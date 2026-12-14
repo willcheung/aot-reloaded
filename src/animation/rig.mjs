@@ -1,0 +1,124 @@
+import * as T from "three";
+import { V } from "../shared.mjs";
+import { cast } from "../characters/blueprints.mjs";
+import { streetTitan } from "../characters/swarm-cast.mjs";
+import { throwingDigits } from "./boulder.mjs";
+import { openingGrip } from "./ivory.mjs";
+import { restAxes, toePivot } from "./anatomy.mjs";
+export function rig(id, slot = 0, detail = false) {
+  const p = cast[id].normal ? streetTitan(id, slot) : cast[id],
+    { top, bottom, head: H } = p;
+  const [chin, neck, shoulder, rib, waist, hip, seat, elbow, wrist, knee, ankle] = p.joints;
+  const [U, A, E, L, F, Q, D, G] = p.arm,
+    [J, K, Y, M, C, X, Z, O] = p.leg;
+  const scale = 1.8 / (bottom - top);
+  let root = new T.Group(),
+    bones = [],
+    table = {},
+    sides = [],
+    ids = new Map();
+  const point = (x, y, z = 0) => new V(x * scale, (bottom - y) * scale, z * scale);
+  function joint(name, parent, x, y, z = 0) {
+    let b = new T.Bone();
+    b.name = name;
+    b.userData.ref = point(x, y, z);
+    b.position.copy(b.userData.ref);
+    if (parent) {
+      b.position.sub(parent.userData.ref);
+      parent.add(b);
+    }
+    b.userData.rest = b.position.clone();
+    table[name] = b;
+    ids.set(b, bones.length);
+    bones.push(b);
+    return b;
+  }
+  const hips = joint("hips", null, 0, hip);
+  const spine = joint("spine", hips, 0, waist),
+    chest = joint("chest", spine, 0, rib);
+  const throat = joint("neck", chest, 0, neck, 0),
+    head = joint("head", throat, 0, chin - H * 0.37, H * 0.08);
+  if (id === "jaw") joint("mandible", head, 0, 201, 14);
+  if (p.normal) {
+    joint("mandible", head, 0, chin * 0.59, H * 0.23);
+    if (p.belly > 34) joint("belly", spine, 0, waist, p.belly);
+    if (p.gait === "Sway") joint("locks", head, 0, chin * 0.73, -H * 0.54);
+  }
+  for (let s of [-1, 1]) {
+    let arm = joint("arm" + s, chest, s * U, shoulder);
+    let fore = joint("fore" + s, arm, s * E, elbow, 0);
+    let hand = joint("hand" + s, fore, s * D, wrist, 3);
+    let thigh = joint("thigh" + s, hips, s * J, hip);
+    let shin = joint("shin" + s, thigh, s * Y, knee, 5);
+    let foot = joint("foot" + s, shin, s * Z, ankle, 0);
+    const toes =
+      id === "jaw" ? joint("toes" + s, foot, s * Z, ankle + toePivot.drop, toePivot.forward) : null;
+    // Only the render skeleton needs knuckles. The contact solver uses
+    // the palm for support so a finger cannot suspend the whole body.
+    const fingers = [];
+    if (detail && id !== "rider" && id !== "jaw") {
+      const h = p.hand;
+      const tight = p.normal
+        ? p.gait === "Pout" || (p.gait === "Waddle" && s < 0)
+        : id !== "beast" && !(id === "war" && s < 0);
+      for (let j = 0; j <= 4; j++) {
+        if (id === "beast" && s === 1) {
+          const { base, joints, thumb } = throwingDigits[j];
+          let parent = hand;
+          const links = joints.map(({ offset }, i) => {
+            const name = ["knuckle", "middle", "finger"][i] + s + "." + j;
+            parent = joint(name, parent, D + h * base.x, wrist + h * (offset - base.y), 3 + h * base.z);
+            return parent;
+          });
+          fingers.push({ knuckle: links[0], tip: links[2], tight, thumb, links });
+          continue;
+        }
+        const thumb = j === 4;
+        if (id === "war" && s === 1) {
+          const link = (name, parent, [x, y, z]) =>
+            joint(name + s + "." + j, parent, D + h * x, wrist + h * y, 3 + h * z);
+          const release = openingGrip[j];
+          const knuckle = link("knuckle", hand, release[0].point);
+          const middle = link("middle", knuckle, release[1].point);
+          const tip = link("finger", middle, release[2].point);
+          fingers.push({ knuckle, middle, tip, tight, thumb, release });
+          continue;
+        }
+        const baseX = thumb ? -0.16 : tight ? 0.666 : 0.31;
+        const baseY = thumb ? 0.52 : tight ? 1.29 - 0.044 * j : 1.3;
+        const z = 6 + h * (thumb ? 0.54 : (1.5 - j) * 0.531);
+        const knuckle = joint("knuckle" + s + "." + j, hand, s * (D + h * baseX), wrist + h * baseY, z);
+        const span = tight
+          ? [0.673, 0.707, 0.666, 0.562][j]
+          : (id === "beast" ? 1.95 : 1.01) * (1 - 0.04 * j);
+        const tip = thumb
+          ? null
+          : joint(
+              "finger" + s + "." + j,
+              knuckle,
+              s * (D + h * (tight ? baseX - span : 0.17)),
+              wrist + h * (baseY + span),
+              z,
+            );
+        fingers.push({ knuckle, tip, tight, thumb });
+      }
+    }
+    sides.push({
+      s,
+      arm,
+      fore,
+      hand,
+      thigh,
+      shin,
+      foot,
+      toes,
+      fingers,
+      humerus: restAxes(fore),
+      radius: restAxes(hand),
+      femur: restAxes(shin),
+      tibia: restAxes(foot),
+    });
+  }
+
+  return { id, profile: p, root, bones: table, sides, ids, scale, list: bones };
+}

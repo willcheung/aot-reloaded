@@ -1,0 +1,285 @@
+import * as T from "three";
+import { clamp } from "../shared.mjs";
+
+// Reuse the existing skin pass. A negative alpha in the floating-point
+// scene buffer identifies only the visible, depth-tested target pixels.
+// The direct renderer uses the same soft rim without writing that mask.
+export function targetLight(material, sight) {
+  const paint = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  const rim = { value: new T.Vector4(0, 0, 0, 0) };
+  material.customProgramCacheKey = () => key + "-focus";
+  material.onBeforeCompile = (shader, renderer) => {
+    paint(shader, renderer);
+    shader.uniforms.scoutRim = rim;
+    shader.uniforms.scoutSight = { value: sight };
+    // A fast orbit can put a head between the lens and the scout. Feather
+    // only the obstructing foreground with stable screen-space stippling.
+    // Clash, the gallery and every shadow pass keep the full silhouette.
+    shader.fragmentShader =
+      "uniform vec4 scoutRim; uniform vec3 scoutSight;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <clipping_planes_fragment>",
+          `#include <clipping_planes_fragment>
+       float scoutCover = 0.;
+       float reach2 = dot(scoutSight,scoutSight);
+       if (reach2 > .01) {
+         float t = dot(-vViewPosition,scoutSight) / reach2;
+         if (t < 1.) {
+           float lateral = length((vViewPosition + t*scoutSight)*vec3(1.,.66,1.));
+           float cone = 1.-smoothstep(.29+.21*t,.61+.35*t,lateral);
+           scoutCover = cone * (1.-smoothstep(.9,1.,t));
+           float grain = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+           if(scoutCover > grain) discard;
+         }
+       }`,
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `float glancing = 1. - clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
+       outgoingLight += scoutRim.rgb * (.46 + .19 * normal.y) * pow(glancing, 3.25);
+       #include <opaque_fragment>
+       if (scoutRim.a > .5 && scoutCover < .01) gl_FragColor.a = -2.;`,
+        );
+  };
+  return rim.value;
+}
+
+// Lighting is integrated in linear space. The final pass handles contact shade,
+// the soft shoulder of the highlights, depth haze and motion at the edge of view.
+function canopyGaps() {
+  // A periodic canopy mask in world space. No new images or full-size
+  // render targets. Each texel represents about 20 cm at branch height.
+  const n = 256,
+    data = new Uint8Array(n * n);
+  const { sin, cos } = Math;
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const x = (i / n) * 6.2831853,
+        z = (j / n) * 6.2831853;
+      const a =
+        sin(5 * x + cos(4 * z)) +
+        sin(6 * z + sin(2 * x)) +
+        0.63 * cos(11 * x - 9 * z + cos(z * 7)) +
+        0.57 * sin(14 * z + cos(13 * x)) +
+        0.31 * sin(27 * x + 23 * z);
+      data[i + j * n] = 255 * clamp((a - 0.75) / 1.48, 0, 1);
+    }
+  const gaps = new T.DataTexture(data, n, n, T.RedFormat);
+  gaps.magFilter = gaps.minFilter = T.LinearFilter;
+  gaps.wrapS = gaps.wrapT = T.RepeatWrapping;
+  gaps.needsUpdate = true;
+  return gaps;
+}
+export function lens(renderer, world) {
+  const supported = renderer.extensions.has("EXT_color_buffer_float");
+  const depth = new T.DepthTexture(1, 1, T.UnsignedIntType);
+  const buffer = new T.WebGLRenderTarget(1, 1, {
+    type: supported ? T.HalfFloatType : T.UnsignedByteType,
+    depthTexture: depth,
+    samples: supported ? 2 : 0,
+  });
+  const screen = new T.Scene(),
+    ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+  const uniforms = {
+    frame: { value: buffer.texture },
+    outline: { value: new T.Vector3() },
+    sun: { value: new T.Vector3() },
+    canopy: world.canopy,
+    dusk: world.dusk,
+    holes: { value: canopyGaps() },
+    viewBasis: { value: new T.Matrix4() },
+    spread: { value: new T.Vector2() },
+    depths: { value: depth },
+    texel: { value: new T.Vector2() },
+    clip: { value: new T.Vector2() },
+    speed: { value: 0 },
+    glint: { value: 0 },
+    pain: { value: 0 },
+    exposure: { value: 1 },
+    time: { value: 0 },
+  };
+  uniforms.focusDistance = { value: 0 };
+  const shader = new T.ShaderMaterial({
+    uniforms,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: `
+ varying vec2 v;
+ void main(){ v=uv;gl_Position=vec4(position.xy,0.,1.); }`,
+    fragmentShader: `
+ varying vec2 v;
+ uniform sampler2D frame;
+ uniform sampler2D depths;
+ uniform vec2 texel;
+ uniform vec2 clip;
+ uniform vec3 outline;
+ uniform vec3 sun;
+ uniform float canopy,dusk;
+ uniform mat4 viewBasis;
+ uniform vec2 spread;
+ uniform sampler2D holes;
+ uniform float speed,glint,pain,time,exposure,focusDistance;
+ float eyeZ(vec2 p){
+   float d=texture2D(depths,p).r;
+   return clip.x*clip.y/(clip.y-d*(clip.y-clip.x));
+ }
+ float rand(vec2 st){return fract(52.982*fract(dot(st,vec2(.06711056,.00583715))));}
+ void main(){
+ vec2 dir=v-.5;
+ float r2=dot(dir,dir);
+ float noise=rand(gl_FragCoord.xy+floor(time*24.));
+ float dist=eyeZ(v);
+ vec4 sampleHere=texture2D(frame,v);
+ vec3 col=sampleHere.rgb;
+ if(focusDistance>0.&&dist>focusDistance*1.16){
+  // Depth-aware sampling keeps the silhouette sharp against the distant ward.
+  float circle=smoothstep(1.16,1.96,dist/focusDistance);
+  vec2 radius=vec2(texel.x/texel.y,1.)*.013*circle;
+  float samples=1.;
+  for(int i=0;i<22;i++){
+   float angle=2.39996323*float(i)+noise*.49;
+   vec2 p=v+radius*sqrt((float(i)+.5)/22.)*vec2(sin(angle),cos(angle));
+   float k=smoothstep(1.12,1.28,eyeZ(p)/focusDistance);
+   col+=k*texture2D(frame,p).rgb;samples+=k;
+  }
+  col/=samples;
+ }
+ // Rotated paired depth samples favor creases over planar slopes.
+ if(dist<165.&&(focusDistance==0.||dist<focusDistance*1.26)){
+ float occ=0.;
+ float radius=clamp(.142/dist,.001,.023);
+ vec2 offset=vec2(radius*texel.x/texel.y,radius);
+ float limit=clamp(.068*dist,.16,1.4);
+ float a=noise*3.14;
+ vec2 n=vec2(cos(a),sin(a));
+ for(int i=0;i<6;i++){
+   vec2 dv=offset*n*(.19+.19*float(i));
+   float dp=dist-eyeZ(v+dv);
+   float dm=dist-eyeZ(v-dv);
+   float more=max(dp,dm);
+   float crease=smoothstep(.008,.17,(dp+dm)/limit);
+   occ+=crease*smoothstep(.015,.13,more/limit)*(1.-smoothstep(.41,1.8,more/limit));
+   n=mat2(.423,.906,-.906,.423)*n;
+ }
+ col*=1.-.085*occ;
+ }
+ vec3 sheen=vec3(0.);
+ for(int i=0;i<8;i++){
+ float a=.7854*float(i);
+ vec3 tap=texture2D(frame,v+texel*vec2(cos(a),sin(a))*(i%2==0?3.:7.)).rgb;
+ sheen+=max(tap-.88,vec3(0.));
+ }
+ col+=min(sheen*.035,vec3(.85));
+ // The cloud break casts shafts only through visible sky. The reconstruction
+ // uses scene depth, so a passing head, roofline or spire also cuts the beam.
+ if(canopy>.5 && dist>1.){
+   // Integrate scattered light only up to the nearest surface. Trunks
+   // and the flying scout occlude the lit haze as the camera banks.
+   vec3 axis=(viewBasis*vec4(dir*spread,-1.,0.)).xyz;
+   vec3 origin=viewBasis[3].xyz;
+   vec3 towards=normalize(vec3(-.38,1.,-1.27));
+   vec2 base=origin.xz-origin.y*towards.xz/towards.y;
+   vec2 increment=axis.xz-axis.y*towards.xz/towards.y;
+   float span=min(63.,dist);
+   float jitter=rand(gl_FragCoord.xy);
+   float veil=0.;
+   for(int i=0;i<15;i++){
+     float stepZ=span*(float(i)+jitter)/15.;
+     float l=texture2D(holes,(base+increment*stepZ)*.019).r;
+     veil+=l*(1.-stepZ*.014);
+   }
+   float direct=pow(max(0.,dot(normalize(axis),towards)),4.);
+   float scatter=(.31+1.14*direct)*veil*span/945.;
+   col+=scatter*mix(vec3(.85,.606,.283),vec3(.069,.17,.25),dusk);
+ } else if(sun.z>0. && dist<340.){
+   vec2 ray=sun.xy-v;
+   vec2 offset=ray*vec2(texel.y/texel.x,1.);
+   float fog=sun.z*exp(-4.67*dot(offset,offset))*smoothstep(1.6,17.,dist);
+   if(fog>.008) {
+     float light=0.;
+     for(int i=0;i<9;i++){
+       float t=(float(i)+noise)/9.;
+       light+=smoothstep(235.,398.,eyeZ(v+ray*(.04+.76*t)));
+     }
+     col+=vec3(.096,.064,.034)*fog*(light/9.);
+   }
+ }
+ if(speed>.07){
+ vec3 smear=vec3(0.);
+ for(int i=1;i<=6;i++)smear+=texture2D(frame,v-dir*(float(i)+noise)*speed*r2*.044).rgb;
+ col=mix(col,smear/6.,smoothstep(.025,.38,r2)*min(1.,speed*1.35));
+ }
+ if(outline.y>0. && sampleHere.a < .98) {
+   // Draw just inside the silhouette so a scout, chimney or second Titan
+   // passing in front never inherits the selected actor's outline.
+   float mask=clamp((1.-sampleHere.a)/3.,0.,1.);
+   vec2 d=texel*clamp(.00172/texel.y,1.15,2.9);
+   float edge=0.;
+   for(int i=0;i<4;i++){
+     vec2 n=vec2(cos(1.5707963*float(i)),sin(1.5707963*float(i)));
+     float a=texture2D(frame,v+n*d).a;
+     float o=texture2D(frame,v+n*d*2.45).a;
+     edge=max(edge,clamp((a-sampleHere.a)/3.,0.,1.)+.19*clamp((o-sampleHere.a)/3.,0.,1.));
+   }
+   col+=outline*edge*mask;
+ }
+ float vig=smoothstep(.05,.5,r2);
+ col*=exposure*(1.-vig*.38);
+ float luma=dot(col,vec3(.2126,.7152,.0722));
+ col=mix(vec3(luma),col,1.04);
+ col=mix(col,col*vec3(.835,.963,1.13)+vec3(.003,.007,.014),1.-smoothstep(.04,.54,luma));
+ col+=glint*vec3(.66,.49,.34)*(1.-vig)*(.39+1.58*smoothstep(.06,.71,luma));
+ col=mix(col,vec3(.78,.022,.009),pain*vig);
+ gl_FragColor=vec4(col,1.);
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
+ gl_FragColor.rgb+=.014*(noise-.5);
+ }`,
+  });
+  const quad = new T.Mesh(new T.PlaneGeometry(2, 2), shader);
+  screen.add(quad);
+  let on = true;
+  return {
+    resize(high) {
+      on = high && supported;
+      const size = renderer.getDrawingBufferSize(new T.Vector2());
+      buffer.setSize(on ? size.x : 1, on ? size.y : 1);
+      uniforms.texel.value.set(1 / size.x, 1 / size.y);
+    },
+    get outline() {
+      return on;
+    },
+    draw(scene, camera, time, velocity = 0, flash = 0, hurt = 0, focus = 0, rim = null) {
+      if (!on) {
+        renderer.render(scene, camera);
+        return;
+      }
+      uniforms.clip.value.set(camera.near, camera.far);
+      uniforms.viewBasis.value.copy(camera.matrixWorld);
+      uniforms.spread.value.set(
+        2 / camera.projectionMatrix.elements[0],
+        2 / camera.projectionMatrix.elements[5],
+      );
+      const sun = uniforms.sun.value;
+      sun.copy(world.key).transformDirection(camera.matrixWorldInverse);
+      if (sun.z < -0.28 && !world.dusk.value && !focus) {
+        sun.applyMatrix4(camera.projectionMatrix);
+        const edge = Math.max(Math.abs(sun.x), Math.abs(sun.y));
+        sun.set(0.5 * sun.x + 0.5, 0.5 * sun.y + 0.5, clamp((1.09 - edge) / 0.31, 0, 1));
+      } else sun.setScalar(0);
+      if (rim) uniforms.outline.value.copy(rim);
+      else uniforms.outline.value.setScalar(0);
+      uniforms.focusDistance.value = focus;
+      uniforms.speed.value = clamp((velocity - 18) / 39, 0, 1);
+      uniforms.glint.value = flash;
+      uniforms.pain.value = hurt;
+      uniforms.time.value = time;
+      renderer.setRenderTarget(buffer);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      renderer.render(screen, ortho);
+    },
+  };
+}

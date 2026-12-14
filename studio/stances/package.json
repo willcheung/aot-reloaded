@@ -1,0 +1,10 @@
+{
+  "name": "opening-poses",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npx --yes hyperframes@0.10.36 preview",
+    "check": "npx --yes hyperframes@0.10.36 check",
+    "render": "npx --yes hyperframes@0.10.36 render --fps 60 --workers 2 --video-frame-format jpg --output ../../offline/stance-comparison.mp4"
+  }
+}

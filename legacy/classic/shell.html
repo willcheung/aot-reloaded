@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+    <title>Bellfall · Vesper Ward</title>
+    <style>
+      /*CSS*/
+    </style>
+  </head>
+  <body>
+    <svg style="position: absolute; width: 0; height: 0" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="crest" viewBox="0 0 120 76" fill="none" stroke="currentColor" stroke-width="2">
+        <path
+          d="M60 4 82 35 60 71 38 35Z M60 14 72 35 60 55 48 35Z M42 24 6 14 17 27 38 32 M37 38 18 32 28 42 42 46 M44 51 34 48 48 58 M78 24 114 14 103 27 82 32 M83 38 102 32 92 42 78 46 M76 51 86 48 72 58"
+        />
+        <path d="M60 23 65 35 60 45 55 35Z" fill="currentColor" />
+      </symbol>
+    </svg>
+    <div id="grade"></div>
+    <div id="impact"></div>
+    <div id="menu">
+      <section>
+        <svg class="crest"><use href="#crest" /></svg>
+        <div class="overline">Vesper Ward</div>
+        <h1>Bellfall</h1>
+        <div id="result">
+          Three wardens walk the city. Grapple into the air and shatter their golden cores.
+        </div>
+        <div class="choices">
+          <button id="start" class="prime" disabled>Loading…</button> <button id="night">Night hunt</button
+          ><button id="learn">Controls</button><button id="quit" hidden>End hunt</button>
+        </div>
+      </section>
+      <footer>
+        <span id="best"></span>
+        <div>
+          <button id="quality">Graphics · High</button><button id="audio">Sound · On</button
+          ><button id="full" aria-label="Fullscreen">⛶</button>
+        </div>
+      </footer>
+    </div>
+    <dialog id="manual">
+      <div class="overline">Field guide</div>
+      <h2>Flight & combat</h2>
+      <p>
+        Hold grapple to reel toward a core. Release to coast. When a guard arrow appears, hold that direction
+        as you strike. A blue flash confirms an opening.
+      </p>
+      <div id="touchGuide">
+        Hold the movement arrows to steer. Use Roof to tether to a nearby building. Tap Dash when the red bar
+        is almost full.
+      </div>
+      <div id="bindings">
+        <span>Move & steer</span><b>W A S D</b> <span>Grapple core</span><b>Hold Space / Right click</b>
+        <span>Grapple roof</span><b>Hold Q</b> <span>Strike</span><b>Click / J</b>
+        <span>Dash through a pulse</span><b>Shift</b> <span>Jump</span><b>E</b> <span>Free look / focus</span
+        ><b>F</b> <span>Look around</span><b>Mouse / Arrow keys</b> <span>Pause</span><b>P / Esc</b>
+      </div>
+      <p>
+        Let go to recharge. Night hunt gives you 75 seconds. A red shield blocks strikes until the shockwave
+        passes. A toll warns of a shockwave. Dash as the red bar fills or break the core to interrupt it.
+      </p>
+      <button class="prime" id="close">Got it</button>
+    </dialog>
+    <div id="hud" hidden>
+      <div id="progress">
+        <small>Vesper Ward</small>
+        <div>Wardens <b id="count"></b> <span id="timer"></span></div>
+      </div>
+      <div id="boss">
+        <span id="name"></span>
+        <div id="hp"></div>
+      </div>
+      <button id="pause" aria-label="Pause">Ⅱ</button>
+      <div id="mark"><i></i><span></span></div>
+      <div id="aim"></div>
+      <div id="warn">
+        Shockwave
+        <div></div>
+      </div>
+      <div id="cue"></div>
+      <div id="toast"></div>
+      <div id="vitals">
+        <svg><use href="#crest" /></svg>
+        <div>
+          <div class="row">Health <span id="health"></span></div>
+          <div class="bar"><i id="life"></i></div>
+          <div class="bar fuel"><i id="gas"></i></div>
+          <div class="row">Pressure <span id="energy"></span></div>
+        </div>
+      </div>
+      <div id="actions">
+        <b>Space</b> Grapple &nbsp; <b>Click</b> Strike &nbsp; <b>Shift</b> Dash &nbsp; <b>F</b>
+        <span id="mode">Free look</span>
+      </div>
+      <div id="touch">
+        <div class="pad">
+          <button data-k="KeyA">◀</button><button data-k="KeyW">▲</button><button data-k="KeyD">▶</button
+          ><button data-k="KeyS">▼</button>
+        </div>
+        <div class="combat">
+          <button data-k="KeyQ">Roof</button><button data-k="ShiftLeft">Dash</button
+          ><button data-k="Space">Grapple</button><button data-k="KeyJ">Strike</button>
+        </div>
+      </div>
+    </div>
+    <script>
+      /*JS*/
+    </script>
+  </body>
+</html>

@@ -1,0 +1,297 @@
+import { Quaternion } from "three";
+import { articulateArms, setKnees } from "./anatomy.mjs";
+import { streamers } from "../game/slipstream.mjs";
+import { footwork, clearGround } from "./footwork.mjs";
+import { balancePose, setAnkle } from "./acrobatics.mjs";
+import { joint, armPose, legs, grip, carry } from "./articulation.mjs";
+import { choreograph, dive, matchContact } from "./choreography.mjs";
+import { V, pi, sat, smooth, deltaAngle } from "../shared.mjs";
+const { sin, cos, max } = Math;
+const up = new V(0, 1, 0),
+  offset = new Quaternion();
+
+// Separate foot and shoulder phases. Even before takeoff the second
+// shoulder sits behind the first and the gloves have different heights.
+function stride(m, t, p, f) {
+  const { hips, spine, chest, neck, head } = m.bones;
+  const breath = sin(2.07 * t),
+    phase = (f?.gait ?? p.phase ?? t * 11) + pi / 2;
+  const pace = f?.run ?? 0,
+    run = sin(phase) * pace;
+  const lean = p.lean ?? 0,
+    hit = p.hit ?? 0;
+  const drive = f?.accelerate ?? 0,
+    shift = f?.shift ?? 0;
+  hips.position.copy(hips.userData.rest);
+  hips.position.x -= 0.038 * shift + 0.019 * pace * cos(phase - 0.24);
+  hips.position.y += -0.018 - pace * (0.096 + 0.047 * cos(phase * 2 - 4.61));
+  joint(
+    hips,
+    1,
+    0.21 * pace - 0.25 * hit + 0.135 * drive,
+    -0.11 * run + 0.103 * (1 - pace),
+    0.13 * lean - 0.045 * run + shift * 0.112,
+  );
+  joint(spine, 1, 0.032 + breath * 0.016, -0.18 * (1 - pace) + 0.164 * pace * sin(phase - 0.21), 0.031);
+  joint(
+    chest,
+    1,
+    -0.043 + sin(t * 2.07 - 0.43) * 0.011 + 0.09 * pace,
+    0.153 * pace * sin(phase - 0.41) - 0.064 * (1 - pace) - shift * 0.145,
+    -0.026 + shift * 0.105,
+  );
+  joint(neck, 1, -0.086 * pace, 0.095 - lean * 0.17, -0.033);
+  joint(
+    head,
+    1,
+    -0.07 - 0.086 * pace + cos(1.47 * t) * 0.031,
+    0.04 + 0.076 * sin(t * 0.81) + lean * 0.086 - shift * 0.196,
+    -lean * 0.1 - shift * 0.107,
+  );
+  for (const b of m.sides) {
+    const cycle = phase + (b.s < 0 ? pi : 0),
+      step = sin(cycle) * pace;
+    const heel = max(0, -cos(cycle - 0.12));
+    legs(
+      b,
+      1,
+      0.076 + 0.75 * step + 0.14 * pace,
+      0.116 + pace * heel * 1.16,
+      0.025 + 0.045 * pace,
+      0.13 + step * 0.11 + pace * heel * 0.3,
+      -0.095,
+    );
+    armPose(
+      b,
+      1,
+      -0.39 - 0.63 * sin(cycle - 0.34) * pace + 0.13 * b.s + 0.023 * breath,
+      0.29 + 0.06 * pace,
+      0.39 + pace * (0.51 - 0.17 * sin(cycle - 0.52)),
+      0.11,
+      -0.22,
+      1.45,
+      -0.42,
+      0.17,
+    );
+  }
+}
+
+// Shape the body from the line load, the direction of the climb, steering
+// and how much air is rushing past. A change of hook changes the lead side.
+function flight(m, t, f, w) {
+  const { hips, spine, chest, neck, head } = m.bones;
+  const { pull, foot, reach, lift, rush, burst, brace, look } = f;
+  const bank = f.bank + 0.26 * (f.bankLoad || 0);
+  const wave = sin(4.5 * t) + 0.47 * sin(7.32 * t);
+  const { gather: set, lineLoad: load, lineBrake: brake } = f;
+  const pitch = 0.36 + 0.78 * rush - 0.32 * lift + 0.19 * burst - 0.21 * brace;
+  const side = reach * pull;
+  const windup = f.prep || 0;
+  const gather = Math.abs(windup);
+  joint(
+    hips,
+    w,
+    pitch + gather * (0.37 - pitch) * 0.47,
+    (-0.45 * side - 0.17 * bank + 0.095 * wave + 0.25 * load * side) * (1 - gather * 0.74) + 0.31 * windup,
+    (0.5 * bank + 0.14 * side - 0.19 * burst) * (1 - gather * 0.72) - 0.31 * windup,
+  );
+  joint(
+    spine,
+    w,
+    -0.115 + 0.18 * set + 0.16 * brace - 0.1 * lift,
+    0.23 * side + 0.19 * bank + 0.09 * look + 0.048 * windup,
+    -0.19 * bank - 0.12 * side + 0.39 * windup,
+  );
+  joint(
+    chest,
+    w,
+    -0.1 + 0.09 * lift - 0.07 * burst,
+    0.23 * side + 0.21 * bank + 0.08 * look,
+    -0.11 * bank - 0.05 * wave,
+  );
+  joint(neck, w, -0.34 * pitch - 0.18 * lift, 0.14 * look + 0.19 * bank - 0.06 * side, -0.14 * bank);
+  joint(
+    head,
+    w,
+    -0.4 * pitch + 0.051 * sin(4.5 * t - 0.54) - 0.17 * lift + 0.18 * brace,
+    0.49 * look + 0.34 * bank - 0.052 * reach,
+    -0.21 * bank,
+  );
+  for (const limb of m.sides) {
+    const s = limb.s;
+    const draw = 0.5 + 0.5 * s * foot;
+    const lead = 0.5 + 0.5 * s * reach;
+    const trail = sin(t * 4.7 + s * 0.81);
+    const hook = pull * lead;
+    const flare = pull * (1 - lead);
+    legs(
+      limb,
+      w,
+      -0.195 -
+        0.11 * burst +
+        draw * (1.09 + 0.43 * brace + 0.17 * wave + 0.34 * set - 0.42 * load + 0.22 * brake) +
+        0.2 * lift +
+        0.093 * trail,
+      0.33 +
+        draw * (1.01 + 0.32 * brace - 0.35 * load + 0.17 * sin(t * 4.49 - 0.64)) +
+        0.22 * set +
+        0.16 * trail -
+        0.09 * burst,
+      0.165 + 0.15 * draw + 0.088 * s * bank + 0.076 * set,
+      0.47 + 0.22 * rush - 0.21 * draw - 0.11 * trail,
+      -0.093 - 0.18 * draw,
+    );
+    armPose(
+      limb,
+      w,
+      -0.64 -
+        0.17 * rush +
+        hook * (2.36 - 0.83 * brace - 0.25 * load + 0.44 * brake) +
+        0.095 * trail -
+        0.31 * burst,
+      0.82 + 0.18 * s * bank - 0.48 * hook + 0.34 * flare - 0.26 * burst + 0.19 * set,
+      0.46 +
+        0.19 * set +
+        hook * (0.22 + 0.76 * brace + 0.25 * load - 0.22 * brake) +
+        0.12 * wave +
+        0.18 * burst,
+      (-0.29 + 0.55 * load) * hook + 0.24 * flare + 0.12 * bank * s,
+      -0.49 * hook + 0.21 * flare,
+      0.81 + 0.37 * hook + 0.11 * trail + 0.26 * brake,
+      -0.21 + 0.68 * hook + 0.09 * burst,
+      0.12,
+    );
+  }
+}
+// Drive into the descent, then unroll from the hips so the feet reach
+// forward just before contact. The regular fall pose supplies the brace.
+function bankAndClimb(m, t, p, free) {
+  const { hips, spine, chest, neck, head } = m.bones;
+  const side = p.springSide || 1;
+  const kick = p.kick ? sin((pi * p.kick) / 0.47) : 0;
+  const lift = max(kick, p.climbing || 0) * free;
+  const drop = (p.diving || 0) * free;
+  if (lift > 0.001) {
+    const bank = (0.13 + 0.36 * kick) * side;
+    joint(hips, lift, 0.22 - 0.37 * kick, -0.36 * side, bank);
+    joint(spine, lift, -0.13, 0.23 * side, -0.38 * bank);
+    joint(chest, lift, -0.08, 0.28 * side, -0.28 * bank);
+    joint(neck, lift, -0.17, 0.04 * side);
+    joint(head, lift, -0.21, 0.09 * side, -0.07 * side);
+    for (const b of m.sides) {
+      const lead = b.s === side;
+      const beat = sin(6 * t + b.s);
+      legs(
+        b,
+        lift,
+        lead ? 1.06 + 0.53 * kick : -0.29,
+        lead ? 1.32 + beat * 0.2 : 0.48 + kick * 0.42,
+        0.24,
+        0.51,
+      );
+      armPose(
+        b,
+        lift,
+        lead ? -0.81 + 0.18 * beat : 1.21 + 0.35 * kick,
+        lead ? 1.06 : 0.43,
+        lead ? 0.36 : 0.94,
+        0.16,
+        -0.27,
+        1.31,
+        0.06,
+      );
+    }
+  }
+  if (drop > 0.001) {
+    joint(hips, drop, 1.76, -0.22 * side, 0.17 * side);
+    joint(spine, drop, 0.19, 0.2 * side);
+    joint(chest, drop, -0.07, 0.18 * side, -0.13 * side);
+    joint(neck, drop, -0.37, 0, 0);
+    joint(head, drop, -0.26, -0.14 * side);
+    for (const b of m.sides) {
+      const lead = b.s === side;
+      legs(b, drop, lead ? 0.68 : -0.1, lead ? 0.91 : 0.24, 0.23, 0.55);
+      armPose(b, drop, lead ? -0.67 : -0.28, lead ? 0.65 : 1.12, 0.29, 0.29, -0.18, 1.52, 0.1);
+    }
+  }
+}
+function slidePose(m, p, weight, yaw) {
+  const { hips, spine, chest, neck, head } = m.bones;
+  const side = p.springSide;
+  hips.position.y += (0.419 - hips.position.y) * weight;
+  joint(hips, weight, -0.28, yaw - side * 0.43, 0.23 * side);
+  joint(spine, weight, 0.32, side * 0.35, 0.07 * side);
+  joint(chest, weight, 0.23, side * 0.41, -0.13 * side);
+  joint(neck, weight, -0.14, -0.13 * side);
+  joint(head, weight, -0.16, -0.16 * side, -0.13 * side);
+  for (const limb of m.sides) {
+    const forward = limb.s === side;
+    setAnkle(
+      m,
+      limb,
+      weight,
+      forward ? 0.195 : 0.282,
+      forward ? 0.134 : 0.177,
+      forward ? 0.741 : -0.21,
+      forward ? 0.18 : 0.94,
+      yaw,
+      forward ? -0.41 : 0.72,
+    );
+    armPose(
+      limb,
+      weight,
+      forward ? -0.58 : 0.64,
+      forward ? 0.98 : 0.65,
+      forward ? 0.37 : 0.84,
+      0.22,
+      -0.19,
+      1.41,
+      -0.28,
+    );
+  }
+}
+export function scoutPose(m, t, p = {}) {
+  const f = p.flightState;
+  const air = f?.weight ?? 0,
+    speed = p.speed ?? 0,
+    lean = p.lean ?? 0;
+  stride(m, t, p, f);
+  if (air > 0.0001) flight(m, t, f, air);
+  const action = choreograph(m, p);
+  const dip = dive(m, f?.action, action);
+  const yaw = f ? deltaAngle(f.yaw, p.yaw) : 0;
+  // Stay braced through the first footfall even if the player was
+  // finishing a strike. The landing takes the weight from that pose.
+  const approach = f?.approach;
+  const hold = approach ? f.unplant * (1 - smooth((f.landing - 0.108) / 0.1)) : 0;
+  const prepare = hold ? p.prepare + (approach.prepare - p.prepare) * hold : p.prepare;
+  const fall = hold ? p.drop + (approach.drop - p.drop) * hold : p.drop || 0;
+  const drop = fall * (1 - action * (1 - smooth(prepare || 0)));
+  const age = f?.descentAge ?? p.dropAge;
+  const dropAge = hold ? age + (approach.age - age) * hold : age;
+  balancePose(
+    m,
+    t,
+    hold || drop !== p.drop || dropAge !== p.dropAge ? { ...p, drop, prepare, dropAge, hold } : p,
+  );
+  bankAndClimb(m, t, p, 1 - action);
+  m.bones.hips.quaternion.premultiply(offset.setFromAxisAngle(up, yaw));
+  footwork(m, p, yaw);
+  if (p.slide > 0.001) slidePose(m, p, p.slide * (1 - action), yaw);
+  for (const b of m.sides) grip(b);
+  const plant = f ? smooth(f.unplant) * smooth(f.landing / 0.058) : 0;
+  const free = air * (1 - smooth(drop)) * (1 - plant);
+  carry(m, max(free, action * air) * (1 - (p.slide || 0)), 1.006 - 0.06 * action - dip, 0.023);
+  articulateArms(m);
+  setKnees(m);
+  matchContact(m, p);
+  clearGround(m, p);
+  m.scarf?.(
+    t,
+    max(air * 0.4, sat(speed / 35)),
+    lean,
+    air * (0.36 + 0.38 * (f?.rush || 0)),
+    !!p.menu,
+    streamers(m, f, t),
+  );
+}

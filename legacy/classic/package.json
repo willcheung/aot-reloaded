@@ -1,0 +1,9 @@
+{
+  "name": "bellfall",
+  "private": true,
+  "scripts": {
+    "build": "node build.cjs",
+    "test": "node test.mjs",
+    "test:browser": "node check.cjs && node check.cjs --night && node mobile.cjs"
+  }
+}

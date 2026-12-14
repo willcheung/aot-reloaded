@@ -1,0 +1,8 @@
+**/assets/
+docs/
+offline/
+dist/
+studio/**/index.html
+studio/editions.html
+web/shell.html
+package-lock.json

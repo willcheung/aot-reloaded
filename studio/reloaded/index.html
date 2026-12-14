@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=1920, height=1080">
+    <title>Attack on Titan Reloaded · Knockdown and guard break</title>
+    <script src="assets/gsap.min.js"></script>
+    <style>
+      html,body,#root,video{margin:0;width:1920px;height:1080px;overflow:hidden}
+      #root{position:relative;background:#101419}
+      video{position:absolute;inset:0;object-fit:contain}
+    </style>
+  </head>
+  <body>
+    <main id="root" data-composition-id="main" data-start="0" data-duration="18.5" data-width="1920" data-height="1080">
+      <video id="attack" class="clip" data-start="0" data-duration="10" data-track-index="0"
+        data-media-start="0" playsinline data-has-audio="true" src="assets/reloaded.mp4"
+        aria-label="Attack Titan takes two leg hits, falls and stands again"></video>
+      <video id="female" class="clip" data-start="10" data-duration="8.5" data-track-index="0"
+        data-media-start="10" playsinline data-has-audio="true" src="assets/reloaded.mp4"
+        aria-label="Female Titan covers the nape, loses the guard and survives Crosscut"></video>
+    </main>
+    <script>
+      const timeline = gsap.timeline({paused:true});
+      timeline.addLabel("First wound",2.933).addLabel("Knockdown",4.35).addLabel("Stand up",7.55)
+        .addLabel("Female",10).addLabel("Covered",14.467).addLabel("Guard broken",15.55)
+        .addLabel("Crosscut",16.133).to({}, {duration:18.5},0);
+      window.__timelines = window.__timelines || {};
+      window.__timelines.main = timeline;
+    </script>
+  </body>
+</html>

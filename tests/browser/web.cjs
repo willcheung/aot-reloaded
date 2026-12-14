@@ -1,0 +1,105 @@
+const assert = require("node:assert/strict");
+const { once } = require("node:events");
+const { join } = require("node:path");
+const { launch, dir } = require("../helpers/chrome.cjs");
+const server = require("../../scripts/serve.cjs");
+
+async function check(browser, base, mobile) {
+  const ctx = await browser.newContext({
+    viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
+    isMobile: mobile,
+    hasTouch: mobile,
+  });
+  const page = await ctx.newPage();
+  const failures = [];
+  const requests = new Set();
+  page.on("pageerror", (error) => failures.push(error.message));
+  page.on("response", (response) => {
+    if (!response.url().startsWith(base)) return;
+    const path = new URL(response.url()).pathname;
+    if (!response.ok()) failures.push([path, response.status()]);
+    requests.add(path);
+  });
+  await page.addInitScript(() => {
+    // Observe the two decoded loop sources while the real game clock runs.
+    window.stems = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.loop && this.buffer?.duration > 100) window.stems.push(this.buffer.duration);
+      return start.apply(this, args);
+    };
+  });
+  const click = (id) => (mobile ? page.tap(id) : page.click(id));
+  try {
+    await page.goto(base);
+    await page
+      .waitForSelector("body[data-ready][data-screen=menu]", { state: "attached", timeout: 45000 })
+      .catch((error) => {
+        assert.deepEqual(failures, [], "Failed to load required game assets");
+        throw error;
+      });
+    assert.equal(await page.title(), "Attack on Titan Reloaded · Titan Hunt");
+    await page.evaluate(() => document.fonts.ready);
+    assert.equal(
+      await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").length),
+      2,
+    );
+    await page.screenshot({ path: join(dir, mobile ? "web-phone.jpg" : "web-desktop.jpg") });
+    await click("#settings");
+    assert.equal(await page.textContent("#songName"), "Bells of Vesper");
+    assert.ok(await page.isHidden("#nextOpening"));
+    await click("#resume");
+    await click("#hunt");
+    await click("#start");
+    await page.waitForSelector("body[data-screen=play]", { state: "attached" });
+    await page.waitForFunction(() => window.stems.length >= 2, null, { timeout: 15000 });
+    if (!mobile) {
+      // Free look takes precedence over the cable indicator in the HUD.
+      await page.waitForFunction(() => document.querySelector("#lock").textContent === "Free look");
+      await page.keyboard.press("f");
+      await page.keyboard.down("Space");
+      await page.waitForFunction(() => document.querySelector("#lock").textContent === "Grappled");
+      await page.keyboard.up("Space");
+      await page.keyboard.press("p");
+      await page.waitForSelector("body[data-screen=panel]", { state: "attached" });
+    }
+    const count = (ext) => [...requests].filter((path) => ext.test(path)).length;
+    assert.equal(count(/\.(webp|png)$/), 18);
+    assert.equal(count(/\.mp3$/), 2);
+    assert.equal(count(/\.m4a$/), 0);
+    assert.deepEqual(failures, []);
+    console.log(
+      "WEB",
+      mobile ? "phone" : "desktop",
+      "menu, fonts, 18 textures, stereo score and hunt passed",
+    );
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function main() {
+  const app = server();
+  const browser = await launch();
+  try {
+    let base = process.env.GAME_URL;
+    if (!base) {
+      app.listen(0, "127.0.0.1");
+      await once(app, "listening");
+      base = "http://127.0.0.1:" + app.address().port + "/";
+      for (const name of ["package.json", "src/main.js", "local/openings.m4a", "offline/personal.html"]) {
+        assert.equal((await fetch(base + name)).status, 404);
+      }
+    }
+    await check(browser, base, false);
+    await check(browser, base, true);
+  } finally {
+    if (app.listening) app.close();
+    await browser.close();
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

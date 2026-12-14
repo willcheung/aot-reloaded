@@ -1,0 +1,267 @@
+const { launch, play, fingersFor } = require("../helpers/chrome.cjs");
+const assert = require("node:assert/strict");
+const dt = 1000 / 20;
+async function smallScreens(b) {
+  for (const [width, height] of [
+    [320, 568],
+    [568, 320],
+  ]) {
+    const { click, box, page, done } = await play(b, { width, height, touch: true });
+    for (const selector of ["#settings", "#learn"]) {
+      await click(selector);
+      await box("#resume");
+      const extra = await page.locator(".window").evaluate((el) => el.scrollHeight - el.clientHeight);
+      assert.ok(extra < 2, selector + " overflows " + width + " by " + extra);
+      await click("#resume");
+    }
+    await done();
+  }
+}
+async function check(browser, { width, height, night = false, device = "mouse", custom = false, boss = 5 }) {
+  const pad = device === "pad",
+    phone = device === "phone",
+    mouse = device === "mouse";
+  const {
+    page: p,
+    ctx,
+    frame,
+    status,
+    shot,
+    waitOpening,
+    click,
+    box,
+    done,
+  } = await play(browser, { width, height, touch: phone });
+  const label = (id) => p.locator("#" + id).textContent();
+  const key = p.keyboard;
+  const lock = (want) =>
+    p.waitForFunction((want) => !!document.pointerLockElement === want, want, { polling: 25, timeout: 2600 });
+  const snap = (tag) => shot("sw-" + width + "-" + tag);
+  const touch = phone ? await fingersFor(ctx, p, box) : null;
+  let buttons = [];
+  async function press(code, down) {
+    buttons = buttons.filter((v) => v !== code);
+    if (down) buttons.push(code);
+    await p.evaluate((keys) => {
+      const device = {
+        mapping: "standard",
+        connected: true,
+        index: 1,
+        axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: keys.includes(i) })),
+      };
+      Object.defineProperty(navigator, "getGamepads", {
+        configurable: true,
+        value: () => [null, device, null, null],
+      });
+    }, buttons);
+  }
+  const tap = async (code) => {
+    await press(code, true);
+    await frame(1, dt);
+    await press(code, false);
+    await frame(1, dt);
+  };
+  const hook = async (on) => {
+    if (pad) return press(7, on);
+    if (phone) return on ? touch.touch(0, "#tHook") : touch.release(0);
+    return on ? p.mouse.down({ button: "right" }) : p.mouse.up({ button: "right" });
+  };
+  const action = async (power) => {
+    if (pad) await press(power ? 12 : 2, true);
+    else if (phone) await touch.touch(1, power ? "#tShift" : "#tStrike");
+    else if (power) await key.press("v");
+    else {
+      await p.mouse.down();
+      await p.mouse.up();
+    }
+    await frame(1, dt);
+    if (pad) await press(power ? 12 : 2, false);
+    if (phone) await touch.release(1);
+  };
+  if (custom) {
+    // Validate an actual persisted drawing across a new run.
+    await p.evaluate(() => {
+      const star = Array.from({ length: 11 }, (_, i) => {
+        let angle = (i * Math.PI) / 5,
+          r = i % 2 ? 0.195 : 0.44;
+        return [0.5 + r * Math.sin(angle), 0.5 - r * Math.cos(angle)];
+      });
+      localStorage.setItem("bellfall.2.drawing", JSON.stringify([star]));
+    });
+  }
+  assert.equal(await p.getAttribute("#swarm", "aria-pressed"), "true");
+  await click("#learn");
+  assert.match(await label("bindings"), /War Hammer/);
+  await snap("guide");
+  await click("#resume");
+  await click("#faces button:nth-child(" + boss + ")");
+  const chosen = await label("selection");
+  if (night) await click("#dayTime");
+  await frame(3, dt);
+  await snap("title");
+  if (pad) await tap(9);
+  else await click("#start");
+  await frame(1, dt);
+  assert.match((await status()).objective, /Wave 1.+5 left/);
+  await lock(mouse);
+  assert.equal((await status()).lock, mouse ? "Free look" : "Tracking");
+  assert.equal(await label("integrity"), "100");
+  await box("#radar");
+  if (phone) await click("#tCycle");
+  else if (pad) await tap(15);
+  else await key.press("r");
+  await frame(2, dt);
+  assert.equal((await status()).target, "Heavy Titan");
+  if (phone)
+    for (let i = 0; i < 4; i++) {
+      await click("#tCycle");
+      await frame(1, dt);
+    }
+  else if (pad) await tap(14);
+  else {
+    await p.mouse.move(width / 2, height / 2);
+    await p.mouse.wheel(0, -121);
+    await p.waitForFunction(
+      () => {
+        window.advance(1, 16);
+        return document.getElementById("targetName").textContent === "Normal Titan";
+      },
+      null,
+      { polling: 30, timeout: 2100 },
+    );
+  }
+  await frame(1, dt);
+  assert.equal((await status()).target, "Normal Titan");
+  await snap("start");
+  let strikes = 0,
+    attacked = false;
+  for (let wave = 1; wave <= 3; wave++) {
+    await hook(true);
+    if (wave === 3) {
+      await frame(3, dt);
+      assert.match(await label("chargeLabel"), /Shift.*×[2-9]/);
+      if (phone) await box("#tShift");
+      await snap("charged");
+      await action(true);
+      await frame(15, dt);
+      assert.ok(await p.locator("body.shifting").count());
+      assert.match(await label("toast"), custom ? /Imprint/ : /Starfall/);
+      const caption = await p.locator("#toast").boundingBox();
+      assert.ok(
+        caption && caption.y > height * 0.63 && caption.height < height * 0.25,
+        "shift caption covers the model",
+      );
+      await snap("shift");
+      if (mouse) {
+        await key.press("p");
+        await frame(30, dt);
+        assert.equal((await status()).heading, "Paused");
+        await click("#resume");
+      }
+      await frame(27, dt);
+      assert.match(await label("toast"), /[2-9] Titans hit/);
+      await snap("cast");
+      await frame(17, dt);
+      assert.equal(await p.locator("body.shifting").count(), 0);
+      assert.ok(await p.isHidden("#charge"));
+      if (mouse) await hook(true);
+    }
+    for (let i = 0; i < 55; i++) {
+      const cue = await waitOpening(dt);
+      if (cue === "dodge") {
+        if (pad) await tap(1);
+        else if (phone) {
+          await touch.touch(1, "#tDash");
+          await frame(1, dt);
+          await touch.release(1);
+        } else await key.press("Shift");
+        await frame(1, dt);
+        continue;
+      }
+      if (cue !== true) break;
+      if ((await status()).target === chosen) attacked = true;
+      await frame(3, dt);
+      if (mouse && wave === 1 && i === 4) await lock(true);
+      await action(false);
+      strikes++;
+      await frame(12, dt);
+    }
+    await hook(false);
+    await frame(3, dt);
+    const info = await status();
+    await snap("camp" + wave);
+    assert.equal(info.heading, wave < 3 ? "Wave " + wave + " clear" : "Victory", JSON.stringify(info));
+    if (wave === 3) break;
+    if (mouse) await lock(false);
+    for (const id of ["#supply0", "#supply1", "#supply2", "#quit"]) await box(id);
+    if (pad) {
+      assert.equal(await p.evaluate(() => document.activeElement.id), "supply0");
+      if (wave === 2) await tap(13);
+      await tap(0);
+    } else if (phone) await click("#supply" + (wave - 1));
+    else if (wave === 1) await click("#supply0");
+    else await key.press("2");
+    await frame(1, dt);
+    if (mouse && wave === 1) {
+      await lock(true);
+      assert.equal((await status()).lock, "Free look");
+      await key.press("f");
+      await lock(false);
+    }
+    assert.equal((await status()).screen, "play");
+    assert.ok((await status()).objective.includes(wave === 1 ? "7 left" : "10 left"));
+  }
+  const win = await status();
+  assert.match(win.result, /22 \/ 22 Titans/);
+  assert.ok(attacked);
+  assert.equal(
+    await p.evaluate((k) => Number(localStorage.getItem("bellfall.2.swarm" + k)), night ? "night" : "day"),
+    win.score,
+  );
+  console.log(
+    "SWARM",
+    device,
+    width,
+    height,
+    chosen,
+    night ? "night" : "day",
+    custom ? "Imprint" : "Starfall",
+    win.heading,
+    strikes,
+    win.score,
+  );
+  if (mouse) {
+    await click("#resume");
+    assert.equal((await status()).score, 0);
+    await lock(true);
+    await frame(419, 80);
+    await lock(false);
+    assert.equal((await status()).heading, "Bell lost");
+    await click("#quit");
+    await click("#hunt");
+    await click("#start");
+    for (const sel of ["#radar", "#defense", "#charge", "#contacts", "#tShift"])
+      assert.ok(await p.isHidden(sel));
+  }
+  await done();
+}
+
+(async () => {
+  const b = await launch();
+  try {
+    if (!process.env.AT || process.env.AT === "small") await smallScreens(b);
+    for (const c of [
+      { width: 1280, height: 720, boss: 5 },
+      { width: 844, height: 390, device: "phone", boss: 2 },
+      { width: 390, height: 844, device: "phone", night: true, boss: 4, custom: true },
+      { width: 1024, height: 640, device: "pad", night: true, boss: 6 },
+    ])
+      if (!process.env.AT || String(c.width) === process.env.AT) await check(b, c);
+  } finally {
+    await b.close();
+  }
+})().catch((e) => {
+  console.error(String(e.stack).slice(0, 1150));
+  process.exitCode = 1;
+});

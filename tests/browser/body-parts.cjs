@@ -1,0 +1,171 @@
+const { launch, play, fingersFor } = require("../helpers/chrome.cjs");
+const assert = require("node:assert/strict");
+
+// The clock runs at 60 Hz. Read prompts directly off the rendered HUD.
+// Browser input, including a second independent touch, drives every hit.
+async function targeting(browser, name) {
+  const touch = name === "touch",
+    pad = name === "pad";
+  const { ctx, page, box, frame, click, status, done, shot } = await play(
+    browser,
+    touch ? { width: 390, height: 844, touch: true } : { width: 1366, height: 768, low: false },
+  );
+  const { touch: down, release } = await fingersFor(ctx, page, box);
+  const k = page.keyboard;
+  if (pad)
+    await page.evaluate(() => {
+      const controller = {
+        index: 1,
+        connected: true,
+        mapping: "standard",
+        axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, () => ({ pressed: false })),
+      };
+      Object.defineProperty(navigator, "getGamepads", { value: () => [null, controller, null, null] });
+      window.padButtons = controller.buttons;
+    });
+  // View and X are taps. RT stays down while those buttons are pressed,
+  // including when the hook returns to the nape after a knockdown.
+  const button = (index, held) =>
+    page.evaluate(
+      ([index, held]) => {
+        window.padButtons[index].pressed = held !== false;
+        window.advance(1);
+        if (held == null) window.padButtons[index].pressed = false;
+      },
+      [index, held],
+    );
+  const select = async () => {
+    if (touch) {
+      await down(2, "#partSelect");
+      await release(2);
+    } else if (pad) await button(8);
+    else await k.press("t");
+    await frame();
+  };
+  const grapple = async (on) => {
+    if (touch) return on ? down(0, "#tHook") : release(0);
+    if (pad) return button(7, on);
+    if (on) await k.down("Space");
+    else await k.up("Space");
+  };
+  const hp = () => page.locator("#segments .live").count();
+  const part = () => page.textContent("#partLabel");
+  const bars = () => page.textContent("#partBars");
+  const until = async (selector, limit = 220) => {
+    const found = await page.evaluate(
+      ([selector, limit]) => {
+        for (let i = 0; i < limit; i++) {
+          if (document.querySelector(selector)) return true;
+          window.advance(1);
+        }
+        return false;
+      },
+      [selector, limit],
+    );
+    assert.ok(found, selector + " " + JSON.stringify(await status()));
+  };
+  const strike = async () => {
+    await until("#cue.on:not([hidden])");
+    await frame(5);
+    if (touch) {
+      await down(1, "#tStrike");
+      await frame();
+      await release(1);
+    } else if (pad) await button(2);
+    else await k.press("j");
+    await frame(19);
+  };
+  try {
+    await click("#hunt");
+    await click("#faces button:first-child");
+    await click("#start");
+    await frame(2);
+    assert.equal(await hp(), 3);
+    if (!touch && !pad) {
+      await page.mouse.wheel(0, -118);
+      await page.waitForFunction(
+        () => document.querySelector("#partLabel").textContent === "Face" || (window.advance(1), false),
+        null,
+        { polling: 20, timeout: 1800 },
+      );
+      await k.press("r");
+      await frame();
+      assert.equal(await part(), "Nape");
+    }
+    await select();
+    assert.equal(await part(), "Left leg");
+    assert.equal(await bars(), "◆◆");
+    await grapple(true);
+    await strike();
+    assert.equal(await hp(), 3);
+    assert.equal(await bars(), "◆◇");
+    await strike();
+    assert.equal(await part(), "Nape");
+    assert.equal(await bars(), "Down");
+    assert.equal(await hp(), 3);
+    assert.equal((await status()).score, 0);
+    assert.ok(await page.isDisabled("#partSelect"));
+    await frame(25);
+    await shot("knockdown-" + name);
+    await strike();
+    assert.equal(await hp(), 2);
+    assert.ok((await status()).score > 0);
+    await grapple(false);
+    if (touch) await click("#pauseGame");
+    else if (pad) await button(9);
+    else await k.press("p");
+    await click("#quit");
+    await click("#faces button:nth-child(2)");
+    await click("#start");
+    await frame(3);
+    assert.equal(await hp(), 4);
+    await grapple(true);
+    await strike();
+    await until("#segments.guarded");
+    assert.equal(await hp(), 3);
+    assert.ok(!(await page.isVisible("#cue.on")));
+    await shot("guard-" + name);
+    await select();
+    assert.match(await part(), /arm/);
+    assert.equal(await bars(), "◆");
+    await strike();
+    assert.equal(await hp(), 3);
+    assert.equal(await part(), "Nape");
+    assert.ok(await page.isVisible("#partSelect.opening"));
+    assert.match(await page.textContent("#toast"), /Guard broken.*arm disabled/);
+    assert.ok(!(await page.isVisible("#segments.guarded")));
+    await shot("broken-" + name);
+    await grapple(false);
+    if (touch) await click("#pauseGame");
+    else if (pad) await button(9);
+    else await k.press("p");
+    await click("#quit");
+    await click("#swarm");
+    await click("#start");
+    await frame(4);
+    const before = (await status()).target;
+    await select();
+    assert.equal((await status()).target, before);
+    assert.equal(await part(), "Left leg");
+    if (touch) await click("#tCycle");
+    else if (pad) await button(15);
+    else await k.press("r");
+    await frame(2);
+    assert.equal(await part(), "Nape");
+    console.log("BODY PARTS · " + name + " leg, fall, nape, covering arm and Swarm passed");
+  } finally {
+    await done();
+  }
+}
+(async () => {
+  const browser = await launch();
+  try {
+    for (const device of ["keyboard", "touch", "pad"]) await targeting(browser, device);
+  } finally {
+    await browser.close();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

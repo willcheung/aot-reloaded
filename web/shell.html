@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="description" content="Swing over Vesper Ward, take on seven Titans, or race through Elderwood in this free, unofficial 3D browser game.">
+<meta name="theme-color" content="#101417">
+<title>Attack on Titan Reloaded · Titan Hunt</title>
+<style>/*CSS*/</style>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20154%20154%22%3E%3Crect%20width%3D%22154%22%20height%3D%22154%22%20rx%3D%2228%22%20fill%3D%22%23101417%22/%3E%3Cg%20transform%3D%22translate%280%2C44%29%22%20fill%3D%22%23f5c97e%22%20stroke%3D%22%23f5c97e%22%3E%0A%20%20%20%3Cpath%20d%3D%22M77%202%2099%2030%2077%2063%2055%2030Z%20M77%208%2093%2030%2077%2055%2061%2030Z%22/%3E%0A%20%20%20%3Cpath%20d%3D%22M58%2020%202%208%2014%2019%2053%2026%20M52%2030%2016%2023%2027%2033%2056%2037%20M58%2041%2033%2037%2043%2046%2063%2048%20M66%2052%2049%2051%2062%2057%2070%2058%20M96%2020%20152%208%20140%2019%20101%2026%20M102%2030%20138%2023%20127%2033%2098%2037%20M96%2041%20121%2037%20111%2046%2091%2048%20M88%2052%20105%2051%2092%2057%2084%2058%22/%3E%0A%20%20%20%3Cpath%20d%3D%22M77%2015%2085%2031%2077%2045%2069%2031Z%22%20fill%3D%22currentColor%22%20stroke%3D%22none%22/%3E%0A%20%20%20%3Cpath%20d%3D%22M43%2017%2060%2017%2067%209%2066%2013%2060%2023%20M111%2017%2094%2017%2087%209%2088%2013%2094%2023%22/%3E%0A%20%3C/g%3E%3C/svg%3E">
+</head>
+<body data-screen="loading">
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+ <defs>
+ <symbol id="crest" viewBox="0 0 154 66" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round">
+   <path d="M77 2 99 30 77 63 55 30Z M77 8 93 30 77 55 61 30Z"/>
+   <path d="M58 20 2 8 14 19 53 26 M52 30 16 23 27 33 56 37 M58 41 33 37 43 46 63 48 M66 52 49 51 62 57 70 58 M96 20 152 8 140 19 101 26 M102 30 138 23 127 33 98 37 M96 41 121 37 111 46 91 48 M88 52 105 51 92 57 84 58"/>
+   <path d="M77 15 85 31 77 45 69 31Z" fill="currentColor" stroke="none"/>
+   <path d="M43 17 60 17 67 9 66 13 60 23 M111 17 94 17 87 9 88 13 94 23"/>
+ </symbol>
+ <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"/></symbol>
+ <symbol id="moon" viewBox="0 0 24 24"><path d="M21 15a9 9 0 0 1-12-12 9.2 9.2 0 1 0 12 12Z M17 2v6m-3-3h6"/></symbol>
+ <symbol id="volume" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z M16 8q3 4 0 8 M19 5q6 7 0 14"/></symbol>
+ <symbol id="quiet" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z M16 9l6 6m-6 0 6-6"/></symbol>
+ <symbol id="screen" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+ <symbol id="controls" viewBox="0 0 24 24"><path d="M3 5h9m5 0h4M3 12h3m5 0h10M3 19h10m5 0h3"/><circle cx="14.5" cy="5" r="2.5"/><circle cx="8.5" cy="12" r="2.5"/><circle cx="15.5" cy="19" r="2.5"/></symbol>
+ <symbol id="book" viewBox="0 0 24 24"><path d="M3 4q4-2 9 1 5-3 9-1v15q-4-1.5-9 1-5-2.5-9-1Z M12 5v15"/></symbol>
+ <symbol id="magnify" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></symbol>
+ <symbol id="play" viewBox="0 0 24 24"><path d="m7 4 11 8-11 8Z" fill="currentColor"/></symbol>
+ <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m8-8-8 8 8 8"/></symbol>
+ <symbol id="enter" viewBox="0 0 24 24"><path d="M21 5v10H4m5-5-5 5 5 5"/></symbol>
+ <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+ <symbol id="health" viewBox="0 0 24 24"><path d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7Z" fill="currentColor" stroke="none"/></symbol>
+ <symbol id="gasIcon" viewBox="0 0 24 24"><path d="M2 8h13a3 3 0 1 0-3-3M4 12h15a3 3 0 1 1-3 3M2 16h6a3 3 0 1 1-3 3"/></symbol>
+ <symbol id="chevron" viewBox="0 0 24 24"><path d="m8 4 8 8-8 8"/></symbol>
+ <symbol id="bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-13h-8Z"/></symbol>
+ <symbol id="bell" viewBox="0 0 24 24"><path d="M4 17c4-4 0-12 8-12s4 8 8 12v1H4ZM12 2v3m-2 16q2 2 4 0M7 14h10"/></symbol>
+ <symbol id="blades" viewBox="0 0 24 24"><path d="m3 3 4 1 12 14-1 1L4 7Z M14 20l6-6m-2 4 3 3 M3 21l6-6m-5-1 6 6 M14 9l4-5 3-1-1 4-5 5"/></symbol>
+ </defs>
+</svg>
+<canvas id="game" aria-label="Attack on Titan Reloaded game view"></canvas>
+<div id="scrim"></div>
+<section id="loading" class="centered">
+  <svg class="crest"><use href="#crest"/></svg>
+  <div id="boot">Entering Vesper Ward</div><div class="loadTrack"><i id="loadFill"></i></div>
+</section>
+<main id="menu" hidden>
+ <div id="identity">
+  <svg class="crest" viewBox="0 0 154 66" aria-hidden="true"><use href="#crest"/></svg>
+  <h1>Attack on Titan <span>Reloaded</span></h1>
+  <div class="location">
+   <span id="locationName">Vesper Ward</span>
+   <div id="terrain" role="group" aria-label="Scout hunt location" hidden>
+    <button id="ward" aria-pressed="true" title="Hunt in Vesper Ward">
+     <svg viewBox="0 0 24 24"><path d="M3 20V4h3v3h3V4h6v3h3V4h3v16H3ZM10 20v-5a2 2 0 1 1 4 0v5M7 11v2m10-2v2"/></svg>
+     Vesper Ward
+    </button>
+    <button id="elderwood" aria-pressed="false" title="Hunt in Elderwood">
+     <svg viewBox="0 0 24 24"><path d="M12 2 7 9h2l-4 6h3l-4 5h16l-4-5h3l-4-6h2L12 2ZM12 20v3"/></svg>
+     Elderwood
+    </button>
+   </div>
+  </div>
+ </div>
+ <div id="choose">
+  <div class="modeGroup" aria-label="Game mode">
+   <button id="hunt" aria-pressed="false">Scout hunt</button><button id="swarm" aria-pressed="true">Swarm</button><button id="clash" aria-pressed="false">Titan clash</button>
+   <button id="trial" aria-pressed="false">Flight trial</button>
+  </div>
+  <div id="selectTitle"><span id="firstLabel">First target</span><strong id="selection">Attack Titan</strong></div>
+  <div id="faces" aria-label="Titan selection"></div>
+  <div id="course" hidden>
+   <div class="markers"><span>Bronze <b>0:30</b></span><span>Silver <b>0:22</b></span><span>Gold <b>0:18</b></span></div>
+   <div id="record">Personal best <strong id="recordTime">—</strong><button id="paceGhost" title="Race your personal best" aria-pressed="true" hidden>Ghost <b>On</b></button></div>
+  </div>
+  <div id="versus" hidden>
+    <span>Against</span>
+    <button id="prevRival" aria-label="Previous opponent"><svg class="flip"><use href="#chevron"/></svg></button>
+    <strong id="rivalName"></strong>
+    <button id="nextRival" aria-label="Next opponent"><svg><use href="#chevron"/></svg></button>
+  </div>
+  <div id="description"></div>
+  <button id="start" class="primary"><svg><use href="#play"/></svg><span id="launchLabel">Begin hunt</span><svg class="enter"><use href="#enter"/></svg></button>
+  <div id="menuFoot">
+   <button id="dayTime"><svg><use href="#sun"/></svg><span>Daylight</span><svg class="tiny"><use href="#chevron"/></svg></button>
+   <button id="learn"><svg><use href="#book"/></svg>Field guide</button>
+  </div>
+ </div>
+</main>
+ <div id="padLegend">LB / RB &nbsp; Titan &nbsp; · &nbsp; X &nbsp; Mode &nbsp; · &nbsp; Y &nbsp; Inspect &nbsp; · &nbsp; Start &nbsp; Play</div>
+<div id="toolbar" hidden>
+ <button id="inspect" title="Inspect Titan (I)"><svg><use href="#magnify"/></svg>Inspect</button>
+ <button id="audio" title="Mute sound" aria-label="Mute sound"><svg><use href="#volume"/></svg></button>
+ <button id="settings" title="Settings" aria-label="Settings"><svg><use href="#controls"/></svg></button>
+ <button id="full" title="Full screen" aria-label="Full screen"><svg><use href="#screen"/></svg></button>
+</div>
+<section id="gallery" hidden aria-label="Character viewer">
+ <div id="turntable" aria-label="Drag to rotate, scroll or pinch to zoom"></div>
+ <header>
+  <div><div id="studyIndex" class="smallcaps"></div><h2 id="studyName"></h2></div>
+  <div id="lineups" role="group" aria-label="Character collection">
+   <button id="studyBosses" title="Inspect bosses (S)">Bosses</button>
+   <button id="studySwarm" title="Inspect the swarm (S)">Swarm</button>
+   <button id="studyScout" title="Scout replays (6)">Scout</button>
+  </div>
+  <button id="galleryBack"><svg><use href="#back"/></svg>Back</button>
+ </header>
+ <button id="studyLeft" title="Previous Titan" aria-label="Previous Titan"><svg class="flip"><use href="#chevron"/></svg></button>
+ <button id="studyRight" title="Next Titan" aria-label="Next Titan"><svg><use href="#chevron"/></svg></button>
+ <div id="viewerControls">
+  <div id="viewerHints">Drag to rotate · Scroll to zoom</div>
+  <div id="fallControls" role="group" aria-label="Fall replay" hidden>
+   <button id="rooftops" title="Rooftops (C to cycle)">Rooftops</button>
+   <button id="bellTower" title="Bell tower (C to cycle)">Tower</button>
+   <button id="avenue" title="Avenue (C to cycle)">Avenue</button>
+   <button id="halfSpeed" title="Half speed (L)" aria-label="Half speed" aria-pressed="false">½×</button>
+   <button id="replayFall" title="Replay fall (R)" aria-label="Replay fall"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 .8 7"/></svg></button>
+  </div>
+  <div id="poses">
+   <button id="fullBody">Full body</button>
+   <button id="portrait">Face</button>
+   <button id="perform">Attack</button>
+   <button id="groupRun" hidden title="See the whole swarm running (4)">Group</button>
+   <button id="studyGrip" hidden title="Inspect the left hand (4). Press again to turn around.">Grip</button>
+   <button id="fallPose" title="Watch a fall (5)">Fall</button>
+   <button id="holdPose" title="Pause animation (Space)" aria-label="Pause animation"><svg><use href="#pause"/></svg></button>
+  </div>
+ </div>
+</section>
+<section id="hud" hidden>
+ <div id="scope">
+  <div class="leftTop">
+   <div class="smallcaps" id="objective"></div>
+   <div class="enemyLine"><span id="targetName"></span><span id="targetDistance"></span></div>
+   <div id="segments"></div>
+   <div id="progress" hidden><div id="gates"></div><span id="split"></span><span id="feathers"></span></div>
+   <div id="defense" hidden>
+    <div id="bellStatus"><svg><use href="#bell"/></svg>Bell <span><i id="bellBar"></i></span><b id="integrity"></b><em id="barrier" hidden></em></div>
+    <div id="bonus"></div>
+   </div>
+   <button id="partSelect" type="button" data-key="part" aria-label="Cycle body part" hidden>
+    <kbd id="partKey">T</kbd>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5M8 20H3v-5"/><path d="M12 8l4 4-4 4-4-4z" fill="currentColor"/></svg>
+    <span id="partLabel">Nape</span><span id="partBars"></span><span class="nextPart">›</span>
+   </button>
+  </div>
+  <canvas id="radar" aria-label="District map. Gold is the bell, red marks Titans, blue is the scout." width="340" height="340" hidden></canvas>
+  <div id="contacts" aria-hidden="true" hidden></div>
+  <div id="reticle" hidden></div>
+  <div id="trailMarker" hidden><div id="needle"></div></div>
+  <div id="track" hidden><div class="point"><i></i></div><b id="meters"></b></div>
+  <div id="skills" role="group" aria-label="Scout moves">
+    <button data-key="skill1" id="vault">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 25C5 10 14 4 22 7C28 9 29 17 23 22M8 24c2-10 7-14 11-13M19 18l2 8 7-5"/><path class="solid" d="M13 16l-3 12 6-8 1 4 3-12z"/></svg>
+      <kbd>1</kbd><span>Vault</span><b></b><i></i>
+    </button>
+    <button data-key="skill2" id="crosscut">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path class="solid" d="M3 3l6 2 15 17-2 2-17-15zM29 3l-6 2-6 7 3 3 7-6zM11 17l-4 5 2 2 5-4z"/><path d="m19 25 6-6m-2 4 5 5M7 19l6 6M9 23l-5 5"/></svg>
+      <kbd>2</kbd><span>Crosscut</span><b></b><i></i>
+    </button>
+    <button data-key="skill3" id="cyclone">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 10c4-6 20-8 22-3 3 6-22 12-25 7-2-3 9-7 16-6M8 18c12 2 26-6 16-6M10 22c7 2 18-4 12-5M12 25c5 1 8-1 7-2M13 28h2"/></svg>
+      <kbd>3</kbd><span>Cyclone</span><b></b><i></i>
+    </button>
+  </div>
+  <div id="vitals">
+    <div id="status"><b id="pace">0 M/S</b><span id="lock">Tracking</span></div>
+    <div class="bar"><svg><use href="#health"/></svg><span><i id="hpBar"></i></span><b id="hp">100</b></div>
+    <div class="bar gas"><svg><use href="#gasIcon"/></svg><span><i id="gasBar"></i></span><b id="gas">100</b></div>
+    <div id="charge" hidden>
+      <svg><use href="#bolt"/></svg><span><i id="chargeBar"></i></span><b id="chargeLabel"></b>
+    </div>
+  </div>
+ </div>
+ <div id="arena" hidden>
+   <div class="fighter"><span id="youName"></span><div class="duelHealth"><i id="youBar"></i></div></div>
+   <div id="vs">VS</div>
+   <div class="fighter foe"><span id="enemyName"></span><div class="duelHealth"><i id="enemyBar"></i></div></div>
+   <div id="moves">
+    <button id="forgeOpen" hidden title="Choose or draw a creation"><kbd>R</kbd> Forge <svg><use href="#chevron"/></svg></button>
+    <div class="smallcaps" id="signature"></div>
+    <div class="bar gas"><svg><use href="#bolt"/></svg><span><i id="power"></i></span><b id="powerValue"></b></div>
+   </div>
+ </div>
+ <div class="rightTop">
+   <div id="tally"><span id="score"></span><small id="chain"></small></div>
+   <button id="pauseGame" title="Pause" aria-label="Pause"><svg><use href="#pause"/></svg></button>
+ </div>
+ <div id="timer" hidden></div>
+ <div id="glare" aria-hidden="true" hidden></div>
+ <div id="danger" hidden><strong id="warning"></strong><span><i id="fuse"></i></span></div>
+ <div id="toast" hidden></div>
+ <div id="cue" hidden></div>
+ <div id="captureHint" role="status" hidden></div>
+ <div id="shortcuts"></div>
+ <div id="touch" hidden>
+  <div id="pad" aria-label="Move"><i></i></div>
+  <button id="tJump" data-key="jump">Jump</button>
+  <button id="tDive" data-key="dive">Dive</button>
+  <button id="tRoof" data-key="left">Roof</button>
+  <button id="tDash" data-key="dash">Dash</button>
+  <button id="tStrike" data-key="strike">Strike</button>
+  <button id="tHook" data-key="hook">Hook</button>
+  <button id="tCycle" data-key="target" hidden>Target</button>
+  <button id="tShift" data-key="shift" hidden>Shift</button>
+ </div>
+</section>
+<section class="overlay" id="panel" hidden role="dialog" aria-modal="true" aria-labelledby="heading">
+ <div class="window">
+  <div id="subtitle" class="location"><span>Vesper Ward</span></div>
+  <h2 id="heading"></h2>
+  <section id="workbench" hidden>
+    <div id="designChoices" aria-label="Choose a creation"></div>
+    <div id="drawingPanel">
+      <div class="drawingTools"><span>Freehand</span><button id="undoLine">Undo</button><button id="eraseLines">Clear</button></div>
+      <div class="padFrame">
+       <canvas id="sketch" width="900" height="600" aria-label="Draw an object to create in battle"></canvas>
+       <div id="drawPrompt">Draw any shape</div>
+       <div id="padNib" aria-hidden="true"></div>
+      </div>
+      <div id="feedback" aria-live="polite"></div>
+    </div>
+    <div class="creationHelp"></div>
+    <button id="imprint" class="primary">Equip drawing</button>
+  </section>
+  <div id="result" hidden></div>
+  <div id="stores" hidden>
+    <div id="summary"></div>
+    <div id="kits"></div>
+  </div>
+  <section class="page" id="guide" hidden>
+   <p id="tip"></p>
+   <dl id="bindings"></dl>
+   <p id="tip2"></p>
+  </section>
+  <div id="options" hidden>
+   <button id="quality">Graphics <strong></strong></button>
+   <button id="motion">Camera shake &amp; blur <strong></strong></button>
+   <button id="soundSetting">Sound <strong></strong></button>
+   <button id="musicSetting">Music <strong></strong></button>
+   <button id="musicVolume">Music volume <strong></strong></button>
+   <button id="defaultSong" title="Switch soundtrack">Soundtrack <strong id="songName">Bells of Vesper</strong></button>
+   <input type="file" hidden id="songFile" aria-label="Select local audio" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac">
+   <div id="songInfo"><button id="chooseSong">Choose audio…</button><span id="songStatus" role="status">Original battle score</span><button hidden id="nextOpening">Next ›</button></div>
+   <button id="tipsToggle">Control hints <strong></strong></button>
+   <button id="hookAssist" title="Help frame an untouched grapple until you move the camera">Grapple camera <strong></strong></button>
+   <div id="lookControls">
+    <button id="lookSpeed" title="Mouse, swipe and right stick sensitivity">Look speed <strong>100%</strong></button>
+    <button id="invertY" title="Reverse vertical camera movement" aria-pressed="false">Invert Y <strong>Off</strong></button>
+   </div>
+  </div>
+  <button class="primary" id="resume">Resume</button>
+  <div id="pauseOptions">
+   <button id="restart">Restart</button>
+   <button id="instructions">Field guide</button>
+   <button id="preferences">Settings</button>
+   <button id="quit">Main menu</button>
+  </div>
+ </div>
+</section>
+<script>/*JS*/</script>
+</body>
+</html>

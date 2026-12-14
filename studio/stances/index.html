@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=1920, height=1080">
+    <title>Attack on Titan Reloaded · Opening poses and first strike</title>
+    <script src="assets/gsap.min.js"></script>
+    <style>
+      @font-face { font-family: Title; font-weight:700; src:url(assets/cinzel-latin-700-normal.woff2) }
+      @font-face { font-family: Label; font-weight:600; src:url(assets/barlow-condensed-latin-600-normal.woff2) }
+      * {box-sizing:border-box}
+      html,body,#root {margin:0;width:1920px;height:1080px;overflow:hidden;background:#0c1015}
+      #root {position:relative}
+      video {position:absolute;top:120px;left:0;width:960px;height:960px;z-index:1;object-fit:contain}
+      #new {left:960px}
+      #line {position:absolute;top:0;left:958px;width:4px;height:1080px;background:#11151b;z-index:4}
+      header {position:absolute;inset:0 0 auto;height:120px;z-index:2;display:flex}
+      section {position:relative;display:flex;align-items:center;padding-left:52px;width:960px;height:120px;
+        background:linear-gradient(103deg,#27231f,#0d1118 74%);border-bottom:4px solid var(--ink);
+        --ink:#efc482; color:var(--ink)}
+      section+section {--ink:#98e5eb;background:linear-gradient(103deg,#152b34,#0d1118 74%)}
+      strong {font:700 39px/1 Title;letter-spacing:4px;text-transform:uppercase}
+      small,span {font:600 29px/1 Label;text-transform:uppercase;letter-spacing:3px}
+      small {color:#c9c9c7;margin-left:23px;padding:4px 0 4px 24px;border-left:1px solid #626267}
+      span {position:absolute;right:43px;top:39px;color:#f6eedc;font-size:34px;white-space:nowrap}
+    </style>
+  </head>
+  <body>
+    <main id="root" data-composition-id="main" data-start="0" data-duration="14" data-fps="60" data-width="1920" data-height="1080">
+      <video id="old" class="clip" data-track-index="0" data-start="0" data-duration="14" data-has-audio="false"
+        src="assets/before.mp4" muted playsinline aria-label="Before, AoT Evolution"></video>
+      <video id="new" class="clip" data-track-index="1" data-start="0" data-duration="14" data-has-audio="false"
+        src="assets/after.mp4" muted playsinline aria-label="After, Attack on Titan Reloaded"></video>
+      <audio id="score" class="clip" data-track-index="2" data-start="0" data-duration="14"
+        src="assets/sound.wav"></audio>
+      <header>
+        <section>
+          <strong>Before</strong><small>AoT Evolution</small>
+          <span class="female">Female Titan</span>
+          <span class="attack">Attack Titan</span>
+          <span class="match">Same input</span>
+          <span id="defeat">Down in one hit</span>
+        </section>
+        <section>
+          <strong>After</strong><small>Reloaded</small>
+          <span class="female">Female Titan</span>
+          <span class="attack">Attack Titan</span>
+          <span class="match">Same input</span>
+          <span id="wound">2 HP left</span>
+        </section>
+      </header>
+      <div id="line"></div>
+    </main>
+    <script>
+      const edit = gsap.timeline({ paused: true });
+      // Keep the two game clocks continuous and cut labels on the same frame.
+      gsap.set("header span:not(.female)", {autoAlpha:0});
+      for (const [item,start,end] of [
+        [".female",0,4.5], [".attack",4.5,9], [".match",9,11.1],
+        ["#defeat",11.1,14], ["#wound",11.1,14]
+      ]) {
+        if (start) edit.set(item,{autoAlpha:1},start);
+        if(end<14) edit.set(item,{autoAlpha:0},end);
+      }
+      edit.addLabel("Female",0).addLabel("High guard",2.5).addLabel("Attack",4.5).addLabel("Wide stance",7)
+        .addLabel("Same input",9).addLabel("Contact",11.083333).addLabel("Guard",11.616667)
+        .to({}, {duration:14},0);
+      window.__timelines = window.__timelines || {};
+      window.__timelines.main = edit;
+    </script>
+  </body>
+</html>

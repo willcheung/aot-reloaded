@@ -1,0 +1,55 @@
+#identity,
+header:has(h1) {
+  width: 100%;
+  container-type: inline-size;
+}
+#identity h1,
+header h1 {
+  font-size: min(10.55cqw, 6.05vh, 67px);
+  letter-spacing: 0.012em;
+  line-height: 1.06;
+  margin: 0.08em auto 0.2em;
+  width: max-content;
+}
+h1 span {
+  display: flex;
+  align-items: center;
+  gap: 0.56em;
+  margin: 0.11em auto 0;
+  width: 93%;
+  font:
+    0.46em/1.1 Title,
+    Georgia,
+    serif;
+  letter-spacing: 0.35em;
+  text-transform: uppercase;
+  color: #ffaf85;
+  -webkit-text-fill-color: currentColor;
+  text-shadow: 0 1px 8px #9e140475;
+}
+h1 span::before,
+h1 span::after {
+  content: "";
+  flex: 1;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #e59063);
+  clip-path: polygon(0 48%, 100% 0, 100% 100%);
+}
+h1 span::after {
+  transform: scaleX(-1);
+  margin-left: -0.35em;
+}
+@media (max-aspect-ratio: 1/1) {
+  #identity h1 {
+    font-size: min(10.5cqw, 5.12vh, 56px);
+  }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 555px) {
+  #identity h1 {
+    font-size: min(10.55cqw, 6.4vh);
+    margin: 0 auto 0.1em;
+  }
+}
+header h1 {
+  font-size: min(10.3cqw, 5vh, 48px);
+}

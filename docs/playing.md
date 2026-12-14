@@ -1,0 +1,207 @@
+# Field guide
+
+[Play in a browser](https://aot-reloaded.vibecodingdad.com/) · [Controls](#controls) · [Back to the project](../README.md)
+
+## First flight
+
+1. Choose **Scout hunt → Elderwood** and leave Attack selected. Hold **Space** to fire both lines and reel in. Steer with **A** or **D**. Let the camera follow or move the mouse to look around.
+2. Swing past the shoulder. Click or press **J** when the nape cue turns **blue**. A star marks the best scoring moment. Watch the hand reaching behind the neck. Dodge the backhand with **Shift** or press **T** to target that arm and strike it on blue.
+3. Try a counter in **Scout hunt → Vesper Ward → Beast**. Stay on the starting roof. Wait for the boulder to leave his hand, then click or press **J** on **gold**. Break the stone for 150 points and up to 20 gas. Press **2** to follow with Crosscut.
+
+Gold also works against some frontal swipes. A red **Dodge** prompt means press **Shift**. Attacks such as Colossal’s steam cannot be parried. Each location and lighting choice has its own best score.
+
+### Flying between fights
+
+Tap **C** to jump or push off a wall. Hold it for a powered climb. Tap again in open air for a short lift. Hold **X** to dive, keep it down through a fast landing to slide, then jump out of the slide. In free look, aim up or down and press **Shift** to dash along your view.
+
+**Q** and **E** seek anchors to the left and right. For a precise line, look for the cyan reticle over bark or a building, then hold **G** or the **middle mouse button**. Release to coast. A broken anchor lets go. In Elderwood, thick trunks can intercept a boulder and catch a falling Titan. The giant trees stay standing.
+
+## Flight trial
+
+![The timed course through Elderwood](images/flight.jpg)
+
+Fly the 581 m Elderwood course through **20 gates**. The clock starts on movement. Hold **Space** to reel in, add **W** for speed and tap **J** or click as each gate turns gold. A timed boost restores gas and adds to the chain. **R** returns you to the last gate for a 1.5 second penalty. On a controller use RT, left stick, X and D-pad left or right. On touch use Hook, Move, Boost and Reset.
+
+Finish in **30 seconds** for bronze, **22** for silver or **18** for gold. Nightfall has narrower rings. Steer through the eight golden feathers with **A** and **D** for an extra push around the bends. Each lighting mode saves its own best time and gate splits.
+
+On the next attempt, the violet scout flies your fastest route. The ghost fades when your paths overlap. Switch **Ghost** off next to your time to fly solo. The game saves replays for runs up to two minutes when local storage is available. You can keep improving your time with the ghost hidden.
+
+## Controls
+
+| Input | Swarm and Scout hunt | Titan clash |
+| --- | --- | --- |
+| W A S D | Run or steer in flight. A and D choose the side of the approach. | Approach, retreat, or circle the rival. |
+| Space or right mouse | Hold to grapple a Titan. | Cast the current skill. K also works. |
+| J or left mouse | Strike on blue. Parry on gold. | Punch. Tap again to chain. |
+| Q and E | Left and right roof or tree anchors | Cycle War Hammer creations |
+| G or middle mouse | Hold to hook the surface under a cyan reticle. | |
+| C | Jump, kick off a wall, or hold to rise | Hold to guard |
+| X | Dive or slide | |
+| Shift | Dash | Dodge |
+| 1 / 2 / 3 | Vault, Crosscut, Cyclone | War Hammer creation shortcuts |
+| F | Capture or release the mouse. Use the mouse or arrows to look. | |
+| T | Cycle body parts. In Scout hunt the wheel also cycles parts. | |
+| R | Return to nape in Scout hunt. Switch Titans in Swarm with R or the wheel. | Open the Forge for War Hammer. |
+| V | Use the charged War Hammer shift in Swarm. | |
+| Esc or P | Pause or resume | Pause or resume |
+
+**Touch** uses a left thumbstick and right-side action buttons. Hold Hook and tap Strike with another finger. Tap the body part under enemy HP to change the target area. Drag across the open scene to look around. Lift your finger to resume tracking. In Swarm, tap Target to switch, then Shift when charged. Landscape gives you more room. The touch layout has a single Roof or Tree button, Jump and Dive.
+
+**Standard gamepad** uses the left stick to move, RT to grapple or cast, X to strike or punch, B to dash, A to jump, rise or guard, and Start to pause. Click the right stick to dive or slide. LB and RB control roof or tree lines or cycle creations. Y toggles free look as a scout and opens War Hammer’s Forge in a duel. In the Forge, use the left stick to move the cursor, hold RT to draw, X to undo, and Y to equip.
+
+Use **View** to cycle body parts in both scout modes. In Scout hunt, D-pad left and right also select parts. In Swarm, D-pad left and right cycle Titans, up activates a charged shift, and A selects a supply between waves. On the title screen use the directional pad to focus buttons and A to select. X changes modes, LB and RB cycle Titans, LT and RT choose the Hunt location or Clash opponent, and Y opens Inspect. Start goes straight into the selected mode. Button names follow the standard Xbox layout.
+
+## Camera and sound
+
+Free look starts with mouse and keyboard in Swarm, Scout hunt and Flight trial. **F** switches between free look and tracking. With **Settings → Grapple camera → Assist**, a hands-off swing frames the target. Moving the mouse gives you control for the rest of that grapple. In Flight trial, assistance returns after you leave the mouse still for a moment. Choose **Manual** to turn off that help. Touch and controller play start in tracking. Duels always frame both fighters.
+
+Under **Settings**, **Look speed** changes the sensitivity of the mouse, right stick and touch swipes in 25% steps from 50% to 150%. **Invert Y** reverses vertical look. The arrow keys keep their usual direction.
+
+**P** or **Esc** pauses the game and releases the mouse. Resuming requests capture again if free look was active. The same rule applies after you choose a supply. If your browser blocks capture, click the game to retry or use the arrow keys. Opening the HTML directly in Chrome avoids restrictions some embedded previews impose.
+
+The game includes [*Bells of Vesper*](../assets/audio/bells-of-vesper.mp3). Its orchestral parts change with the fight. Turn off **Music** to keep just the effects. **Sound** mutes everything. **Choose audio** uses a file from your device for the current session. **Soundtrack** restores the original music. Reloading also clears your selection.
+
+## Scout hunt
+
+![A scout evading a Titan between the trees](images/forest.jpg)
+
+Choose **Scout hunt → Begin hunt**. Hold **Space** until you swing behind the neck. Click or press **J** when the diamond turns blue. Keep holding the line to swing around for another pass or coast toward the next target. The **✦** marks the best part of the strike window. A clean hit there earns a bonus.
+
+Release the line to refill gas. A warning bar shows when a Titan is about to attack. Dash just before it fills. Roof hooks work while the Titan grapple is released. Use a single roof hook to swing wide or both to pull between two anchors.
+
+**Daylight** gives you unlimited time to remove 29 HP across the seven bosses. **Nightfall** gives you 2 minutes 10 seconds and adds one HP per boss, for a total of 36. Choose any portrait to change the starting Titan. Score depends on speed, accuracy, chain length, health and remaining time.
+
+| Titan | Attack | Female | Jaw | Armored | War Hammer | Beast | Colossal |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Daylight HP | 3 | 4 | 3 | 5 | 4 | 4 | 6 |
+| Nightfall HP | 4 | 5 | 4 | 6 | 5 | 5 | 7 |
+
+### Target a body part
+
+Press **T** or roll the wheel in Scout hunt. The label below the HP bars names the target. Left and right belong to the Titan. Filled diamonds count the hits still needed **on that side**. When the part gives way, the hook returns to the nape. A countdown marks a brief recovery period before the part can be targeted effectively again. Use **R** to return to the nape early.
+
+| Target | Hits | Effect |
+| --- | --- | --- |
+| Left or right leg | 1 on a street Titan, 2 on most bosses, 3 on Armored and Colossal | The knee folds on the injured side. Momentum and nearby walls, roofs or trees affect where the body lands. A surviving Titan pushes back up. |
+| Left or right arm | 1, or 2 on Armored and Colossal | Interrupt the arm and buy time for a follow-up. A covering arm takes just one hit. From the nape, **T** selects that arm first. |
+| Face | 1 | Briefly daze the Titan and interrupt its attack. |
+| Nape | 1 HP per connected cut | Only these cuts reduce HP. Get behind the target and wait for a clear path. A covering hand blocks the cut. |
+
+You can attack the nape during a fall if it’s accessible. Watch the blue cue and steer around cover. A wall or tree in the way can spoil the pass. The numbered moves aim for the nape. Breaking the guard with Cyclone also works when a backhand is coming.
+
+## Scout moves and landings
+
+The scout shifts weight onto one foot for a ground strike and changes hands on a follow-up. In the air, the hips start the turn before the shoulders. The body tucks to spin faster, then opens to steer into the exit. When a line releases, the free arm, knees and scarf keep moving. Controls and move costs are unchanged.
+
+In **Scout hunt** or **Swarm**, tap a move once. The scout reels toward the selected target, then commits when in reach. You can steer the approach. Tap the same move again to cancel the approach. A dash, manual strike or roof grapple also cancels it. Ordinary reeling consumes gas, but the move cost and cooldown start only when the move begins. The small bar below each icon fills as the move becomes available again.
+
+| Key | Move | Gamepad | Gas | Cooldown | What it does |
+| --- | --- | --- | ---: | ---: | --- |
+| **1** | Vault | LT | 14 | 4 s | Flip behind the target. Strike on blue, or queue another move during the second half of the flip. |
+| **2** | Crosscut | Left stick click | 22 | 7 s | Make two diagonal cuts. If the first takes the last health segment, the spare cut can transfer once to a nearby Swarm target within 28 m. |
+| **3** | Cyclone | D-pad down | 28 | 11 s | Roll through one cut. The gust breaks a nape guard, interrupts Titans and clears incoming stones within 28 m of the selected Titan. |
+
+**Try this first.** Select Female in Daylight Scout hunt. Press **1** and wait for the scout to turn upside down. Press **2** as the flip opens up. The scout swings through two cuts on the same pass. In Swarm, keep **3** for a group winding up attacks near the bell. The numbered moves are available on screen for touch players. Titan clash keeps the existing controls for War Hammer’s creations.
+
+A neutral **Shift** dodge while hooked close behind a Titan follows the cable. Hold a direction to dash farther. During a free fall you can steer or catch a new line. The scout braces on descent, plants one boot first and bends more deeply after a faster drop. Reaching zero health releases the animated pose into a tumble. The camera follows through the landing before the result appears. A hard landing alone costs no health.
+
+## Defend the bell
+
+![The War Hammer shift in Swarm](images/swarm.jpg)
+
+Choose **Swarm**, pick the boss you want to face, and press **Defend the bell**. Watch the side streets. Runners can reach the tower while you’re still swinging around a Heavy.
+
+1. Hold **Space** or **right mouse** to grapple. The camera follows the swing. Strike with **left mouse** or **J** when the cue turns blue. Keep holding the hook to chain into the next attack.
+2. Free look starts automatically with a mouse. Look toward a Titan before hooking, or use **R** or the **mouse wheel** to switch. Once the line is attached you can turn your head without changing targets. **F** releases the cursor and restores tracking.
+3. The map shows the bell in gold, the scout in blue, and enemies in red and orange. A white diamond marks the current target. A pulsing circle warns of an attack on the tower. **Shift** lets you dodge an incoming attack on the scout.
+4. Aim for the **✦** in the blue strike cue. The first pair of perfect cuts in each wave restores up to 8 bell strength and awards 475 points.
+
+| Wave | Attackers | What to watch for |
+| --- | --- | --- |
+| 1 | 5 regular Titans | Learn the approach. A Heavy hits the bell harder than a Runner. |
+| 2 | 7 regular Titans | Some come from behind the bell. One chases the scout. |
+| 3 | 9 regular Titans and your chosen boss | Stop the attackers at the tower while you dodge the boss. You must defeat all ten. |
+
+You lose if the scout falls or the bell reaches zero. **Nightfall** speeds up the attackers, increases damage to the bell, and adds a hit to the boss. Both lighting modes have separate personal bests.
+
+The first wave includes a Heavy skipping along with his chin in the air and both fingers pointing up. The final wave brings all nine [faces and running styles](design/swarm-art.md) together. To see the whole group from the front, press **I**, then **S**, then **4** from the title screen.
+
+### Between waves
+
+Click a supply or press **1**, **2**, or **3**. The next wave starts with full gas. Your upgrades last until the run ends.
+
+| Supply | Effect |
+| --- | --- |
+| 1 · Repair crew | Restore up to 35 bell strength and 40 health. Block one future hit on the bell. |
+| 2 · Tailwind | Reel in 25% faster and spend 25% less gas on a line. Take it twice for 50% of each. |
+| 3 · Aftershock | Perfect cuts stun other street Titans within 29 m for 2 seconds. A second rank doubles the duration. |
+
+### War Hammer shift
+
+Every successful cut adds one charge. A perfect cut adds two. At **12 charges**, pick a group, then press **V**, tap **Shift** on the touch controls, or press **D-pad up**. The number beside the prompt counts targets currently in the blue circle. They can still move during the transformation.
+
+You briefly become War Hammer, cast your last equipped Forge drawing or **Starfall**, and return to the air. The cast hits each Titan in range once. A boss with more than one hit left can survive it. Save the shift for a cluster because you get just one per defense.
+
+## Titan clash
+
+Pick a portrait and an opponent. There are 42 matchups. Move or attack to skip the transformation. Approach with **W**, tap **J** for a three-hit combination, and mix in a special. A held guard reduces damage at the cost of stamina. A timed dodge avoids a hit entirely. Nightfall gives your rival more health and shorter attack delays.
+
+| Titan | Signature move | What to try |
+| --- | --- | --- |
+| Attack | Sweeping grab | Follow a close punch with a heavy sweep. |
+| Female | Spinning kick | Close the gap before the kick. Watch the knee chamber and extend in the viewer or a duel. |
+| Jaw | Pounce | Spring from a four-limbed crouch to the rival’s torso, then sidestep. |
+| Armored | Shoulder rush | Start the charge a few strides out. |
+| War Hammer | Forge | Choose or draw a creation. Use Rampart to buy time at close range. |
+| Beast | Boulder throw | Dodge backward and throw. The throw leads a moving target and follows a fixed arc after release. |
+| Colossal | Steam blast | Wait for an opponent to close in, then cover all directions with steam. |
+
+## Make a custom War Hammer creation
+
+Choose **Titan clash**, select **War Hammer** in the fifth portrait, and choose **Begin clash**. Press **R** or tap **Forge**. The fight pauses while you draw. Try a star, choose **Equip drawing**, and press **Space** or tap **Skill**. Your strokes grow into a crystal structure at the rival’s position. The rival can move clear before it forms.
+
+| Creation | Keyboard | Effect |
+| --- | --- | --- |
+| Spire | 1 | Crystals erupt under the rival and lift them off the ground. |
+| Briar | 2 | Twisting strands hold the rival in place. |
+| Rampart | 3 | A curved wall protects the caster and shoves nearby rivals away. |
+| Starfall | 4 | Falling crystals hit a broad area. |
+| Imprint | 5 | The last equipped drawing returns. If there is no save, this opens the Forge. |
+
+**Q** and **E** cycle available creations. The chosen form locks when casting starts. Switching during the wind-up prepares the next cast. Each skill uses 26 stamina and needs a short recharge.
+
+You can draw freehand with a mouse, a finger, or a gamepad. Tall drawings launch a rival, wide drawings push them back, and compact ones pin them. Closed outlines get translucent faces. **Undo** removes one stroke and **Clear** empties the drawing surface. Equipping a new drawing replaces the previous save. Each drawing has room for 32 strokes and 540 sampled points. The game interprets the shape and proportions of the drawing. It has three custom effects and four preset skills.
+
+## What happens when a Titan falls
+
+A falling Titan carries its stride and momentum through the last hit. Its feet can try to catch the weight, a knee can give way and a reaching hand can meet the wall before the shoulder. The hips and ribs twist separately. The head lags behind the chest, then the fingers, hair and jaw settle. The direction and speed of your pass matter. Approach the first target from the other side with **A** or **D** to send it toward the opposite row of houses.
+
+A light blow can crack plaster or break a chimney. Heavier hits can tear off a roof or crush the upper floor. A body can come to rest against a tower, lie across the remaining floor, or slide onto the street. If its support gives way, it falls again. The lower floors, bell towers and launch platform stay standing.
+
+- Your line releases if its anchor breaks. Land or hook again at the new height.
+- Street trees can tip over. A direct hit can break a cart or market stall into pieces and send barrels, wheels and crates rolling down the street.
+- You can land on a fallen Titan. Other Titans can stumble aside, go around it or step over a limb. A moving body can push you. The impact and debris cause no extra health loss.
+- Bodies disperse after about six seconds of game time. Damage to the district lasts through supply stops. A restart restores the city.
+- From the title screen, press **I**, then **5** to replay a fall. **C** cycles through Rooftops, Tower and Avenue. **R** replays, **L** toggles half speed and **Space** pauses. Drag to orbit even while paused. Use **S** to switch collections and the left and right arrows to change Titans.
+
+## Inspect the characters
+
+From the title screen, press **I** then **6**, or choose **Inspect → Scout**. Press **1**, **2** or **3** for the three moves. Press **4** for a hard landing with health left or **5** for a knockout from the same hit. **L** toggles half speed, **Space** pauses, and **R** restarts the action. You can orbit and zoom while paused. On a gamepad, RT toggles the Scout tab, A changes the take, X pauses, View toggles half speed and the left stick button replays.
+
+In the Titan viewer, switch between **Bosses** and **Swarm** with **S**. Drag to rotate, scroll or pinch to zoom, and press **Space** to pause or resume. Use the arrows to change Titans. Browsing the swarm leaves your boss selection intact.
+
+| Key | Bosses | Swarm |
+| --- | --- | --- |
+| **1** | Full body | Full body |
+| **2** | Face | Face |
+| **3** | Attack | Run |
+| **4** | Grip for War Hammer. Press again to switch sides. | Group with the selected runner in the center |
+| **5** | Fall | Fall |
+
+In **Swarm**, choose **04 / 09 · Prance** for the skyward skip or **09 / 09 · Bank** for the sideways run with outstretched arms.
+
+War Hammer’s attack view shows your saved Imprint first and cycles through the four preset creations. You can pause and orbit a crystal as it grows.
+
+## Watch the scout in motion
+
+To take control of the camera, press **I**, then **6** from the title screen. Pick **1** for Vault, **2** for Crosscut or **3** for Cyclone. Press **L** for half speed, **Space** to pause and **R** to replay. Drag to orbit. The [animation notes](design/flight-references.md) link each movement to its references.

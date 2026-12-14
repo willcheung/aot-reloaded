@@ -1,0 +1,342 @@
+import { fragmentShapes } from "../render/fragments.js";
+import * as T from "three";
+import { random, clamp, pi } from "../shared.mjs";
+import { topAt } from "./ward.mjs";
+
+const shale = [0xc4ac93, 0xeddbb9, 0xa8988a, 0x947d74, 0xe4d8c7, 0xc6b5a4],
+  tile = [0xde9f92, 0xf4dac0, 0xfdf5e8, 0xead3bc, 0xcda9ae],
+  timber = [0xa18b79, 0xffefcc, 0xbfa085, 0xe4baa3, 0x998477];
+
+// Clamp only the top course of vertices. The windows and lintels below
+// the break retain exactly their original size and texture coordinates.
+function lowerFloors(facade) {
+  const geo = facade.clone();
+  const { position, uv } = geo.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    if (y > 0.14) {
+      position.setY(i, 0.14);
+      uv.setY(i, uv.getY(i) - 0.494 * (y - 0.14));
+    }
+  }
+  return geo;
+}
+
+export function damagedStreets(scene, parts, facades) {
+  const none = new T.Matrix4().makeTranslation(0, -900, 0),
+    post = new T.Matrix4(),
+    d = new T.Object3D(),
+    color = new T.Color();
+  const fixed = new Set();
+  const paint = new T.MeshStandardMaterial({ roughness: 0.98 });
+  const { stone: rubble, beam, joist, clay, brick } = fragmentShapes();
+  const decks = new T.BoxGeometry(),
+    fronts = facades.map(lowerFloors);
+  const pools = new Map();
+  function stamp(geometry, matrix, c) {
+    let pool = pools.get(geometry);
+    if (!pool) {
+      pool = { meshes: [], count: 0, size: geometry === decks ? 256 : geometry.userData.paint ? 256 : 16 };
+      pools.set(geometry, pool);
+    }
+    const index = Math.floor(pool.count / pool.size),
+      id = pool.count++ % pool.size;
+    if (!pool.meshes[index]) {
+      const m = new T.InstancedMesh(
+        geometry,
+        geometry.userData.paint || facades[fronts.indexOf(geometry)]?.userData.paint || paint,
+        pool.size,
+      );
+      m.receiveShadow = m.castShadow = true;
+      m.count = 0;
+      pool.meshes.push(m);
+      scene.add(m);
+    }
+    const m = pool.meshes[index];
+    m.visible = true;
+    m.count = id + 1;
+    m.setMatrixAt(id, matrix);
+    m.setColorAt(id, color.set(c));
+  }
+  function piece(geo, c, x, y, z, w, h, l, rx = 0, ry = 0, rz = 0) {
+    d.position.set(x, y, z);
+    d.scale.set(w, h, l);
+    d.rotation.set(rx, ry, rz, "YXZ");
+    d.updateMatrix();
+    stamp(geo, d.matrix, c);
+  }
+  function alter(b, damage) {
+    const stage = damage?.stage || 0;
+    for (const { mesh, index, matrix, part } of parts.get(b) || []) {
+      let mat = matrix;
+      if ((stage >= 2 && (part === "roof" || part?.fixture)) || last?.broken.has(part)) mat = none;
+      if (stage >= 3) {
+        if (part === "post") {
+          mat = post.copy(matrix);
+          mat.elements[5] *= damage.h / b.h;
+          mat.elements[13] = damage.h * 0.5;
+        } else mat = none;
+      }
+      mesh.setMatrixAt(index, mat);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+  function dress(original, b) {
+    const { x, z, w, d: depth, h, point, normal, stage } = b;
+    const rand = random(Math.floor(x * 57831 + z * 137 + 40));
+    const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+    const sideX = Math.abs(point.x - x) / w > Math.abs(point.z - z) / depth;
+    const side = Math.sign((sideX ? point.x - x : point.z - z) || 1);
+    const yaw = sideX ? (pi / 2) * side : side < 0 ? pi : 0;
+    const u = Math.cos(yaw),
+      v = Math.sin(yaw);
+    const half = (sideX ? depth : w) * 0.5,
+      edge = (sideX ? w : depth) * 0.5;
+    const center = clamp((point.x - x) * u - (point.z - z) * v, 0.8 - half, half - 0.8);
+    const face = (geo, c, l, y, f, a, t, b, rx = 0, ry = 0, rz = 0) =>
+      piece(geo, c, x + u * l + v * (edge + f), y, z - v * l + u * (edge + f), a, t, b, rx, yaw + ry, rz);
+
+    // Splits fan out from the contact. Stay on the struck wall even when
+    // the hit is high on its gable. A few pale chips expose broken plaster.
+    const height = clamp(point.y, 2.4, h - 0.14);
+    for (let arm = 0; arm < 3 + stage; arm++) {
+      let l = center,
+        y = height;
+      const direction = (arm % 2 ? 1 : -1) * (0.16 + rand() * 0.9),
+        sense = arm === 2 && height < h - 1 ? 1 : -1;
+      for (let j = 0; j < 6; j++) {
+        const dl = direction * (0.24 + rand() * 0.5) + (rand() - 0.5) * 0.38,
+          dy = sense * (0.23 + rand() * 0.55);
+        if (Math.abs(l + dl) > half || y + dy < 0.26 || y + dy > h) break;
+        const width = (1 - j / 7) * (0.1 + rand() * 0.075);
+        face(
+          decks,
+          0x291f1a,
+          l + dl * 0.5,
+          y + dy * 0.5,
+          0.029,
+          width,
+          Math.hypot(dl, dy) + 0.05,
+          0.051,
+          0,
+          0,
+          Math.atan2(-dl, dy),
+        );
+        if (j === 0 || rand() < 0.26)
+          face(rubble, pick(shale), l, y, 0.013, width * 2.1, width * 2.7, 0.15, rand(), 0, rand());
+        l += dl;
+        y += dy;
+      }
+    }
+    if (stage === 1) {
+      if (normal.y > 0.12) {
+        const cross = b.axis === "x",
+          slope = Math.atan((2 * b.rise) / (cross ? w : depth));
+        for (let j = 0; j < 13; j++) {
+          const a = clamp(point.x + (rand() - 0.5) * 2.5, x - w * 0.48, x + w * 0.48),
+            c = clamp(point.z + (rand() - 0.5) * 2.5, z - depth * 0.48, z + depth * 0.48);
+          const rot = Math.sign(cross ? a - x : c - z) * slope;
+          piece(
+            clay,
+            j % 4 ? 0x402b22 : pick(tile),
+            a,
+            topAt(b, a, c) + 0.17,
+            c,
+            0.27 + rand() * 0.32,
+            0.151,
+            0.38 + rand() * 0.38,
+            cross ? 0 : rot,
+            0.14 * rand(),
+            cross ? -rot : 0,
+          );
+        }
+      }
+    } else {
+      if (stage === 3) {
+        const mat = parts.get(original).find((part) => part.part === "face").matrix;
+        stamp(fronts[b.type], mat, new T.Color(1, 0.97, 0.94).multiplyScalar(b.tone * 0.83));
+      }
+      // The dark ceiling below the snapped joists closes the cut section.
+      piece(decks, 0x2e211c, x, h - 0.26, z, w, 0.37, depth);
+      for (let j = 0; j < 13; j++) {
+        const off = ((j - 6) * w) / 13;
+        piece(
+          joist,
+          pick(timber),
+          x + off,
+          h - 0.055,
+          z,
+          0.19,
+          0.185,
+          depth + rand() * 0.49,
+          0,
+          0,
+          (rand() - 0.5) * 0.067,
+        );
+      }
+      for (let j = 0; j < 17; j++) {
+        const size = (0.21 + rand() * 0.73) * w;
+        piece(
+          beam,
+          pick(timber),
+          x + (w - size) * (rand() - 0.5),
+          h + 0.043,
+          z + ((j - 8) * depth) / 17,
+          size,
+          0.08,
+          depth / 17 - 0.029,
+          (rand() - 0.5) * 0.09,
+          (rand() - 0.5) * 0.047,
+        );
+      }
+      for (let s of [-1, 1]) {
+        piece(decks, 0x433027, x, h - 0.147, z + s * depth * 0.5, w + 0.35, 0.28, 0.18);
+        piece(decks, 0x433027, x + s * w * 0.5, h - 0.147, z, 0.18, 0.28, depth + 0.1);
+        // Distinct fragments of masonry, deepest on the unstruck side.
+        for (let i = 0; i < 24; i++) {
+          const end = i < 12,
+            t = ((i % 12) - 5.5) / 12;
+          const a = x + (end ? t * w : s * (w * 0.5 - 0.22)),
+            c = z + (end ? s * (depth * 0.5 - 0.22) : t * depth);
+          const dist = clamp(Math.hypot(a - point.x, c - point.z) / 8, 0.06, 1);
+          const tall = 0.15 + dist * rand() * (stage === 3 ? 1.4 : 0.83);
+          piece(
+            brick,
+            pick(shale),
+            a,
+            h + tall * 0.39 - 0.09,
+            c,
+            end ? w / 11.94 : 0.48,
+            tall,
+            end ? 0.48 : depth / 11.94,
+            rand() * 0.18,
+            rand() * 0.13,
+            rand() * 0.14,
+          );
+        }
+      }
+      for (let j = 0; j < 128; j++) {
+        const a = x + (rand() - 0.5) * (w - 1),
+          c = z + (rand() - 0.5) * (depth - 1);
+        const size = 0.12 + rand() ** 2 * 0.76;
+        if (j % 4 === 0)
+          piece(
+            rubble,
+            pick(shale),
+            a,
+            h + 0.11,
+            c,
+            size * 1.3,
+            size * 0.78,
+            size * 0.93,
+            rand(),
+            rand() * pi,
+            rand(),
+          );
+        else
+          piece(
+            clay,
+            pick(tile),
+            a,
+            h + 0.134 + rand() * 0.127,
+            c,
+            0.26 + rand() * 0.44,
+            0.072 + rand() * 0.054,
+            0.23 + rand() * 0.387,
+            rand() * 0.86,
+            rand() * pi,
+            (rand() - 0.5) * 0.67,
+          );
+      }
+      for (let j = 0; j < 9; j++) {
+        const a = x + (rand() - 0.5) * (w - 2),
+          c = z + (rand() - 0.5) * (depth - 1.8),
+          length = 1.35 + rand() * 3.5,
+          angle = (rand() - 0.5) * 0.63;
+        piece(
+          beam,
+          pick(timber),
+          a,
+          h + 0.17 + Math.abs(Math.sin(angle)) * length * 0.5,
+          c,
+          length,
+          0.16 + rand() * 0.14,
+          0.23,
+          rand(),
+          rand() * pi,
+          angle,
+        );
+      }
+    }
+    for (let i = 0; i < stage * 16; i++) {
+      const size = 0.12 + rand() ** 2 * 0.27 * stage;
+      const base = 0.21 + Math.abs(rand() - 0.5) ** 2 * 2.61 * stage;
+      face(
+        i % 3 ? rubble : clay,
+        pick(i % 3 ? shale : tile),
+        clamp(center + (rand() - 0.5) * stage * 3, -half, half),
+        size * 0.18 + 0.1,
+        base,
+        size,
+        size * 0.6,
+        size * 0.86,
+        rand(),
+        rand() * pi,
+        rand() * 0.67,
+      );
+    }
+  }
+  let last = null,
+    revision = 0;
+  return function update(district = null) {
+    const version = district?.version || 0;
+    if (last === district && revision === version) return false;
+    last = district;
+    revision = version;
+    const affected = new Set(district?.changed.keys());
+    if (district) for (const f of district.broken) affected.add(f.owner);
+    for (const b of fixed) if (!affected.has(b)) alter(b, null);
+    fixed.clear();
+    for (const b of affected) {
+      alter(b, district.changed.get(b));
+      fixed.add(b);
+    }
+    for (const pool of pools.values()) {
+      pool.count = 0;
+      for (const m of pool.meshes) m.visible = false;
+    }
+    if (district) {
+      for (const [b, damage] of district.changed) dress(b, damage);
+      for (const cap of district.broken) {
+        if (district.changed.get(cap.owner)?.stage >= 2) continue;
+        // Broken courses remain embedded in the pitch, not suspended at the
+        // former height of the chimney pots.
+        const { x, z, owner } = cap;
+        for (let i = -1; i <= 1; i++) {
+          const u = x + i * 0.19,
+            v = z - i * 0.16;
+          piece(
+            cap.fixture === "chimney" ? brick : clay,
+            shale[i + 2],
+            u,
+            topAt(owner, u, v),
+            v,
+            0.39,
+            0.23 + 0.11 * (1 - i),
+            0.36,
+            0,
+            i * 0.34,
+            0.22,
+          );
+        }
+      }
+    }
+    for (const pool of pools.values())
+      for (const m of pool.meshes)
+        if (m.visible) {
+          m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
+          m.computeBoundingSphere();
+        }
+    return true;
+  };
+}

@@ -1,0 +1,14 @@
+# From the review to the playable build
+
+These timestamps refer to the [gameplay review](https://www.youtube.com/watch?v=91XTHZVzTbw) used to study movement and camera framing.
+
+| In the review | What I looked for | How to feel it in Attack on Titan Reloaded |
+| --- | --- | --- |
+| 1:03–1:38 | The scout changes altitude without stopping to pick a target. A short kick carries the body away from a wall, and a dive flows into a low landing. | In Vesper Ward, jump with **C**, keep it held to rise and press **X** to descend. Carry speed through contact, slide, then push off again. Hold **G** on the cyan point on a building or trunk to turn the path around it. |
+| 1:59–2:08 | The camera follows the turn around a shoulder. A lit contour keeps the target readable through the fast pass. | Hold **Space** and let the camera frame the approach. Look for the gold silhouette turning blue at the opening. Strike on blue, then watch the scout's hips unwind. Move the mouse at any point to take over. |
+| 2:12–2:18 | In a crouch the shoulders roll over the hips. One arm keeps moving while the weight shifts to a bent leg. | Watch the shoulder follow the scout's hips out of a dive. Look for a staggered boot plant when the scout hits the street. |
+| 2:26–2:31 | The camera keeps the scout visible on the descent around the upper arm. The giant reaches toward its head. | Once the nape is covered, press **T** to follow the guarding forearm. The camera leaves room for both the scout and the arm. |
+| 2:34–2:42 | On the low passes the giant tips to one side. The leg dips before the upper body rolls over. | Hit a single leg until its diamonds empty, then repeat on the other side in another run. The knee gives way first, the far foot tries to catch the weight and the arms react to nearby walls and the ground. |
+| 3:25–3:44 | A brief flash gives the player a choice between a counter and an evasive move. | Start on the roof opposite Beast. Press **J** on gold to shatter the stone. Getting the timing right earns 150 points and restores up to 20 gas. Watch for red on heavier attacks, then **Shift** through Colossal's steam. |
+| 10:13–10:21 | A second flier, massive trees, changes in height and timed gates give speed a visible reference. | Try Flight trial. Follow two lines into each gate. Boost on gold and bank toward the feathers at night. On the next run, chase the pale violet scout flying your fastest route. You can also fight all seven bosses in the Elderwood clearings. |
+| 11:48–11:51 | A planted foot starts a turn. The hips and shoulders wind up in sequence, and the arm continues past contact. | In **Inspect → Attack** use half speed. Compare the loaded knee, shoulder rotation and wrist follow-through. In a hunt, interrupt the motion to see the Titan recoil from the pose it reached. |
