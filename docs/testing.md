@@ -18,7 +18,7 @@ The full run checks links, builds the offline game, exercises the simulation and
 | `npm test` | [Node tests](../tests/unit/) for movement, world geometry, combat, character poses and game state. |
 | `npm run test:camera` | [Scripted approaches](../tests/camera/) including an intentionally undefended run. Some simulated scouts lose. The assertions check that the camera still follows the action. |
 | `npm run build && npm run test:browser` | [Offline browser scenarios](../tests/browser/) for launch, audio, controls, targets, powers, impacts, maps and modes. |
-| `npm run build:web && npm run test:web` | Serve the distribution on a temporary port and check the menu, art, fonts, music and hunt on desktop and emulated phone viewports. |
+| `npm run build:web && npm run test:web` | Serve the distribution on a temporary port and check the menu, saved camera preferences, art, fonts, music and hunt on desktop and emulated phone viewports. |
 | `npm run build:classic && npm run test:classic` | Build the [early prototype](../legacy/classic/) and exercise its day and night combat. |
 
 Use `GAME_URL` to run the web check against a deployed site. Set `SHOTS` to choose where screenshots go. The [browser helper](../tests/helpers/chrome.cjs) defaults to an `aot-reloaded-qa` directory under the system’s temporary directory.

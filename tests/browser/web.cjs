@@ -48,6 +48,16 @@ async function check(browser, base, mobile) {
     await click("#settings");
     assert.equal(await page.textContent("#songName"), "Bells of Vesper");
     assert.ok(await page.isHidden("#nextOpening"));
+    // Check that a camera change survives an actual reload on the served origin.
+    await click("#lookSpeed");
+    await click("#invertY");
+    assert.match(await page.textContent("#lookSpeed"), /125%/);
+    assert.equal(await page.getAttribute("#invertY", "aria-pressed"), "true");
+    await page.reload();
+    await page.waitForSelector("body[data-ready][data-screen=menu]", { state: "attached", timeout: 45000 });
+    await click("#settings");
+    assert.match(await page.textContent("#lookSpeed"), /125%/);
+    assert.equal(await page.getAttribute("#invertY", "aria-pressed"), "true");
     await click("#resume");
     await click("#hunt");
     await click("#start");
@@ -71,7 +81,7 @@ async function check(browser, base, mobile) {
     console.log(
       "WEB",
       mobile ? "phone" : "desktop",
-      "menu, fonts, 18 textures, stereo score and hunt passed",
+      "menu, saved camera settings, fonts, 18 textures, stereo score and hunt passed",
     );
   } finally {
     await ctx.close();
