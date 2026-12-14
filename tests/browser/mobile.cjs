@@ -13,7 +13,7 @@ async function phone(browser, width, height) {
     shot,
     done,
   } = await play(browser, { touch: true, width, height });
-  const { touch, release } = await fingersFor(ctx, p, box);
+  const { touch, release, move } = await fingersFor(ctx, p, box);
   for (let id of ["#start", "#learn", "#settings", "#dayTime", "#clash", "#hunt"]) await box(id);
   await click("#clash");
   await click("#faces button:nth-child(5)");
@@ -70,7 +70,10 @@ async function phone(browser, width, height) {
     const targets = new Set();
     let cuts = 0;
     for (let i = 0; i < 110; i++) {
-      const next = await waitOpening();
+      const next = await waitOpening(1000 / 15, {
+        hook: (on) => (on ? touch(0, "#tHook") : release(0)),
+        move,
+      });
       if (next === "dodge") {
         await touch(1, "#tDash");
         await frame(1, 1000 / 15);
@@ -82,6 +85,7 @@ async function phone(browser, width, height) {
       const player = await status();
       targets.add(player.target);
       await frame(2, 1000 / 15);
+      if (!(await p.isVisible("#cue.on"))) continue;
       if (i === 0) await shot("touch-" + width + "-strike");
       await touch(1, "#tStrike");
       await frame(1, 1000 / 15);

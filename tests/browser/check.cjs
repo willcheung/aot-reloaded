@@ -8,6 +8,7 @@ async function hunt(browser, night) {
     status,
     waitCue,
     waitOpening,
+    keys,
     done,
     ready,
     errors,
@@ -93,11 +94,12 @@ async function hunt(browser, night) {
   await p.mouse.up({ button: "right" });
   await key.press("p");
   await click("#restart");
+  await key.press("f");
   await key.down("Space");
   let count = 0,
     targets = new Set();
   for (let i = 0; i < 110; i++) {
-    let state = await waitOpening();
+    let state = await waitOpening(1000 / 15, keys);
     if (state === "dodge") {
       await key.press("Shift");
       await frame(1, 1000 / 15);

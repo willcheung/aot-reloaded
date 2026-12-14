@@ -4,7 +4,7 @@
 
 ## First flight
 
-1. Choose **Scout hunt → Elderwood** and leave Attack selected. Hold **Space** to fire both lines and reel in. Steer with **A** or **D**. Let the camera follow or move the mouse to look around.
+1. Choose **Scout hunt → Elderwood** and leave Attack selected. Aim for the gold ring on the Titan and hold **Space** to reel in. Steer with **A** or **D**. Let the camera follow or move the mouse to look around.
 2. Swing past the shoulder. Click or press **J** when the nape cue turns **blue**. A star marks the best scoring moment. Watch the hand reaching behind the neck. Dodge the backhand with **Shift** or press **T** to target that arm and strike it on blue.
 3. Try a counter in **Scout hunt → Vesper Ward → Beast**. Stay on the starting roof. Wait for the boulder to leave his hand, then click or press **J** on **gold**. Break the stone for 150 points and up to 20 gas. Press **2** to follow with Crosscut.
 
@@ -14,7 +14,11 @@ Gold also works against some frontal swipes. A red **Dodge** prompt means press 
 
 Tap **C** to jump or push off a wall. Hold it for a powered climb. Tap again in open air for a short lift. Hold **X** to dive, keep it down through a fast landing to slide, then jump out of the slide. In free look, aim up or down and press **Shift** to dash along your view.
 
-**Q** and **E** seek anchors to the left and right. For a precise line, look for the cyan reticle over bark or a building, then hold **G** or the **middle mouse button**. Release to coast. A broken anchor lets go. In Elderwood, thick trunks can intercept a boulder and catch a falling Titan. The giant trees stay standing.
+In **Scout hunt** and **Swarm**, aim before you fire. A **gold ring** means a visible Titan is within 42 m of your gear. A near miss beside a limb still counts. A **cyan diamond** means **Space** or right mouse will catch scenery within 78 m. A solid diamond marks a direct hit. A dashed diamond offers a nearby surface in the direction you’re facing. A white dot means there’s no shot. Missing costs no gas.
+
+Tap **C** to jump, then hold **E** for one right-hand swing or **Q** for one on the left. Let go early to coast, then press again to keep moving. Each hand gets one anchor per press. Passing the anchor, losing tension or breaking the roof releases the cable. Without another line, gravity brings you down.
+
+For a precise line, aim directly at a roof, wall or tall tree and hold **G** or the **middle mouse button**. In Elderwood, thick trunks can intercept a boulder and catch a falling Titan. The giant trees stay standing.
 
 ## Flight trial
 
@@ -31,10 +35,10 @@ On the next attempt, the violet scout flies your fastest route. The ghost fades 
 | Input | Swarm and Scout hunt | Titan clash |
 | --- | --- | --- |
 | W A S D | Run or steer in flight. A and D choose the side of the approach. | Approach, retreat, or circle the rival. |
-| Space or right mouse | Hold to grapple a Titan. | Cast the current skill. K also works. |
+| Space or right mouse | Hold for a nearby Titan or anchor. Release and press again to retarget. | Cast the current skill. K also works. |
 | J or left mouse | Strike on blue. Parry on gold. | Punch. Tap again to chain. |
-| Q and E | Left and right roof or tree anchors | Cycle War Hammer creations |
-| G or middle mouse | Hold to hook the surface under a cyan reticle. | |
+| Q and E | One left or right swing per press | Cycle War Hammer creations |
+| G or middle mouse | Hold for the exact surface under the reticle. | |
 | C | Jump, kick off a wall, or hold to rise | Hold to guard |
 | X | Dive or slide | |
 | Shift | Dash | Dodge |
@@ -53,7 +57,7 @@ Use **View** to cycle body parts in both scout modes. In Scout hunt, D-pad left 
 
 ## Camera and sound
 
-Free look starts with mouse and keyboard in Swarm, Scout hunt and Flight trial. **F** switches between free look and tracking. With **Settings → Grapple camera → Assist**, a hands-off swing frames the target. Moving the mouse gives you control for the rest of that grapple. In Flight trial, assistance returns after you leave the mouse still for a moment. Choose **Manual** to turn off that help. Touch and controller play start in tracking. Duels always frame both fighters.
+Free look starts with mouse and keyboard in Swarm, Scout hunt and Flight trial. **F** switches between free look and tracking. With **Settings → Grapple camera → Assist**, a hands-off swing frames the target. Moving the mouse after the cable catches gives you control for the rest of that grapple. Tracking still requires a clear shot within reach. In Flight trial, assistance returns after you leave the mouse still for a moment. Choose **Manual** to turn off that help. Touch and controller play start in tracking. Duels always frame both fighters.
 
 Under **Settings**, **Look speed** changes the sensitivity of the mouse, right stick and touch swipes in 25% steps from 50% to 150%. **Invert Y** reverses vertical look. The arrow keys keep their usual direction.
 
@@ -65,7 +69,7 @@ The game includes [*Bells of Vesper*](../assets/audio/bells-of-vesper.mp3). Its 
 
 ![A scout evading a Titan between the trees](images/forest.jpg)
 
-Choose **Scout hunt → Begin hunt**. Hold **Space** until you swing behind the neck. Click or press **J** when the diamond turns blue. Keep holding the line to swing around for another pass or coast toward the next target. The **✦** marks the best part of the strike window. A clean hit there earns a bonus.
+Choose **Scout hunt → Begin hunt**. Aim at a nearby Titan and hold **Space** until you swing behind the neck. Click or press **J** when the diamond turns blue. Keep holding the line for another pass at that Titan. Once it falls, release, aim and press again. The **✦** marks the best part of the strike window. A clean hit there earns a bonus.
 
 Release the line to refill gas. A warning bar shows when a Titan is about to attack. Dash just before it fills. Roof hooks work while the Titan grapple is released. Use a single roof hook to swing wide or both to pull between two anchors.
 
@@ -93,7 +97,7 @@ You can attack the nape during a fall if it’s accessible. Watch the blue cue a
 
 The scout shifts weight onto one foot for a ground strike and changes hands on a follow-up. In the air, the hips start the turn before the shoulders. The body tucks to spin faster, then opens to steer into the exit. When a line releases, the free arm, knees and scarf keep moving. Controls and move costs are unchanged.
 
-In **Scout hunt** or **Swarm**, tap a move once. The scout reels toward the selected target, then commits when in reach. You can steer the approach. Tap the same move again to cancel the approach. A dash, manual strike or roof grapple also cancels it. Ordinary reeling consumes gas, but the move cost and cooldown start only when the move begins. The small bar below each icon fills as the move becomes available again.
+In **Scout hunt** or **Swarm**, aim at a Titan within grapple range and tap a move once. The scout reels toward it and commits when close enough. You can steer the approach. Tap the same move again to cancel the approach. A dash, manual strike or roof grapple also cancels it. Ordinary reeling consumes gas, but the move cost and cooldown start only when the move begins. The small bar below each icon fills as the move becomes available again.
 
 | Key | Move | Gamepad | Gas | Cooldown | What it does |
 | --- | --- | --- | ---: | ---: | --- |
@@ -111,7 +115,7 @@ A neutral **Shift** dodge while hooked close behind a Titan follows the cable. H
 
 Choose **Swarm**, pick the boss you want to face, and press **Defend the bell**. Watch the side streets. Runners can reach the tower while you’re still swinging around a Heavy.
 
-1. Hold **Space** or **right mouse** to grapple. The camera follows the swing. Strike with **left mouse** or **J** when the cue turns blue. Keep holding the hook to chain into the next attack.
+1. Hold **Space** or **right mouse** to grapple. The camera follows the swing. Strike with **left mouse** or **J** when the cue turns blue. You can hold through another pass at the same Titan. Release and press again for the next one.
 2. Free look starts automatically with a mouse. Look toward a Titan before hooking, or use **R** or the **mouse wheel** to switch. Once the line is attached you can turn your head without changing targets. **F** releases the cursor and restores tracking.
 3. The map shows the bell in gold, the scout in blue, and enemies in red and orange. A white diamond marks the current target. A pulsing circle warns of an attack on the tower. **Shift** lets you dodge an incoming attack on the scout.
 4. Aim for the **✦** in the blue strike cue. The first pair of perfect cuts in each wave restores up to 8 bell strength and awards 475 points.

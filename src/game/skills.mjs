@@ -1,4 +1,6 @@
 import { CatmullRomCurve3 } from "three";
+import { aimHook } from "./grapple.mjs";
+import { clearShot } from "../world/anchors.mjs";
 import { firstContactFraction } from "./flight.mjs";
 import { V, pi, clamp, lerp, smooth, sat, deltaAngle, decay } from "../shared.mjs";
 import { horizontal, facing, cancel } from "../characters/giant.mjs";
@@ -90,6 +92,13 @@ export function tickMoves(g, input, dt) {
     );
     return;
   }
+  if (!p.ready && !p.assist && !p.queue && p.hooked !== e) {
+    const shot = input.skillShot !== undefined ? input.skillShot : p.preview || aimHook(g);
+    if (shot?.titan !== e) {
+      g.emit("unavailable", p.pos, 0, "Aim at a nearby Titan");
+      return;
+    }
+  }
   p.queue = { target: e, index, age: 0, second: false };
   p.intent = 0;
 }
@@ -105,7 +114,7 @@ export function transferCut(g) {
   for (const other of swarm.units)
     if (other.hp) {
       const d = from.distanceTo(other.nape);
-      if (d < range) {
+      if (d < range && clearShot(g.district, from, other.nape)) {
         best = other;
         range = d;
       }
@@ -275,7 +284,6 @@ function finish(g, a) {
   p.boost = 0.22;
   p.vel.copy(facing(e.yaw - pi * (cyclone ? 0.78 : 0.63) * a.dir)).multiplyScalar(cyclone ? 27 : 23);
   p.vel.y = cyclone ? 13 : 9;
-  p.coastHeight = clamp(p.pos.y + 2.7, 18.9, 39);
   if (a.connected) p.gas = min(100, p.gas + (g.swarm ? 5 : 10));
 }
 // Move through the same collision sweep as ordinary flight. A blocked

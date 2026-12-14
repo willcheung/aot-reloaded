@@ -13,16 +13,21 @@ async function lookOptions(browser) {
   await click("#trial");
   // Compare the same look impulse with two sensitivities. The visible gate
   // indicator replaces a gate that is outside the camera frustum.
-  for (const [speed, clicks, invert, x, y, offscreen] of [
+  let inverted = false;
+  for (const [speed, clicks, toggleY, x, y, offscreen] of [
     [150, 2, false, 260, 0, true],
     [50, 1, false, 260, 0, false],
     [100, 2, false, 0, 345, true],
-    [100, 0, true, 0, 345, false],
+    [100, 0, true, 0, 345, true],
     [100, 0, false, 0, -355, true],
   ]) {
     await click("#settings");
     for (let i = 0; i < clicks; i++) await click("#lookSpeed");
-    if (invert) await click("#invertY");
+    if (toggleY) {
+      inverted = !inverted;
+      await click("#invertY");
+    }
+    assert.equal(await p.getAttribute("#invertY", "aria-pressed"), String(inverted));
     assert.ok((await p.textContent("#lookSpeed")).includes(speed + "%"));
     await click("#resume");
     await click("#start");
@@ -33,7 +38,14 @@ async function lookOptions(browser) {
       [x, y],
     );
     await frame(31, 16);
-    assert.equal(await p.isVisible("#trailMarker"), offscreen);
+    const marker = await p.locator("#trailMarker").boundingBox();
+    assert.equal(!!marker, offscreen);
+    // A steep upward look now clears the floor as well as a downward
+    // look. Check the side the gate left the screen on for both settings.
+    if (y) {
+      const lookedUp = inverted ? y > 0 : y < 0;
+      assert.ok(lookedUp ? marker.y > 500 : marker.y < 200, "wrong vertical camera direction");
+    }
     await p.keyboard.press("p");
     await click("#quit");
   }
@@ -70,9 +82,15 @@ async function swipe(browser, width, height) {
   await captured(p, false);
   await touch(21, "#tHook");
   await frame(12, 50);
-  assert.equal((await status()).lock, "Free look");
+  assert.notEqual(await p.getAttribute("#lock", "data-line"), "titan");
   await release(11);
   await frame(13, 50);
+  // Recentering a swipe cannot turn the old input into a Titan grapple.
+  assert.notEqual((await status()).lock, "Grappled");
+  await release(21);
+  await frame();
+  await touch(21, "#tHook");
+  await frame(4, 50);
   assert.equal((await status()).lock, "Grappled");
   assert.ok(await p.locator("#tHook.held").count());
   await release(21);
@@ -141,8 +159,10 @@ async function test(browser) {
   assert.ok(await p.locator("#reticle").isVisible());
   // A sweep that would end on the pause button still delivers combat clicks to the canvas.
   const spot = await p.locator("#pauseGame").boundingBox();
-  await p.mouse.move(spot.x + 7, spot.y + 7, { steps: 5 });
+  assert.equal(await p.getAttribute("#reticle", "data-hook"), "titan");
   await p.mouse.down({ button: "right" });
+  await frame(2);
+  await p.mouse.move(spot.x + 7, spot.y + 7, { steps: 5 });
   assert.equal(await waitCue("Strike", 160, 50), true);
   await p.mouse.down();
   await p.mouse.up();

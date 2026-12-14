@@ -1,3 +1,4 @@
+import { breakLine } from "./traversal.mjs";
 import { resetBalance } from "../animation/acrobatics.mjs";
 import { resetMoves, transferCut } from "./skills.mjs";
 import { V, clamp, lerp, decay, deltaAngle } from "../shared.mjs";
@@ -107,13 +108,14 @@ function sendWave(g) {
   p.gas = 100;
   p.tired = p.ready = p.precision = false;
   p.ground = true;
-  p.roof.fill(null);
+  breakLine(p);
+  p.sideKeys = 0;
+  p.hookDown = false;
   p.floor = launch.y;
   p.view = p.pitch = p.yaw = p.lean = p.air = p.contact = p.focus = 0;
   resetBalance(p);
   p.stun = p.dash = p.boost = p.swing = p.intent = p.cd = p.grip = p.reload = p.hookTime = 0;
   p.invuln = 1;
-  p.cable = "";
   const line = waves[s.wave - 1];
   const slots = { march: 0, bulky: 0, slender: 0 };
   s.units = line.map(([spec, x, z], i) => {
@@ -163,17 +165,14 @@ function edge(e) {
 export function toBell(e) {
   return Math.hypot(Math.max(0, Math.abs(e.pos.x) - 6.725), Math.max(0, Math.abs(e.pos.z - 65.5) - 6.2));
 }
-function select(g, e) {
+export function select(g, e) {
   const { p } = g;
   g.e = e;
   p.zone = 0;
   p.ready = p.precision = false;
   p.focus = p.contact = 0;
   p.dist = p.pos.distanceTo(e.nape);
-  if (p.cable === "titan") {
-    p.cable = "";
-    p.hookTime = 0;
-  }
+  if (p.cable === "titan" || p.hooked) breakLine(p);
 }
 function priority(g, e) {
   const travel = g.p.pos.distanceTo(e.nape);

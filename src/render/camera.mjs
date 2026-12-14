@@ -320,9 +320,17 @@ export function cameraRig(cam) {
       .addScaledVector(f, -range)
       .addScaledVector(r, shoulder)
       .addScaledVector(up, height);
+    // A high shot from a roof puts the ideal camera below the scout's
+    // feet. Slide in along the roof instead of bouncing the lens above
+    // her head, which would point the reticle back down at a Titan.
+    const lookingUp = p.free && !locked ? smooth((pitch - 0.26) / 0.69) : 0;
+    const floor = min(p.floor + 0.32, anchor.y - 0.55);
+    const nearFloor = lookingUp * smooth((floor + 0.18 - cam.position.y) / 1.65);
+    cam.position.lerp(anchor, 0.39 * nearFloor);
+    if (lookingUp) cam.position.y = max(cam.position.y, floor);
     cam.position.y = max(0.46, cam.position.y);
     avoid(g.district, anchor, cam.position, p.vel, dt, p.ground, locked && holdShot ? point : null);
-    wide = Math.max(smooth(1 - boom) * 21, settle(wide, 0, 6, dt));
+    wide = Math.max(smooth(1 - boom) * 21, 27 * nearFloor, settle(wide, 0, 6, dt));
     const gap = cam.position.distanceTo(anchor);
     focus
       .copy(anchor)
@@ -360,7 +368,7 @@ export function cameraRig(cam) {
     // When a parapet sweeps behind the pilot, arc the shortened boom up over
     // the free end of the line. The pilot stays in frame even on a narrow phone.
     if (gap < 3.85) {
-      const fraction = smooth((3.85 - gap) / 2.91);
+      const fraction = smooth((3.85 - gap) / 2.91) * (1 - lookingUp);
       // In narrow alleys, ease up before a prone head starts to rise
       // under the lens. Keep the current side of the roof.
       const lead = locked && e?.fall?.temporary ? smooth(1 - (riseTime(e.fall) - e.fall.age) / 0.34) : 0;
@@ -405,6 +413,8 @@ export function cameraRig(cam) {
             else probe.addScaledVector(r, j % 3 === 2 ? k : -k);
           }
           if (
+            // A delayed camera must never slide back through the scout.
+            probe.distanceToSquared(anchor) >= 1.65 ** 2 &&
             district.surface(probe.x, probe.z, 0.15) + 0.14 <= probe.y &&
             clearLane(district, anchor, probe, 0.1) &&
             (!p.ready || clearLane(district, probe, point, 0.22))
@@ -558,7 +568,7 @@ export function cameraRig(cam) {
         !g.you &&
         !shot &&
         !g.down &&
-        (boom < 0.9 || trackingFall || (g.p.ready && (!g.p.free || assisting)))
+        (boom < 0.9 || trackingFall || ((g.p.ready || cam.aspect < 1) && (!g.p.free || assisting)))
       ) {
         // At street level a wall can force the camera almost directly
         // above the scout. Fit the scout in the retracted field of view.

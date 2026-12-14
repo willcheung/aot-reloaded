@@ -47,9 +47,9 @@ async function check(browser, width, height) {
     box,
     frame,
     done,
-    waitCue,
+    waitOpening,
   } = await play(browser, { width, height, touch: true });
-  const { touch, release } = await fingersFor(ctx, p, box);
+  const { touch, release, move } = await fingersFor(ctx, p, box);
   for (const id of ["#settings", "#learn"]) {
     await click(id);
     const extra = await p.locator(".window").evaluate((el) => el.scrollHeight - el.clientHeight);
@@ -79,7 +79,15 @@ async function check(browser, width, height) {
   await click("#start");
   await frame();
   await touch(11, "#tHook");
-  assert.equal(await waitCue("Strike", 160, 30), true);
+  const controls = { hook: (on) => (on ? touch(11, "#tHook") : release(11)), move };
+  let strike = await waitOpening(30, controls);
+  for (let attempt = 0; strike === "dodge" && attempt < 16; attempt++) {
+    await touch(12, "#tDash");
+    await frame(1, 30);
+    await release(12);
+    strike = await waitOpening(30, controls);
+  }
+  assert.equal(strike, true);
   await frame(4);
   await touch(12, "#tStrike");
   await frame();

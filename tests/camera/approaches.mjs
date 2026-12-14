@@ -1,3 +1,4 @@
+import { approachInput } from "../helpers/hunt-input.mjs";
 // A scout can call a special at launch, in transit, or right at the neck.
 // Vary both sides of the orbit as well as the timing of the input.
 import assert from "node:assert/strict";
@@ -127,7 +128,7 @@ for (const mode of ["hunt", "swarm"])
         const dash = !p.pass && !p.ready && danger > 0 && danger < 0.26 && !p.cd && !p.invuln;
         if (dash) skill = 0;
         const strike = !skill && p.ready && !p.pass && !p.relay && !p.queue && p.contact > 0.1;
-        g.step(1 / 30, { skill, dash, strike, hook: true });
+        g.step(1 / 30, { ...approachInput(g), skill, dash, strike });
         for (const event of g.take()) {
           if (event.type === "skill") uses[event.number]++;
           if (event.type === "relay") relays++;

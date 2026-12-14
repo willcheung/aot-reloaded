@@ -508,7 +508,7 @@ function guide() {
         ]
       : [
           ["Move", "Steer on the left"],
-          ["Hook", "Hold to reel in"],
+          ["Hook", "Hold to reel in. Press again for a new target"],
           ["Strike", "Tap on blue"],
           inGlade() ? ["Tree", "Hold to grab a nearby tree"] : ["Roof", "Hold to snag a rooftop"],
           ["Dash", "Dodge or boost"],
@@ -525,11 +525,11 @@ function guide() {
           ["Esc / P", "Pause"],
         ]
       : [
-          ["Space / RMB", "Hold to grapple a Titan"],
+          ["Space / RMB", "Hold to reel in a Titan or anchor"],
           ["Click / J", "Strike"],
           ["W A S D", "Run and steer in flight"],
-          ["Q / E", inGlade() ? "Hook a tree on your left or right" : "Hold a left or right roof hook"],
-          ["G / MMB", "Hold to hook a cyan aim point"],
+          ["Q / E", "One left or right swing per press"],
+          ["G / MMB", "Hook an exact surface marked G"],
           ["C", "Jump, hold to rise, tap at a wall to kick off"],
           ["X", "Dive and hold to slide on landing"],
           ["Shift", "Dash in the direction you steer"],
@@ -565,7 +565,7 @@ function guide() {
         ]
       : [
           ["Left stick", "Run and steer in flight"],
-          ["RT", "Hold to grapple a Titan"],
+          ["RT", "Hold to reel in a Titan or anchor"],
           ["X", "Strike"],
           ["LB / RB", inGlade() ? "Grapple a tree" : "Grapple a rooftop"],
           ["B", "Dash"],
@@ -629,7 +629,7 @@ function guide() {
       const label = pad ? move.pad + " · " : touch ? "" : i + 1 + " · ";
       list.push([label + move.name, move.detail]);
     }
-    $("tip").textContent += " Tap a move to reel in or cancel.";
+    $("tip").textContent += " Tap a move in range to reel in or cancel.";
   }
   if (!clash && touch && !inputs.usingPad()) list.push(["Swipe", "Look around until you release"]);
   let root = $("bindings");
@@ -643,7 +643,7 @@ function guide() {
   }
   $("tip2").textContent = clash
     ? "Watch the warning bar. Dodge just before an attack lands. Leave a little stamina for a retreat."
-    : "Parry on gold. Dodge on red. Release grapple to refill gas. Nightfall adds one hit per Titan and a 2 min 10 sec limit.";
+    : "Gold ring for a Titan, cyan diamond for scenery. Release to coast. Press again for a new line. Dodge on red.";
   if (mode.mode === "swarm")
     $("tip2").textContent =
       "Two ✦ cuts per wave restore 8 bell strength and earn 475 points. At 12 charges, Shift casts your drawing or Starfall. ✦ counts twice.";

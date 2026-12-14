@@ -5,7 +5,8 @@ import { Run } from "../../src/simulation.mjs";
 import { V } from "../../src/shared.mjs";
 import { cameraRig } from "../../src/render/camera.mjs";
 import { blocks, topAt } from "../../src/world/ward.mjs";
-import { castLine, sightline } from "../../src/ui/sightline.mjs";
+import { castLine } from "../../src/world/anchors.mjs";
+import { sightline } from "../../src/ui/sightline.mjs";
 
 const dt = 1 / 120;
 function camera() {

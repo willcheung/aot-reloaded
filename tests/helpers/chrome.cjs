@@ -172,18 +172,60 @@ async function play(
       },
       { name, n, step },
     );
-  const waitOpening = (step = 1000 / 15) =>
-    page.evaluate((step) => {
-      for (let i = 0; i < 280; i++) {
-        if (document.body.dataset.screen !== "play") return document.querySelector("#heading").textContent;
-        if (document.querySelector("#danger.urgent:not([hidden]), #danger.gold:not([hidden])"))
-          return "dodge";
-        if (document.querySelector("#cue.on:not([hidden])")) return true;
-        window.advance(1, step);
+  // React to the exposed reticle and line state using each device's real
+  // controls. A held trigger no longer fires again after a miss or kill.
+  const waitOpening = async (step = 1000 / 15, controls) => {
+    let moving = false;
+    if (controls) await frame(1, step);
+    for (let n = 0; n < 90; n++) {
+      const result = await page.evaluate(
+        ({ step, pilot, moving }) => {
+          for (let i = 0; i < 280; i++) {
+            if (document.body.dataset.screen !== "play")
+              return document.querySelector("#heading").textContent;
+            if (document.querySelector("#danger.urgent:not([hidden]), #danger.gold:not([hidden])"))
+              return "dodge";
+            if (document.querySelector("#cue.on:not([hidden])")) return true;
+            if (pilot) {
+              const line = document.querySelector("#lock").dataset.line;
+              if (line === "release") return "release";
+              if (line === "open") {
+                if (document.querySelector("#reticle").dataset.hook === "titan") return "shoot";
+                if (!moving) return "move";
+                if (i === 12) return "coast";
+              }
+            }
+            window.advance(1, step);
+          }
+          return false;
+        },
+        { step, pilot: !!controls, moving },
+      );
+      if (moving) {
+        await controls.move(false);
+        moving = false;
       }
-      return false;
-    }, step);
-  return { page, ctx, box, click, frame, status, shot, done, waitCue, waitOpening, ready, errors };
+      if (result === "release") {
+        await controls.hook(false);
+      } else if (result === "move") {
+        await controls.move(true);
+        moving = true;
+      } else if (result === "coast") {
+        await frame(5, step);
+      } else if (result === "shoot") {
+        await controls.hook(true);
+      } else return result;
+      await frame(1, step);
+    }
+    throw Error("No opening after re-aiming: " + JSON.stringify(await status()));
+  };
+  const keys = {
+    hook: (on) => page.keyboard[on ? "down" : "up"]("Space"),
+    async move(on) {
+      for (const key of ["w", "c"]) await page.keyboard[on ? "down" : "up"](key);
+    },
+  };
+  return { page, ctx, box, click, frame, status, shot, done, waitCue, waitOpening, keys, ready, errors };
 }
 async function fingersFor(ctx, p, box) {
   const cdp = await ctx.newCDPSession(p);
@@ -201,6 +243,17 @@ async function fingersFor(ctx, p, box) {
     fingers.delete(id);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [released] });
   }
-  return { touch, release };
+  const move = async (on) => {
+    if (on) {
+      const [x, y] = await box("#pad");
+      await touch(30, [x, y]);
+      await touch(30, [x, y - 43], "touchMove");
+      await touch(31, "#tJump");
+    } else {
+      await release(31);
+      await release(30);
+    }
+  };
+  return { touch, release, move };
 }
 module.exports = { fingersFor, launch, play, dir, url, clock };

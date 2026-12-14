@@ -3,6 +3,7 @@ import { cast } from "../characters/blueprints.mjs";
 import { horizontal } from "../characters/giant.mjs";
 import { creations } from "./forge.mjs";
 import { cancelApproach } from "./skills.mjs";
+import { breakLine } from "./traversal.mjs";
 import { resetBalance } from "../animation/acrobatics.mjs";
 
 // A single War Hammer transformation can be earned over the entire defense.
@@ -67,8 +68,7 @@ export function startShift(g) {
   s.used = true;
   cancelApproach(p);
   resetBalance(p);
-  p.cable = "";
-  p.roof.fill(null);
+  breakLine(p);
   p.vel.set(0, 0, 0);
   p.zone = 0;
   p.ready = p.precision = false;
@@ -134,7 +134,6 @@ export function advanceShift(g, dt) {
     p.gas = 100;
     p.tired = false;
     p.invuln = 1.06;
-    p.coastHeight = p.pos.y + 2;
     p.dist = p.pos.distanceTo(g.e.nape);
   }
 }

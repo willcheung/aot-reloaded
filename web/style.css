@@ -2196,10 +2196,33 @@ body.arrival #touch {
   border-radius: 50%;
   box-shadow: 0 0 4px #1a130b88;
 }
+#reticle[data-hook="titan"] {
+  background: #ffe3a1;
+  box-shadow: 0 0 3px 1px #582b0a;
+}
+#reticle[data-hook="titan"]:after {
+  inset: -9px;
+  border: 2px solid #ffdc86;
+  box-shadow:
+    0 0 4px 1px #261008b0,
+    inset 0 0 3px #351a0bb0;
+}
+#reticle[data-hook="titan"]:before {
+  content: "";
+  position: absolute;
+  left: -13px;
+  width: 30px;
+  height: 2px;
+  top: 1px;
+  background: linear-gradient(to right, #fff2cc 18%, transparent 18% 82%, #fff2cc 82%);
+  filter: drop-shadow(0 1px 1px #170c04);
+}
+#reticle[data-hook="surface"],
 #reticle.attach {
   background: #9cf4ff;
   box-shadow: 0 0 3px 1px #015973;
 }
+#reticle[data-hook="surface"]:after,
 #reticle.attach:after {
   border: 2px solid #b2f4ff;
   border-radius: 3px;
@@ -2207,6 +2230,12 @@ body.arrival #touch {
   box-shadow:
     0 0 4px 1px #09232eaa,
     inset 0 0 3px #09232eaa;
+}
+#reticle[data-hook="surface"]:not(.attach):after {
+  border-style: dashed;
+}
+#lock[data-line="roof"] {
+  color: #a8f0ff;
 }
 #reticle.attach:before {
   content: "G";

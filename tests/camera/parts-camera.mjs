@@ -3,6 +3,7 @@ import { PerspectiveCamera } from "three";
 import { Run } from "../../src/simulation.mjs";
 import { cameraRig } from "../../src/render/camera.mjs";
 import { roster } from "../../src/characters/blueprints.mjs";
+import { approachInput } from "../helpers/hunt-input.mjs";
 import { V } from "../../src/shared.mjs";
 
 // Follow each fall until the first standing frame. The scout takes
@@ -39,7 +40,7 @@ for (const cadence of [0, 30, 60, 120])
           const radius = (e.h * profile.head) / (profile.bottom - profile.top);
           let mark = 1000;
           for (let j = 0; j < 84; j++) mark += 1000 / hz;
-          p.free = true;
+          g.toggleLook();
           let timing = 0,
             fallen = false,
             up = false,
@@ -51,7 +52,7 @@ for (const cadence of [0, 30, 60, 120])
             timing = p.ready ? timing + 1 : 0;
             g.step(cadence ? (mark - was) / 1000 : 1 / hz, {
               part: i < zone ? 1 : 0,
-              hook: i >= 0.4 * hz,
+              ...(i >= 0.4 * hz ? approachInput(g) : {}),
               strike: !fallen && timing === Math.ceil(hz * 0.15),
             });
             rig.update(g);

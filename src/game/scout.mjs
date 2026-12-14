@@ -1,7 +1,7 @@
 import { V, pi, clamp, sat, lerp, smooth, decay, deltaAngle } from "../shared.mjs";
 import { advanceFlight, strikeDuration } from "./flight.mjs";
 import { launch, limit } from "../world/ward.mjs";
-import { horizontal, facing } from "../characters/giant.mjs";
+import { facing } from "../characters/giant.mjs";
 import { beginMove, performMove, resetMoves, tickMoves, cancelApproach } from "./skills.mjs";
 import { absorb, balance, loseBalance, resetBalance, pilotMotion } from "../animation/acrobatics.mjs";
 import {
@@ -14,7 +14,7 @@ import {
   takeOff,
   trimFlight,
 } from "./traversal.mjs";
-import { pinLine, reelPin } from "../ui/sightline.mjs";
+import { pinLine, reelPin, swing } from "./swing.mjs";
 import { gateReel } from "./trial.mjs";
 import { livingLegs } from "../animation/stride-contact.mjs";
 import { sweepScenery } from "../world/scenery.mjs";
@@ -52,6 +52,8 @@ export function pilot() {
     hookTime: 0,
     boost: 0,
     cable: "",
+    hookDown: false,
+    sideKeys: 0,
     side: 1,
     roof: [null, null],
     dir: 1,
@@ -152,50 +154,6 @@ function hook(g, p, e, input, dt) {
   let lift = clamp((safe - pos.y) * (safe > target ? 8 : 4.32), -26, 39);
   vel.y = lerp(vel.y, lift, decay(9.1, dt));
   p.lean = lerp(p.lean, p.dir * near, decay(7, dt));
-}
-function grappleRoofs(g, p, input, dt, f, r) {
-  const { pos, vel } = p;
-  let active = 0,
-    target = new V();
-  for (let i = 0; i < 2; i++) {
-    const held = i === 0 ? input.left : input.right;
-    if (!held) {
-      p.roof[i] = null;
-      continue;
-    }
-    // A lost ridge releases its cable. A held hook can catch the exposed floor.
-    const hook = p.roof[i];
-    if (hook?.building && hook.y > g.district.surface(hook.x, hook.z) + 0.2) p.roof[i] = null;
-    if (!p.roof[i] || horizontal(pos, p.roof[i]) < 2.3) {
-      p.roof[i] = g.district.tether(pos, p.view, p.pitch, i * 2 - 1);
-      if (p.roof[i]) g.emit("roof");
-    }
-    if (p.roof[i]) {
-      target.add(p.roof[i]);
-      active++;
-    }
-  }
-  if (!active) return false;
-  target.multiplyScalar(1 / active);
-  if (p.cable !== "roof") p.hookTime = 0;
-  p.cable = "roof";
-  p.hookTime += dt;
-  let delta = target.clone().sub(pos),
-    distance = delta.length();
-  const axis = delta.normalize(),
-    pull = vel.dot(axis),
-    tang = vel.clone().addScaledVector(axis, -pull);
-  // Take slack out of the cable without erasing velocity across it.
-  const reel = clamp(distance * 2.3, 9, 33) * (0.97 + 0.36 * input.z);
-  vel.addScaledVector(axis, (reel - pull) * decay(7, dt));
-  vel.addScaledVector(r, 29 * dt * input.x).addScaledVector(f, 22 * dt * input.z);
-  vel.addScaledVector(tang, -decay(0.81, dt));
-  let alt = max(1, target.y + 5.2 - pos.y);
-  let vertical = clamp(alt * 3.36, -14, 29);
-  if (pos.y > target.y + 7.5) vertical = -11;
-  vel.y = lerp(vel.y, vertical, decay(7, dt));
-  p.lean = lerp(p.lean, input.x || Number(!!p.roof[1]) - Number(!!p.roof[0]), decay(7, dt));
-  return true;
 }
 // A scout is light compared with a falling Titan. Resolve the scout's
 // capsule against each link without disturbing the heavier body's motion.
@@ -404,10 +362,12 @@ function cameraHeading(g, input, dt) {
   }
   const trackFall = input.hook && p.grip > 0 && !!e.fall?.temporary;
   const linked = p.cable === "titan" || !!p.pass || trackFall;
-  if (!linked) p.handSteered = false;
+  // A turn on the trigger frame is part of aiming. Only steering after
+  // attachment takes manual control for the rest of this cable.
+  if (!linked || input.acquired) p.handSteered = false;
   if (input.dx || input.dy) {
     p.lookHold = 0.46;
-    if (linked) p.handSteered = true;
+    if (linked && !input.acquired) p.handSteered = true;
   } else p.lookHold = max(0, p.lookHold - dt);
   p.guided = linked && !!e.hp && !p.handSteered && !p.lookHold;
   if (!p.guided) return;
@@ -422,6 +382,9 @@ function cameraHeading(g, input, dt) {
 function steer(g, input, dt) {
   const { p, e } = g,
     { pos, vel } = p;
+  const sideKeys = (input.left ? 1 : 0) | (input.right ? 2 : 0);
+  const sidePress = sideKeys & ~p.sideKeys;
+  p.sideKeys = sideKeys;
   balance(p, dt);
   for (let k of ["invuln", "stun", "cd", "dash", "reload", "grip", "boost", "intent", "barrier"])
     p[k] = max(0, p[k] - dt);
@@ -489,7 +452,6 @@ function steer(g, input, dt) {
       }
       if (!pass.zone) p.gas = min(100, p.gas + (g.swarm ? (pass.crit ? 16 : 5) : 23));
       p.pass = null;
-      p.coastHeight = clamp(p.pos.y + 2.7, 18.9, 39);
       if (pass.zone) hitPart(g, pass);
       else g.critical(pass.crit, pass.speed);
     }
@@ -544,14 +506,16 @@ function steer(g, input, dt) {
   }
   takeOff(g, input, dt);
   const canHook = p.grip === 0 && !p.stun && !p.tired;
-  const cable = canHook && (input.hook || p.queue || p.assist) && (g.trial || e.hp > 0);
+  const cable =
+    canHook && (g.trial ? input.hook : e.hp > 0 && ((input.hook && p.hooked === e) || p.queue || p.assist));
   pinLine(g, input, canHook);
   if (g.trial && !cable && p.roof[0] === g.trial.nodes[0]) breakLine(p);
   const roof = canHook && !cable && (input.left || input.right || p.pin);
   // The two sockets on a gate share the roof-line slots. Preserve them
   // until a crossing or release, just as we do with a real anchor.
   if (!roof && !(g.trial && cable)) p.roof.fill(null);
-  if (!roof && !cable) {
+  const swinging = roof && !p.pin && swing(g, p, input, dt, f, r, sidePress);
+  if (!swinging && !p.pin && !cable) {
     p.cable = "";
     p.hookTime = 0;
   }
@@ -561,8 +525,7 @@ function steer(g, input, dt) {
       else hook(g, p, e, input, dt);
     } else if (p.pin) {
       reelPin(g, p, input, dt, move);
-    } else if (!roof || !grappleRoofs(g, p, input, dt, f, r)) {
-      p.cable = "";
+    } else if (!swinging) {
       p.lean = lerp(p.lean, input.x * 0.57, decay(6, dt));
       if (p.ground && p.skate) {
         steerSlide(p, move, dt);
@@ -576,18 +539,7 @@ function steer(g, input, dt) {
       }
     }
   }
-  // A held line after a finishing pass vents the remaining boost upwards.
-  // Release to dive, or carry the arc into the next encounter.
-  if (g.next > 0 && input.hook && !p.dash && !p.stun && !p.cable) {
-    let safe = p.coastHeight;
-    if (g.forest) g.district.skirt(pos, vel, p.dir);
-    else
-      for (let i = 1; i <= 4; i++)
-        safe = max(safe, g.district.surface(pos.x + vel.x * i * 0.12, pos.z + vel.z * i * 0.12, 0.42) + 1.2);
-    vel.y = lerp(vel.y, clamp((safe - pos.y) * 2.97, -14, 20), decay(6, dt));
-    vel.x *= Math.exp(-0.61 * dt);
-    vel.z *= Math.exp(-0.61 * dt);
-  } else if (!p.cable || p.stun) vel.y -= 23 * dt;
+  if (!p.cable || p.stun) vel.y -= 23 * dt;
   trimFlight(p, dt);
   if ((p.cable && !p.dash) || p.jet) {
     const drain = (p.cable ? (p.cable === "roof" ? 8 : 9.35) : 0) + (p.jet ? 17 : 0);

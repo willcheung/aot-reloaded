@@ -168,13 +168,13 @@ export function viewport(canvas) {
     if (forest) {
       props(f.id === "jaw" ? null : f);
       world.tick(t, cam, clearingStart);
-      weather(t, hero, f, 0, 0, 0, false, null, true, true);
+      weather(t, hero, f, 0, 0, 0, false, null, true);
       film.draw(scene, cam, t);
       return;
     }
     props(f);
     world.tick(t, cam, launch);
-    weather(t, hero, f, launch.y, 0, 0, false, null, false, true);
+    weather(t, hero, f, launch.y);
     film.draw(scene, cam, t);
   }
 
@@ -339,7 +339,7 @@ export function viewport(canvas) {
     const inspection = studyView ? scoutLens(g, studyView, cam, inspectionLight) : null;
     if (!inspection) camera.update(g, still);
     if (g.trial) pace.frame(g, cam, still);
-    let steam = e ? Math.max(0, e.id === "colossal" ? e.wind * 0.53 + e.smash * 0.41 : e.hit * 0.31) : 0;
+    const steam = e?.id === "colossal" ? e.wind * 0.53 + e.smash * 0.41 : 0;
     world.tick(t, cam, actor.root.position, g.trial, still);
     weather(
       t,
@@ -347,11 +347,11 @@ export function viewport(canvas) {
       a,
       you ? 0 : p.floor,
       Math.min(steam, 1),
-      g.arrival >= 0.5
-        ? smooth((2.1 - g.arrival) / 1.36)
-        : you
-          ? Math.min(1, you.id === "colossal" ? you.wind * 0.36 + you.smash * 0.74 : you.hit * 0.32)
-          : 0,
+      you?.id !== "colossal"
+        ? 0
+        : g.arrival >= 0.5
+          ? smooth((2.1 - g.arrival) / 1.36)
+          : Math.min(1, you.wind * 0.36 + you.smash * 0.74),
       false,
       g.swarm ? g : null,
       g.forest,

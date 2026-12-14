@@ -1,4 +1,5 @@
 import { V, random } from "../shared.mjs";
+export const fortification = { segments: 92, radius: 184, depth: 6, height: 51 };
 export const limit = 145,
   launch = new V(0, 15.6, 60.12),
   blocks = [],

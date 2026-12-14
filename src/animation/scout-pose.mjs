@@ -6,7 +6,7 @@ import { footwork, clearGround } from "./footwork.mjs";
 import { balancePose, setAnkle } from "./acrobatics.mjs";
 import { joint, armPose, legs, grip, carry } from "./articulation.mjs";
 import { choreograph, dive, matchContact } from "./choreography.mjs";
-import { V, pi, sat, smooth, deltaAngle } from "../shared.mjs";
+import { V, pi, sat, smooth, lerp, deltaAngle } from "../shared.mjs";
 const { sin, cos, max } = Math;
 const up = new V(0, 1, 0),
   offset = new Quaternion();
@@ -182,7 +182,7 @@ function flight(m, t, f, w) {
 // forward just before contact. The regular fall pose supplies the brace.
 function bankAndClimb(m, t, p, free) {
   const { hips, spine, chest, neck, head } = m.bones;
-  const side = p.springSide || 1;
+  const side = p.bankSide ?? p.springSide ?? 1;
   const kick = p.kick ? sin((pi * p.kick) / 0.47) : 0;
   const lift = max(kick, p.climbing || 0) * free;
   const drop = (p.diving || 0) * free;
@@ -194,22 +194,22 @@ function bankAndClimb(m, t, p, free) {
     joint(neck, lift, -0.17, 0.04 * side);
     joint(head, lift, -0.21, 0.09 * side, -0.07 * side);
     for (const b of m.sides) {
-      const lead = b.s === side;
+      const lead = (1 + b.s * side) / 2;
       const beat = sin(6 * t + b.s);
       legs(
         b,
         lift,
-        lead ? 1.06 + 0.53 * kick : -0.29,
-        lead ? 1.32 + beat * 0.2 : 0.48 + kick * 0.42,
+        lerp(-0.29, 1.06 + 0.53 * kick, lead),
+        lerp(0.48 + kick * 0.42, 1.32 + beat * 0.2, lead),
         0.24,
         0.51,
       );
       armPose(
         b,
         lift,
-        lead ? -0.81 + 0.18 * beat : 1.21 + 0.35 * kick,
-        lead ? 1.06 : 0.43,
-        lead ? 0.36 : 0.94,
+        lerp(1.21 + 0.35 * kick, -0.81 + 0.18 * beat, lead),
+        lerp(0.43, 1.06, lead),
+        lerp(0.94, 0.36, lead),
         0.16,
         -0.27,
         1.31,
@@ -224,9 +224,9 @@ function bankAndClimb(m, t, p, free) {
     joint(neck, drop, -0.37, 0, 0);
     joint(head, drop, -0.26, -0.14 * side);
     for (const b of m.sides) {
-      const lead = b.s === side;
-      legs(b, drop, lead ? 0.68 : -0.1, lead ? 0.91 : 0.24, 0.23, 0.55);
-      armPose(b, drop, lead ? -0.67 : -0.28, lead ? 0.65 : 1.12, 0.29, 0.29, -0.18, 1.52, 0.1);
+      const lead = (1 + b.s * side) / 2;
+      legs(b, drop, lerp(-0.1, 0.68, lead), lerp(0.24, 0.91, lead), 0.23, 0.55);
+      armPose(b, drop, lerp(-0.28, -0.67, lead), lerp(1.12, 0.65, lead), 0.29, 0.29, -0.18, 1.52, 0.1);
     }
   }
 }

@@ -1,3 +1,4 @@
+import { approachInput } from "../helpers/hunt-input.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Run } from "../../src/simulation.mjs";
@@ -26,7 +27,7 @@ function playWave(g, { precise = false, shift = false, fps = 30 } = {}) {
       danger = Math.min(danger, releaseAt(opponent) - opponent.attackTime);
     for (const shot of g.stones) danger = Math.min(danger, shot.duration - shot.age);
     g.step(1 / fps, {
-      hook: true,
+      ...approachInput(g),
       strike: p.ready && (precise ? p.precision || p.contact > 0.35 : p.contact > 0.075),
       dash: danger < 0.22 && danger > 0 && !p.ready && !p.cd && !p.pass,
       shift: shift && canShift(g) && s.wave === 3 && s.alive === 10,

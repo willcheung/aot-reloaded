@@ -14,13 +14,15 @@ const walls = [
 export function resetTraversal(p) {
   p.edge = p.ignition = p.kick = p.climbing = p.diving = p.slide = p.skate = 0;
   p.jet = p.plunge = p.crouch = p.pinDown = false;
-  p.springSide = 1;
-  p.pin = p.sight = null;
+  p.springSide = p.bankSide = 1;
+  p.pin = p.sight = p.preview = p.aimRay = p.hooked = null;
+  p.primaryPin = false;
   p.counter = null;
 }
 export function breakLine(p) {
   p.cable = "";
-  p.pin = null;
+  p.pin = p.hooked = null;
+  p.primaryPin = false;
   p.roof.fill(null);
   p.hookTime = 0;
 }
@@ -112,7 +114,7 @@ export function startSlide(g, p, drop, where) {
   const speed = min(37, hypot(across * (drop ? 0.92 : 1), drop * 0.42));
   vel.x *= speed / across;
   vel.z *= speed / across;
-  if (!drop && p.slide < 0.02) p.springSide = sin(p.phase) > 0 ? 1 : -1;
+  if (!drop && p.slide < 0.02 && p.climbing < 0.02 && !p.kick) p.springSide = sin(p.phase) > 0 ? 1 : -1;
   p.skate = min(1.4, 0.48 + speed * 0.038);
   p.land = 0;
   g.emit("slide", where, speed);
@@ -139,6 +141,10 @@ export function trimFlight(p, dt) {
   if (p.plunge) p.vel.y = min(p.vel.y, lerp(p.vel.y, -37, decay(5.3, dt)));
 }
 export function blendTraversal(p, dt) {
+  // A wall plant may change the leading leg in the middle of a jet
+  // climb. Transfer the load across the body before the new knee leads.
+  const switching = p.climbing > 0.01 || p.diving > 0.01 || p.kick;
+  p.bankSide = switching ? lerp(p.bankSide, p.springSide, decay(20, dt)) : p.springSide;
   const loose = !p.stun && !p.pass && !p.swing;
   const coast = loose && p.skate > 0 && p.ground;
   // Unroll into the boot that will meet the ground. Keep the same lead

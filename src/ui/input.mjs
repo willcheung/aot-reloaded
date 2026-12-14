@@ -111,6 +111,14 @@ export function controller({
   window.addEventListener("pointerdown", () => usingPad(false), true);
   function hold(code, key) {
     if (held.has(code)) return;
+    // A fast release and second press can both arrive between rendered
+    // frames. Count that edge, but never synthesize one for key repeat
+    // or a second device holding the same action.
+    if (!digital(key)) {
+      if (key === "hook") pressed.hookStart = true;
+      if (key === "left" || key === "right")
+        pressed.sideStart = (pressed.sideStart || 0) | (key === "left" ? 1 : 2);
+    }
     held.set(code, key);
     if (!getGame()?.you) {
       if (key === "recipe" && /^Digit[1-3]$/.test(code)) pressed.skill = Number(code.slice(-1));

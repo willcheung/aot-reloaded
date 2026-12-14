@@ -1,3 +1,4 @@
+import { approachInput } from "../helpers/hunt-input.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Line3, Quaternion } from "three";
@@ -32,7 +33,7 @@ function approach(g, zone, until, hz = 120) {
   const p = g.p;
   let count = 0;
   for (let i = 0; i < 10 * hz && !g.result; i++) {
-    g.step(1 / hz, { part: i < zone ? 1 : 0, hook: true, strike: p.ready && p.contact > 0.083 });
+    g.step(1 / hz, { ...approachInput(g), part: i < zone ? 1 : 0, strike: p.ready && p.contact > 0.083 });
     const events = g.take();
     for (const ev of events) {
       if (result.has(ev.type)) count++;
@@ -150,7 +151,7 @@ for (const [start, boss] of roster.entries()) {
         for (let i = 0; i < 480 && !broken; i++) {
           const part = !tried && e.guard?.age > 0.28 ? 1 : 0;
           const guard = e.guard?.side;
-          g.step(1 / 60, { part, hook: true, strike: p.ready && p.contact > 0.07 });
+          g.step(1 / 60, { ...approachInput(g), part, strike: p.ready && p.contact > 0.07 });
           if (part) {
             tried = true;
             assert.equal(p.zone, guard === 1 ? 3 : 4);

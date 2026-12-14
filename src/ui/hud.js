@@ -106,6 +106,8 @@ export function HUD() {
     touch = isTouch;
     lastEnemy = padKnown = null;
     until = 0;
+    delete $("reticle").dataset.hook;
+    delete $("lock").dataset.line;
     document.body.classList.toggle("duel", !!g.you);
     document.body.classList.toggle("defending", !!g.swarm);
     document.body.classList.toggle("racing", !!g.trial);
@@ -303,6 +305,7 @@ export function HUD() {
       else if (k.type === "daze") popup(g, "Dazed", "Nape exposed", 0.88);
       else if (k.type === "resist") popup(g, "Recovering", "Switch targets", 0.75);
       else if (k.type === "hurt") popup(g, "−" + k.number + " HP", null, 0.69);
+      else if (k.type === "miss") popup(g, "No anchor", null, 0.54);
       else if (k.type === "unavailable") popup(g, k.id, null, 0.72);
       else if (k.type === "missedMove") popup(g, "Out of reach", "Circle behind the neck", 0.69);
       else if (k.type === "gust" && k.data.count > 1)
@@ -416,8 +419,19 @@ export function HUD() {
       color = "";
     if (!you) {
       const s = g.swarm;
-      $("reticle").hidden = !p.free || p.ready;
-      $("reticle").classList.toggle("attach", !pad && !touch && !!p.sight && !p.pinDown);
+      const sight = $("reticle");
+      sight.hidden = !p.free || p.ready;
+      const shot = p.preview?.titan ? "titan" : p.preview?.anchor ? "surface" : "empty";
+      if (sight.dataset.hook !== shot) sight.dataset.hook = shot;
+      sight.classList.toggle("attach", !pad && !touch && !!p.sight && !p.pinDown && shot !== "titan");
+      const line =
+        p.cable ||
+        (p.pass || p.grip || p.stun || p.tired || p.queue || p.assist || !e.hp
+          ? "busy"
+          : p.hookDown
+            ? "release"
+            : "open");
+      if ($("lock").dataset.line !== line) $("lock").dataset.line = line;
       if (s) {
         const ready = canShift(g);
         $("charge").hidden = s.used;
@@ -488,17 +502,23 @@ export function HUD() {
       write("pace", Math.round(p.vel.length()) + " M/S");
       write(
         "lock",
-        p.pin
+        p.pin && !p.primaryPin
           ? "Anchored"
-          : p.free
-            ? "Free look"
-            : p.cable === "roof"
-              ? g.forest
+          : p.primaryPin
+            ? p.pin.wall
+              ? "Wall line"
+              : p.pin.tree
                 ? "Tree line"
                 : "Roof line"
-              : p.cable === "titan"
-                ? "Grappled"
-                : "Tracking",
+            : p.free
+              ? "Free look"
+              : p.cable === "roof"
+                ? g.forest
+                  ? "Tree line"
+                  : "Roof line"
+                : p.cable === "titan"
+                  ? "Grappled"
+                  : "Tracking",
       );
       mark(g, cam, p.ready && !keepDodge);
       if (p.pass?.move || counter || armed || keepDodge) {
@@ -533,11 +553,16 @@ export function HUD() {
         color = "hot";
       } else if (p.pin || p.jet || p.dash || p.plunge || p.skate || p.kick) {
         cue = "";
-      } else if (!p.grip && !p.stun && e.hp > 0 && hints && !p.swing && (!p.free || !g.hits)) {
+      } else if (!p.grip && !p.stun && e.hp > 0 && hints && !p.swing) {
         if (p.cable === "titan") {
           if (!g.hits && p.dist < 22) cue = p.zone ? "Wait for blue" : "Wait for the nape";
         } else if (!p.cable && g.total > 0.38) {
-          cue = touch ? "Hold hook" : pad ? "Hold RT to grapple" : "Hold Space to grapple";
+          const trigger = touch ? "Hook" : pad ? "RT" : "Space";
+          if (line === "release") cue = "Release " + trigger + " to hook again";
+          else if (shot === "titan") {
+            if (!p.free || !g.hits) cue = "Hold " + trigger + (touch ? "" : " to grapple");
+          } else if (!p.free) cue = "Close in on the Titan";
+          else if (!g.hits) cue = shot === "surface" ? trigger + "  ·  Swing" : "Aim at a Titan or anchor";
         }
       }
       $("tStrike").classList.toggle("ready", p.ready && !keepDodge);

@@ -1,5 +1,9 @@
 // World units are metres. Fixed substeps keep presses, contacts and the
 // time-slowing strike window consistent over different rendering frame rates.
+import { cancelApproach } from "./game/skills.mjs";
+import { aimHook } from "./game/grapple.mjs";
+import { attachPin } from "./game/swing.mjs";
+import { breakLine } from "./game/traversal.mjs";
 import { selectPart } from "./game/zones.mjs";
 import { openHunt } from "./animation/stances.mjs";
 import { clamp } from "./shared.mjs";
@@ -13,7 +17,15 @@ import { District, spawns } from "./world/ward.mjs";
 import { oppose, cancel, guardStrike } from "./game/rival.mjs";
 import { setupClash, duel } from "./game/clash.mjs";
 import { useForge } from "./game/forge.mjs";
-import { setupSwarm, advanceSwarm, finishTransfer, rewardCut, target, fastestThreat } from "./game/swarm.mjs";
+import {
+  setupSwarm,
+  advanceSwarm,
+  finishTransfer,
+  rewardCut,
+  target,
+  select,
+  fastestThreat,
+} from "./game/swarm.mjs";
 import { startShift, advanceShift } from "./game/shift.mjs";
 import { setupTrial, beginTrialStep, endTrialStep } from "./game/trial.mjs";
 import { Woodland, glade, forestSpawns, clearingStart } from "./world/woodland.mjs";
@@ -37,6 +49,31 @@ export const neutral = {
   part: 0,
   nape: false,
 };
+// Resolve one shot per press. Holding a live Titan line may continue the
+// same fight after a cut; neither a miss nor a kill may target another one.
+function fireHook(g, input) {
+  const { p } = g;
+  const fresh = input.hook && (!p.hookDown || input.hookStart);
+  p.hookDown = !!input.hook;
+  if (!input.hook) p.hooked = null;
+  if (!fresh || p.tired || p.stun || p.grip || p.pass || g.down || g.swarm?.shift) return;
+  // Pressing the trigger during an active move keeps its existing line
+  // for the follow-up. It cannot silently select another enemy.
+  if (p.cable === "titan" && (p.queue || p.assist) && g.e.hp) {
+    p.hooked = g.e;
+    return;
+  }
+  const shot =
+    (!input.dx && !input.dy && !input.cycle && !input.look && p.preview) || aimHook(g, input.dx, input.dy);
+  breakLine(p);
+  cancelApproach(p);
+  if (shot?.titan?.hp) {
+    if (shot.titan !== g.e) select(g, shot.titan);
+    p.hooked = shot.titan;
+    input.acquired = true;
+  } else if (shot?.anchor) attachPin(g, shot.anchor, true);
+  else g.emit("miss", p.pos);
+}
 export class Run {
   constructor({
     start = 0,
@@ -121,14 +158,20 @@ export class Run {
     p.tired = false;
     p.grip = 0;
     p.swing = 0;
-    p.cable = "";
+    if (p.hooked) breakLine(p);
     this.next = 0;
     this.emit("spawn", e.pos, this.defeated + 1, e.id);
   }
   toggleLook() {
     if (this.you) return;
     this.p.free = !this.p.free;
-    this.p.pitch = this.forest && !this.time && this.p.free ? Math.atan2(this.e.h * 0.44, 41) : 0;
+    this.p.sight = this.p.preview = this.p.aimRay = null;
+    this.p.pitch =
+      this.forest && !this.time && this.p.free
+        ? Math.atan2(this.e.h * 0.38, 41)
+        : this.p.free && !this.time && this.e?.low
+          ? -0.38
+          : 0;
   }
   damageTarget(e, impulse, approachSpeed = 0) {
     if (!e.hp) return;
@@ -184,10 +227,15 @@ export class Run {
   step(dt, keys = {}) {
     if (this.result || this.swarm?.interlude || !(dt > 0)) return;
     const input = { ...neutral, ...keys };
+    if (input.sideStart) this.p.sideKeys &= ~input.sideStart;
     if (!this.down && input.look) this.toggleLook();
     if (!this.down && this.swarm && !this.swarm.shift) {
       target(this, input);
       if (input.shift) startShift(this);
+    }
+    if (!this.you && !this.trial) {
+      fireHook(this, input);
+      if (input.skill && (input.dx || input.dy)) input.skillShot = aimHook(this, input.dx, input.dy);
     }
     if (this.you) useForge(this.you, input);
     else selectPart(this, input);

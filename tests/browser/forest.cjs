@@ -6,6 +6,8 @@ async function hunt(browser) {
     page: p,
     status,
     ready,
+    keys,
+    waitOpening,
     frame,
     click,
     shot,
@@ -39,23 +41,16 @@ async function hunt(browser) {
   let evaded = false,
     strikes = 0;
   // Respond only to the same warnings the player sees.
-  for (let i = 0; i < 1800; i++) {
-    const cue = await p.evaluate(() => {
-      for (let n = 0; n < 5; n++) {
-        if (document.body.dataset.screen !== "play") return "result";
-        if (document.querySelector("#cue.on:not([hidden])")) return "strike";
-        if (document.querySelector("#danger.urgent:not([hidden]), #danger.gold:not([hidden])")) return "dash";
-        window.advance(1, 60);
-      }
-      return "";
-    });
-    if (cue === "result") break;
-    if (cue === "dash") {
+  await k.press("f");
+  for (let i = 0; i < 180; i++) {
+    const cue = await waitOpening(60, keys);
+    if (cue !== "dodge" && cue !== true) break;
+    if (cue === "dodge") {
       if (!evaded) await shot("forest-evade");
       await k.press("Shift");
       evaded = true;
     }
-    if (cue === "strike") {
+    if (cue === true) {
       if (!strikes) await shot("forest-strike");
       await k.press("j");
       strikes++;

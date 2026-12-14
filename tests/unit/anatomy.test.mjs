@@ -5,7 +5,7 @@ import { advanceFalls, startFall } from "../../src/animation/fall.mjs";
 import { hands } from "../../src/animation/grip.mjs";
 import { curlFingers } from "../../src/animation/boulder.mjs";
 import { pilotMotion } from "../../src/animation/acrobatics.mjs";
-import { huntInput } from "../helpers/hunt-input.mjs";
+import { approachInput, huntInput } from "../helpers/hunt-input.mjs";
 import { fastestThreat, resupply } from "../../src/game/swarm.mjs";
 import { sweepTime } from "../../src/game/nape.mjs";
 import { V } from "../../src/shared.mjs";
@@ -453,6 +453,32 @@ test("Clash • a kick or pounce into a fall does not eject a joint through the 
   }
 });
 
+test("Live motion • both shoulders and knees flow through a side swing, release and landing", () => {
+  for (const forest of [false, true]) {
+    for (const keys of [{ left: true }, { right: true }, { left: true, right: true }]) {
+      const g = new Run({ forest }),
+        { p } = g;
+      g.toggleLook();
+      const m = rig("rider"),
+        sample = motionProbe();
+      m.root.add(m.bones.hips);
+      m.root.scale.setScalar(m.profile.height / 1.8);
+      let flew = false,
+        landed = false;
+      for (let i = 0; i < 600; i++) {
+        g.step(dt, i < 36 ? { jump: i === 0 } : keys);
+        flew ||= p.cable === "roof";
+        landed ||= flew && !p.cable && p.ground;
+        m.root.position.copy(p.pos);
+        m.root.rotation.set(0, Math.PI - p.yaw, 0);
+        scoutPose(m, g.time, pilotMotion(p));
+        sample(m, i, (forest ? "forest " : "city ") + Object.keys(keys).join("+"));
+      }
+      assert.ok(flew && landed);
+    }
+  }
+});
+
 test("Live motion • guard release, scout flight, hit stop and climbing across other bodies", () => {
   for (const mode of ["hunt", "swarm"]) {
     const swarm = mode === "swarm";
@@ -479,7 +505,7 @@ test("Live motion • guard release, scout flight, hit stop and climbing across 
           eta = Math.min(eta, releaseAt(foe) - foe.attackTime);
         for (const shot of g.stones) eta = Math.min(eta, shot.duration - shot.age);
         input = {
-          hook: true,
+          ...approachInput(g),
           strike: p.ready && p.contact > 0.075,
           dash: eta > 0 && eta < 0.22 && !p.ready && !p.cd && !p.pass,
         };

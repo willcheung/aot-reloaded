@@ -10,7 +10,8 @@ async function check(browser, width, height, touch) {
     shot,
     click,
     status,
-    waitCue,
+    waitOpening,
+    keys,
     done,
   } = await play(browser, { width, height, touch, low: touch, mute: touch });
   const key = p.keyboard;
@@ -115,7 +116,13 @@ async function check(browser, width, height, touch) {
     await key.down("Space");
     await frame(60, 50);
     assert.equal(await p.locator("#segments .live").count(), 1);
-    assert.equal(await waitCue("Strike", 115, 1000 / 30), true);
+    await key.press("f");
+    let cue = await waitOpening(1000 / 30, keys);
+    for (let attempt = 0; cue === "dodge" && attempt < 16; attempt++) {
+      await key.press("Shift");
+      cue = await waitOpening(1000 / 30, keys);
+    }
+    assert.equal(cue, true);
     await key.press("j");
     await frame(7, 50);
     await key.up("Space");

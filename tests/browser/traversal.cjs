@@ -1,6 +1,70 @@
 const { launch, play, fingersFor } = require("../helpers/chrome.cjs");
 const assert = require("node:assert/strict");
 
+// Reproduce a jump into one long E press via real keyboard events. A held
+// key must not replace the line after passing the first anchor, even if
+// keyboard repeat fires and another roof is available.
+async function heldLine(browser) {
+  const { page, click, frame, status, done } = await play(browser, { width: 960, height: 936, low: false });
+  const keys = page.keyboard;
+  const lock = page.locator("#lock");
+  const shot = page.locator("#reticle");
+  await click("#hunt");
+  await frame(5, 50);
+  await click("#start");
+  await frame(3);
+  assert.equal(await shot.getAttribute("data-hook"), "titan");
+  await keys.press("c");
+  await frame(18);
+  await keys.down("e");
+  await frame(9, 40);
+  assert.equal(await lock.getAttribute("data-line"), "roof");
+  assert.ok(parseInt(await page.textContent("#pace")) > 25);
+  assert.ok(Number((await status()).gas) < 100);
+  await frame(36, 50);
+  assert.equal(await lock.getAttribute("data-line"), "open");
+  await keys.down("e");
+  const coast = await page.evaluate(() => {
+    const lines = new Set();
+    for (let i = 0; i < 80; i++) {
+      window.advance(1, 50);
+      lines.add(document.querySelector("#lock").dataset.line);
+    }
+    return Array.from(lines);
+  });
+  assert.deepEqual(coast, ["open"]);
+  assert.equal(parseInt(await page.textContent("#pace")), 0);
+  assert.equal((await status()).gas, "100");
+  await keys.up("e");
+  await keys.press("p");
+  await click("#restart");
+  await frame(3);
+  await keys.down("ArrowUp");
+  await frame(16, 50);
+  await keys.up("ArrowUp");
+  await frame(8, 30);
+  assert.equal(await shot.getAttribute("data-hook"), "empty");
+  await keys.down("Space");
+  await frame(3, 40);
+  assert.match(await page.textContent("#toast"), /No anchor/);
+  assert.equal((await status()).gas, "100");
+  await keys.down("ArrowDown");
+  await frame(11, 50);
+  await keys.up("ArrowDown");
+  await frame(5, 40);
+  assert.equal(await shot.getAttribute("data-hook"), "titan");
+  assert.equal(await lock.getAttribute("data-line"), "release");
+  assert.equal((await status()).gas, "100");
+  // Both events between two animation frames must still re-arm the shot.
+  await keys.up("Space");
+  await keys.down("Space");
+  await frame(5, 35);
+  assert.equal(await lock.getAttribute("data-line"), "titan");
+  await keys.up("Space");
+  await done();
+  console.log("HOOKS · one airborne E swing, grounded recovery, key repeat and missed aim passed");
+}
+
 // No simulation hooks. The sight changes shape in the browser when the
 // camera and the scout can both see the same piece of masonry.
 async function desktop(browser) {
@@ -110,6 +174,7 @@ async function touchScreen(browser) {
 (async () => {
   const browser = await launch();
   try {
+    await heldLine(browser);
     await desktop(browser);
     await touchScreen(browser);
   } finally {

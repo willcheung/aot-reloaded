@@ -20,7 +20,7 @@ async function make(b, name) {
     height,
     low: plan,
     mute: false,
-    record: name === "swarm" ? 125 : name === "hunt" ? 100 : 45,
+    record: name === "swarm" || name === "hunt" ? 144 : 45,
   });
   let { ctx, page: p, click, frame, status, done } = a,
     key = p.keyboard;
@@ -91,6 +91,29 @@ async function make(b, name) {
     await click("#faces button:nth-child(" + (i + 1) + ")");
     await p.mouse.move(width * 0.978, height * 0.882);
   }
+  // Fly the scout through the visible controls, just as in a normal run.
+  // After each release, approach under power until there is a fresh shot.
+  function pilot(mouse = false) {
+    let pulling = false,
+      moving = false,
+      run = 0;
+    return async (line, shot) => {
+      const open = line === "open";
+      const pull = !!line && line !== "release" && (pulling || (open && shot === "titan"));
+      if (pull !== pulling) {
+        if (mouse) await p.mouse[pull ? "down" : "up"]({ button: "right" });
+        else await a.keys.hook(pull);
+        pulling = pull;
+      }
+      // A short kick and a long coast keep low targets in sight.
+      run = open && !pull ? (run + 1) % 48 : 0;
+      const move = run > 0 && run <= 12;
+      if (move !== moving) {
+        await a.keys.move(move);
+        moving = move;
+      }
+    };
+  }
   const back = async () => {
     await key.press("p");
     await click("#quit");
@@ -124,6 +147,8 @@ async function make(b, name) {
             q.textContent.includes("✦"),
             document.getElementById("danger").matches(".urgent:not([hidden])"),
             document.getElementById("integrity").textContent,
+            document.getElementById("lock").dataset.line,
+            document.getElementById("reticle").dataset.hook,
           ];
         });
       let hits = 0,
@@ -138,13 +163,14 @@ async function make(b, name) {
           assert.ok(await p.isHidden("#charge"));
         }
         await p.mouse.move(width * 0.54, height * 0.57);
-        await p.mouse.down({ button: "right" });
+        const steer = pilot(true);
         let held = 0,
           last = "",
           strength = "";
         for (let i = 0; i < fps * 45; i++) {
-          const [screen, target, ready, critical, warning, bell] = await step();
+          const [screen, target, ready, critical, warning, bell, line, shot] = await step();
           if (screen !== "play") break;
+          await steer(line, shot);
           if (target !== last) log((last = target));
           if (strength !== bell) log("bell " + (strength = bell));
           if (ready) {
@@ -161,7 +187,7 @@ async function make(b, name) {
           }
           await frames(1);
         }
-        await p.mouse.up({ button: "right" });
+        await steer();
         const observed = await status();
         log(observed.heading + " " + observed.score + " pts");
         if (wave < 3) {
@@ -186,11 +212,11 @@ async function make(b, name) {
       await click("#start");
       await key.press("f");
       await frames(14);
-      await key.down("Space");
+      const steer = pilot();
       let countReady = 0,
         previous = "",
         hits = 0;
-      for (let i = 0; i < fps * 90; i++) {
+      for (let i = 0; i < fps * 135; i++) {
         const s = await p.evaluate(() => {
           let q = document.getElementById("cue");
           return [
@@ -198,10 +224,14 @@ async function make(b, name) {
             document.getElementById("targetName").textContent,
             !q.hidden && q.textContent.includes("Strike"),
             q.textContent.includes("✦"),
-            document.getElementById("danger").matches(".urgent:not([hidden])"),
+            document.getElementById("danger").matches(".urgent:not([hidden]), .gold:not([hidden])"),
+            document.getElementById("lock").dataset.line,
+            document.getElementById("reticle").dataset.hook,
           ];
         });
         if (s[0] === "panel") break;
+
+        await steer(s[5], s[6]);
         if (previous !== s[1]) log((previous = s[1]));
         if (s[2]) {
           countReady++;
@@ -215,7 +245,7 @@ async function make(b, name) {
         }
         await frames(1);
       }
-      await key.up("Space");
+      await steer();
       log((await status()).result);
       assert.equal((await status()).heading, "Victory");
       await frames(64);

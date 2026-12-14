@@ -1,0 +1,306 @@
+// Regression: ISSUE-002 — the primary hook used to reel to the selected
+// enemy regardless of distance, aim, or a solid object in the way.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Run } from "../../src/simulation.mjs";
+import { V } from "../../src/shared.mjs";
+import { poseGiant } from "../../src/characters/giant.mjs";
+import { PerspectiveCamera } from "three";
+import { cameraRig } from "../../src/render/camera.mjs";
+import { sightline } from "../../src/ui/sightline.mjs";
+import { trees } from "../../src/world/grove.mjs";
+import { blocks, topAt } from "../../src/world/ward.mjs";
+
+const tick = 1 / 60;
+function setup(options = {}) {
+  const g = new Run(options);
+  g.toggleLook();
+  g.take();
+  return g;
+}
+function aim(p, point) {
+  const d = point.clone().sub(p.pos);
+  p.view = Math.atan2(d.x, -d.z);
+  p.pitch = Math.atan2(d.y - 1.05, Math.hypot(d.x, d.z));
+}
+function place(g, x, y, z) {
+  g.p.pos.set(x, y, z);
+  g.p.floor = g.district.surface(x, z);
+  g.p.ground = y === g.p.floor;
+}
+function enemy(g, x, z) {
+  g.e.pos.set(x, 0, z);
+  poseGiant(g.e, 0);
+}
+test("looking up on the launch roof keeps moving the sight up even when the camera meets the tiles", () => {
+  for (const aspect of [16 / 9, 960 / 936, 390 / 844]) {
+    const g = setup(),
+      cam = new PerspectiveCamera(60, aspect, 0.065, 800),
+      rig = cameraRig(cam);
+    const direction = new V();
+    let elevation = -1;
+    for (let i = 0; i < 48; i++) {
+      g.step(tick, { dy: 0.032 });
+      rig.update(g);
+      sightline(g, cam);
+      const angle = Math.asin(cam.getWorldDirection(direction).y);
+      assert.ok(angle >= elevation - 0.002, "roof pushed free look down at " + aspect + " on frame " + i);
+      assert.ok(cam.position.y > g.district.surface(cam.position.x, cam.position.z));
+      elevation = angle;
+    }
+    assert.ok(elevation > 1);
+    assert.ok(!g.p.preview?.anchor && !g.p.preview?.titan);
+    g.step(tick, { hook: true });
+    assert.equal(g.p.cable, "");
+  }
+});
+
+test("tiny trigger-frame input uses the same shoulder ray as the preview", () => {
+  for (const [view, pitch, type] of [
+    [-0.18, -0.45, "roof"],
+    [0, -0.5, "titan"],
+    [-1.125, 0.25, ""],
+  ]) {
+    const g = setup(),
+      { p } = g;
+    p.pitch = pitch;
+    p.view = view;
+    const cam = new PerspectiveCamera(60, 1.77, 0.065, 800);
+    cameraRig(cam).update(g);
+    sightline(g, cam);
+    assert.equal(p.preview?.titan ? "titan" : p.preview?.anchor ? "roof" : "", type);
+    g.step(tick, { hook: true, dx: 0.00001 });
+    assert.equal(p.cable, type);
+  }
+});
+test("a quick flick belongs to this shot and steering after launch stays manual", () => {
+  const g = setup(),
+    { p } = g;
+  p.pitch = 1;
+  g.step(tick, { hook: true, dy: -1 });
+  assert.equal(p.cable, "titan");
+  for (let i = 0; i < 34; i++) g.step(tick, { hook: true });
+  assert.ok(p.guided);
+  g.step(tick, { hook: true, dx: 0.18 });
+  for (let i = 0; i < 34; i++) g.step(tick, { hook: true });
+  assert.equal(p.guided, false);
+  assert.equal(p.cable, "titan");
+});
+
+test("pressing E during a dash catches one line and preserves the dash", () => {
+  const g = setup(),
+    { p } = g;
+  g.step(0.07, { dash: true });
+  assert.ok(!p.ground && p.dash > 0);
+  g.step(tick, { right: true });
+  assert.ok(p.dash > 0);
+  assert.ok(p.roof[1]);
+  for (let i = 0; i < 5 * 60; i++) g.step(tick, { right: true });
+  assert.equal(g.events.filter((k) => k.type === "roof").length, 1);
+  assert.equal(p.cable, "");
+  assert.ok(p.ground);
+});
+test("a missed side shot stays spent while looking back at a valid anchor", () => {
+  const g = setup(),
+    { p } = g;
+  p.pitch = 1.1;
+  g.step(0.12, { right: true });
+  assert.equal(p.cable, "");
+  p.pitch = 0;
+  g.step(0.28, { right: true });
+  assert.equal(p.cable, "");
+  assert.equal(p.gas, 100);
+  g.step(tick);
+  g.step(0.08, { right: true });
+  assert.equal(p.cable, "roof");
+});
+
+test("special moves cannot bypass an empty shot or an out-of-range Titan", () => {
+  for (const skill of [1, 2, 3])
+    for (const far of [false, true]) {
+      const g = setup(),
+        { p } = g;
+      if (far) {
+        enemy(g, 0, -72);
+        aim(p, g.e.heart);
+      } else p.pitch = 1.08;
+      g.step(0.17, { skill });
+      assert.equal(p.cable, "");
+      assert.equal(p.queue, null);
+      assert.equal(p.gas, 100);
+      assert.ok(g.events.some((k) => k.type === "unavailable"));
+    }
+});
+
+test("a severed Vesper tree releases its line even with the trigger held", () => {
+  const g = setup(),
+    { p } = g;
+  const tree = trees.find((t) => t.h >= 10 && t.x > 6 && t.x < 7 && t.z < -74 && t.z > -75);
+  place(g, tree.x, 2.95, tree.z + 6);
+  g.step(tick, { hook: true });
+  assert.equal(p.pin?.tree, tree);
+  g.district.timber.set(tree, { dir: new V(1, 0, 0), omega: 2, angle: 0, version: -1 });
+  g.step(tick, { hook: true });
+  assert.equal(p.cable, "");
+  assert.equal(p.pin, null);
+});
+
+test("an empty shot consumes no gas, emits no line and cannot acquire while held", () => {
+  const g = setup(),
+    { p } = g;
+  p.pitch = 1.08;
+  g.step(0.13, { hook: true });
+  assert.equal(p.cable, "");
+  assert.equal(p.gas, 100);
+  assert.equal(p.guided, false);
+  assert.deepEqual(p.roof, [null, null]);
+  assert.equal(p.vel.length(), 0);
+  aim(p, g.e.heart);
+  g.step(0.11, { hook: true });
+  assert.equal(p.cable, "");
+  assert.ok(!g.events.some((k) => k.type === "grapple" || k.type === "roof"));
+  g.step(tick);
+  g.step(tick, { hook: true });
+  assert.equal(p.cable, "titan");
+  g.step(tick, { hook: true, dx: 2.7, dy: 0.8 });
+  assert.equal(p.cable, "titan");
+  g.step(tick);
+  assert.equal(p.cable, "");
+});
+test("a close near miss can snap to a moving Titan, but shooting past its side hits scenery instead", () => {
+  const g = setup(),
+    { p } = g;
+  aim(p, g.e.heart.clone().add(new V(2, 0, 0)));
+  g.step(tick, { hook: true });
+  assert.equal(p.cable, "titan");
+  g.step(tick);
+  const b = blocks.find((b) => b.tower && b.x === 54 && b.z === 90);
+  aim(p, new V(b.x, 27, b.z));
+  g.step(tick, { hook: true });
+  assert.equal(p.cable, "roof");
+  assert.equal(p.pin.building, b);
+  const anchor = p.pin;
+  aim(p, g.e.pivot);
+  g.step(0.12, { hook: true });
+  assert.equal(p.pin, anchor);
+  assert.equal(p.guided, false);
+  g.step(tick);
+  assert.equal(p.pin, null);
+});
+test("distant selected Titans never reel Mikasa across the district, even with tracking on", () => {
+  for (const free of [true, false]) {
+    const g = setup(),
+      { p } = g;
+    p.free = free;
+    enemy(g, 0, -72);
+    aim(p, g.e.pivot);
+    g.step(0.11, { hook: true });
+    assert.equal(p.cable, "roof");
+    assert.ok(p.pin.building);
+    assert.ok(p.pin.distanceTo(p.pos) < 78);
+    assert.ok(p.pin.y <= topAt(g.district.block(p.pin.building), p.pin.x, p.pin.z) + 0.001);
+    assert.ok(!g.events.some((k) => k.type === "grapple"));
+  }
+});
+test("a wall between the gear and a nearby Titan catches the shot first", () => {
+  const g = setup(),
+    { p } = g;
+  place(g, 0, 0, 49);
+  enemy(g, 35, 49);
+  aim(p, g.e.heart);
+  g.step(tick, { hook: true });
+  assert.equal(p.cable, "roof");
+  assert.ok(p.pin.building);
+  assert.ok(p.pin.x < 18);
+});
+test("trees stop primary hooks in Elderwood, even with a selected Titan behind them", () => {
+  const g = setup({ forest: true }),
+    { p } = g;
+  const tree = g.district.trunks.find((t) => Math.hypot(t.x, t.z) < 10);
+  place(g, tree.x, 0, tree.z + tree.radius + 6);
+  enemy(g, tree.x, tree.z - 15);
+  aim(p, g.e.heart);
+  g.step(tick, { hook: true });
+  assert.equal(p.cable, "roof");
+  assert.equal(p.pin.tree, tree);
+  assert.ok(Math.abs(p.pin.z - tree.z - tree.radius) < 0.01);
+});
+test("a cast at the upper city wall reaches its visible face instead of a remote enemy", () => {
+  const g = setup(),
+    { p } = g;
+  place(g, 0, 32, -128);
+  enemy(g, 0, 0);
+  aim(p, new V(0, 42, -181));
+  g.step(tick, { hook: true });
+  assert.equal(p.cable, "roof");
+  assert.ok(p.pin.wall);
+  assert.ok(-p.pin.z > 170 && -p.pin.z <= 182);
+});
+test("a press held through a kill never jumps to a newly selected Titan", () => {
+  const g = setup({ mode: "swarm" }),
+    { p } = g;
+  aim(p, g.e.pivot);
+  g.step(tick, { hook: true });
+  const first = g.e;
+  assert.equal(p.cable, "titan");
+  g.critical(true, 33);
+  for (let i = 0; i < 85; i++) g.step(tick, { hook: true });
+  assert.notEqual(g.e, first);
+  assert.equal(p.cable, "");
+  assert.equal(g.events.filter((k) => k.type === "grapple").length, 1);
+});
+
+// Regression: ISSUE-003 — holding E used to fire at ridge after ridge.
+// Jump, press once in midair and leave it down long enough for gas to refill.
+for (const forest of [false, true]) {
+  for (const keys of [{ right: true }, { left: true }, { left: true, right: true }]) {
+    test(
+      (forest ? "Elderwood" : "Vesper") +
+        " • one launch and a real landing for held " +
+        Object.keys(keys).join("+"),
+      () => {
+        for (const hz of [20, 60, 144]) {
+          const g = setup({ forest }),
+            { p } = g;
+          g.step(0.3, { jump: true });
+          assert.ok(!p.ground);
+          let attached = false,
+            landed = false,
+            release = false,
+            coast = 0;
+          const slots = [new Set(), new Set()];
+          for (let i = 0; i < 5 * hz; i++) {
+            g.step(1 / hz, keys);
+            for (const [j, anchor] of p.roof.entries()) if (anchor) slots[j].add(anchor);
+            if (p.cable) {
+              assert.ok(!release, "a held key must not fire again");
+              attached = true;
+            } else if (attached && !release) {
+              release = true;
+              coast = Math.hypot(p.vel.x, p.vel.z);
+            }
+            if (release && p.ground) landed = true;
+          }
+          assert.ok(attached && release && landed, "the swing ends and she comes down");
+          assert.ok(coast > 3, "retain momentum when the line lets go");
+          assert.deepEqual(
+            slots.map((s) => s.size),
+            [+!!keys.left, +!!keys.right],
+          );
+          assert.equal(p.cable, "");
+          assert.equal(p.gas, 100);
+        }
+      },
+    );
+  }
+}
+test("releasing and pressing again can chain side swings without a forced landing", () => {
+  const g = setup();
+  g.step(0.3, { right: true });
+  assert.equal(g.p.cable, "roof");
+  g.step(0.09);
+  assert.ok(!g.p.ground && g.p.vel.length() > 5);
+  assert.equal(g.p.cable, "");
+  g.step(0.15, { right: true });
+  assert.equal(g.events.filter((k) => k.type === "roof").length, 2);
+});

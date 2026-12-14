@@ -1,4 +1,5 @@
 import * as T from "three";
+import { locatePart } from "../game/zones.mjs";
 import { pi, random, smooth } from "../shared.mjs";
 const rng = random(105);
 export function mist(scene, N) {
@@ -60,7 +61,9 @@ export function mist(scene, N) {
   return { mat, geo, position, tint };
 }
 export function haze(scene, sources, dusk = { value: 0 }) {
-  const N = 198;
+  // 120 ambient particles, two Colossal-sized plumes (or one plus
+  // foot dust), and six wisps for each of the nine street Titans.
+  const N = 120 + 42 + 36 + 6 * 9;
   const { mat, geo, position, tint } = mist(scene, N);
   const route = [
     [-21, 9, 8],
@@ -136,7 +139,7 @@ export function haze(scene, sources, dusk = { value: 0 }) {
   scene.add(crowd);
   const patch = new T.Object3D();
   patch.rotation.x = -pi / 2;
-  const vents = Array.from({ length: 4 }, () => new T.Vector3());
+  const injury = { zone: 0, zonePoint: new T.Vector3(), zoneAxis: new T.Vector3() };
   function tick(
     t,
     hero,
@@ -147,7 +150,6 @@ export function haze(scene, sources, dusk = { value: 0 }) {
     study = false,
     defense = null,
     forest = false,
-    opening = false,
   ) {
     ember.visible = !!titan;
     if (!titan) {
@@ -164,18 +166,7 @@ export function haze(scene, sources, dusk = { value: 0 }) {
     mat.uniforms.t.value = t;
     let duel = hero.id !== "rider";
     const solo = study && defense?.swarm.units.length === 1;
-    geo.instanceCount = solo ? 129 : duel || defense ? N : 162;
-    const vapor = opening && (titan.id === "attack" || titan.id === "female");
-    if (vapor) {
-      // Use the existing mist budget for wisps rising off the two shoulders
-      // and hardened wrists. Keep the center of the face unobstructed.
-      for (const [j, limb] of titan.sides.entries()) {
-        limb.arm.getWorldPosition(vents[j]);
-        limb.hand.getWorldPosition(vents[j + 2]);
-      }
-    }
-
-    for (let i = 0; i < geo.instanceCount; i++) {
+    for (let i = 0; i < 120; i++) {
       let { phase, shift, drift } = clouds[i];
       if (i < 80) {
         let [x, y, z] = route[i % route.length],
@@ -195,7 +186,7 @@ export function haze(scene, sources, dusk = { value: 0 }) {
           (night ? 0.061 : 0.082) + light,
           0.53 * smooth(q * 8) * (1 - q),
         );
-      } else if (i < 120) {
+      } else {
         let q = (phase + t * 0.041) % 1,
           pos = sources[i % sources.length];
         if (!pos) {
@@ -210,28 +201,80 @@ export function haze(scene, sources, dusk = { value: 0 }) {
           night ? 0.288 : 0.6,
           0.31 * smooth(q * 11) * (1 - q),
         );
-      } else if (vapor && i >= 130 && i < 162) {
-        const j = (i - 130) % 4,
-          origin = vents[j],
-          side = j % 2 ? 1 : -1;
-        const size = titan.root.scale.y * 1.8;
-        const age = ((i - 130 - j) / 32 + 0.21 * j + t * (0.49 + 0.061 * j)) % 1;
-        const swirl = 7.1 * age - t * 1.91 + j * 3;
-        const offset = (j < 2 ? 0.037 : 0.025) + age * 0.044 + 0.011 * Math.sin(swirl);
+      }
+    }
+
+    // Submit only live emitters. The reticle can change every frame, so
+    // neither steam nor wounds should follow the selected enemy.
+    let count = 120;
+    function plume(owner, flow, amount) {
+      if (owner.id !== "colossal" || !owner.root.visible) return;
+      const center = owner.fallen?.heart ?? owner.root.position;
+      const r = owner.root.scale.y * 1.8;
+      const strength = (study ? 0.035 : 0.292) * (forest ? 0.34 : 1);
+      for (let j = 0; j < amount; j++) {
+        const i = count++;
+        const { phase, shift, drift } = clouds[i];
+        const q = (phase + t * (0.27 + flow * 0.14)) % 1;
+        const a = shift + t * 0.072;
+        const radius = r * (0.18 + drift * 0.025 + q * flow * 0.23);
         position.setXYZW(
           i,
-          origin.x + size * (side * offset + age * age * 0.042),
-          origin.y + size * ((j < 2 ? -0.036 : -0.018) + age * (j < 2 ? 0.229 : 0.164)),
-          origin.z + size * (0.013 * Math.cos(swirl) + 0.023),
-          size * (0.036 + age * 0.065),
+          center.x + Math.sin(a) * radius + q * 4,
+          center.y + r * (drift * 0.099 + q * 0.44),
+          center.z + Math.cos(a) * radius,
+          (0.093 + 0.44 * q) * r,
         );
-        tint.setXYZW(i, 1.24, 1.19, 1.08, (night ? 0.14 : 0.287) * Math.sin(age * pi));
-      } else if (defense && i >= (study ? 120 : 162)) {
-        // Dust sits below the knees and trails the feet without hiding
-        // the attack cues. One shared particle pass serves the whole crowd.
-        const units = defense.swarm.units;
-        const runner = units[i % units.length],
-          root = runner.model.root;
+        tint.setXYZW(i, 0.92, 0.78, 0.66, (strength + flow * 0.61) * Math.sin(q * pi));
+      }
+    }
+    const captain = defense?.swarm.captain;
+    if (captain?.id === "colossal" && captain.hp && captain !== defense.e) {
+      plume(captain.model, Math.min(1, captain.wind * 0.53 + captain.smash * 0.41), 42);
+    } else plume(titan, steam, 42);
+    if (duel) plume(hero, ownSteam, 36);
+
+    if (defense) {
+      const units = defense.swarm.units;
+      for (const runner of units) {
+        const zone = runner.injuryZone;
+        const remaining = runner.refractory?.[zone];
+        if (!runner.normal || !runner.hp || !remaining) continue;
+        // Use the same moving surface point as the strike, even in a fall.
+        injury.zone = zone;
+        locatePart(injury, runner);
+        const origin = injury.zonePoint;
+        const size = runner.h;
+        for (let j = 0; j < 6; j++) {
+          const i = count++;
+          const age = (j / 6 + t * 0.81 + zone * 0.3) % 1;
+          const swirl = age * 7 - t * 2 + zone;
+          position.setXYZW(
+            i,
+            origin.x + size * (0.016 * Math.sin(swirl) + age * age * 0.039),
+            origin.y + size * (age * 0.17 - 0.012),
+            origin.z + size * 0.02 * Math.cos(swirl),
+            size * (0.042 + age * 0.1),
+          );
+          tint.setXYZW(
+            i,
+            1.24,
+            1.19,
+            1.08,
+            (night ? 0.19 : 0.36) * smooth(remaining * 2) * Math.sin(age * pi),
+          );
+        }
+      }
+
+      // Earth-colored foot dust stays below the knees, never on the body.
+      const dust = solo ? 9 : study ? 78 : 36;
+      for (let j = 0; j < dust && units.length; j++) {
+        const runner = units[j % units.length];
+        const weight = study ? 0.395 : runner.dead || runner.fall ? 0 : runner.walk * 0.198;
+        if (!weight) continue;
+        const i = count++;
+        const { phase, shift } = clouds[(study ? 120 : 162) + j];
+        const root = runner.model.root;
         const q = (phase + t * 0.826) % 1,
           a = root.rotation.y;
         const w = runner.h;
@@ -244,37 +287,10 @@ export function haze(scene, sources, dusk = { value: 0 }) {
           root.position.z - spread * Math.sin(a) - lag * Math.cos(a),
           w * (0.14 + q * 0.47),
         );
-        const weight = study ? 0.395 : runner.dead ? 0 : runner.walk * 0.198;
         tint.setXYZW(i, 0.714, 0.568, 0.421, weight * Math.sin(pi * q));
-      } else {
-        let owner = i >= 162 ? hero : titan,
-          center = owner.fallen?.heart ?? owner.root.position,
-          r = owner.root.scale.y * 1.8,
-          giant = owner.id === "colossal";
-        let flow = i >= 162 ? ownSteam : steam;
-        if (!owner.root.visible) {
-          tint.setXYZW(i, 0, 0, 0, 0);
-          continue;
-        }
-        let q = (phase + t * (0.27 + flow * 0.14)) % 1,
-          a = shift + t * 0.072;
-        let strength = study ? 0.035 : giant ? 0.292 : duel ? 0.093 : 0.18;
-        // The woodland already has low mist. Keep the attack plume at full
-        // intensity, but let the idle silhouette read through the canopy.
-        if (forest) strength *= 0.34;
-        if (opening && owner.id === "jaw") strength *= 0.36;
-        let radius = r * (0.18 + drift * 0.025 + q * flow * 0.23);
-        let h = (giant || flow ? drift * 0.099 : drift * 0.012) + q * 0.44;
-        position.setXYZW(
-          i,
-          center.x + Math.sin(a) * radius + q * 4,
-          center.y + r * h,
-          center.z + Math.cos(a) * radius,
-          (0.093 + 0.44 * q) * r,
-        );
-        tint.setXYZW(i, 0.92, 0.78, 0.66, (strength + flow * 0.61) * Math.sin(q * pi));
       }
     }
+    geo.instanceCount = count;
     position.needsUpdate = tint.needsUpdate = true;
     let p = hero.root.position;
     patches[0].position.set(p.x, floor + 0.023, p.z);

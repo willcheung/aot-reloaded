@@ -10,9 +10,11 @@ Play as Mikasa Ackerman. Defend the bell in Vesper Ward, hunt seven Titans or ra
 
 Choose **Scout hunt → Elderwood → Daylight** for an untimed run. Pick a portrait to choose your first opponent.
 
-1. Hold **Space** to grapple. Use **A** or **D** to swing past a shoulder. Release the line to coast and refill gas.
+1. Aim at a Titan until the ring turns gold, then hold **Space**. Steer past a shoulder with **A** or **D**. Release to coast and refill gas.
 2. Click or press **J** when the nape cue turns **blue**. Aim for the star for a perfect cut. Stay hooked to make another pass.
 3. If a hand covers the nape, press **T** to target that arm. Break the guard, then swing back behind the neck. Only nape hits take away health.
+
+**Try a roof swing.** In Vesper Ward, tap **C** to jump and hold **E** for one right-hand swing. Let go early to keep your momentum. Press **Q** to catch a roof on the left. Holding a key never fires a second line.
 
 **Try a combo.** Press **1** to Vault over a Titan. As the scout turns upside down, press **2** to queue Crosscut. Save **3** for Cyclone when several Titans crowd the bell.
 
@@ -36,9 +38,9 @@ Choose **Scout hunt → Elderwood → Daylight** for an untimed run. Pick a port
 | Input | Scout | Titan clash |
 | --- | --- | --- |
 | **W A S D** | Run or steer | Approach, retreat or circle |
-| **Space** or right mouse | Hold to grapple | Use a skill |
+| **Space** or right mouse | Hold to grapple a nearby Titan or swing to scenery | Use a skill |
 | **J** or left mouse | Strike on blue, parry on gold | Punch or chain a combo |
-| **Q** / **E** | Hook a roof or tree on either side | Cycle War Hammer creations |
+| **Q** / **E** | Cast one left or right line to a roof, wall or tall tree | Cycle War Hammer creations |
 | **C** / **Shift** | Jump or climb / dash | Guard / dodge |
 | **P** or **Esc** | Pause and release the mouse | Pause |
 

@@ -559,7 +559,7 @@ export function effects(host) {
               : p.cable === "roof"
                 ? p.roof[i]
                 : null;
-        let q = smooth(p.hookTime / 0.132);
+        const q = smooth((b?.line?.age ?? p.hookTime) / 0.132);
         streaks[i](side.port.getWorldPosition(position), b, q, t);
         if (b && q > 0.94) sparks.add(b, p.cable === "roof" ? 0.5 : 0.41, 2.11, 1.31, 0.6, 0.93);
         let weight =

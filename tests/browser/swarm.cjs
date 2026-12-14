@@ -38,23 +38,27 @@ async function check(browser, { width, height, night = false, device = "mouse", 
     p.waitForFunction((want) => !!document.pointerLockElement === want, want, { polling: 25, timeout: 2600 });
   const snap = (tag) => shot("sw-" + width + "-" + tag);
   const touch = phone ? await fingersFor(ctx, p, box) : null;
-  let buttons = [];
+  let buttons = [],
+    forward = 0;
   async function press(code, down) {
     buttons = buttons.filter((v) => v !== code);
     if (down) buttons.push(code);
-    await p.evaluate((keys) => {
-      const device = {
-        mapping: "standard",
-        connected: true,
-        index: 1,
-        axes: [0, 0, 0, 0],
-        buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: keys.includes(i) })),
-      };
-      Object.defineProperty(navigator, "getGamepads", {
-        configurable: true,
-        value: () => [null, device, null, null],
-      });
-    }, buttons);
+    await p.evaluate(
+      ([keys, z]) => {
+        const device = {
+          mapping: "standard",
+          connected: true,
+          index: 1,
+          axes: [0, z, 0, 0],
+          buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: keys.includes(i) })),
+        };
+        Object.defineProperty(navigator, "getGamepads", {
+          configurable: true,
+          value: () => [null, device, null, null],
+        });
+      },
+      [buttons, forward],
+    );
   }
   const tap = async (code) => {
     await press(code, true);
@@ -62,10 +66,22 @@ async function check(browser, { width, height, night = false, device = "mouse", 
     await press(code, false);
     await frame(1, dt);
   };
+  let holding = false;
   const hook = async (on) => {
+    holding = on;
     if (pad) return press(7, on);
     if (phone) return on ? touch.touch(0, "#tHook") : touch.release(0);
     return on ? p.mouse.down({ button: "right" }) : p.mouse.up({ button: "right" });
+  };
+  const controls = {
+    hook,
+    async move(on) {
+      if (pad) {
+        forward = on ? -1 : 0;
+        await press(0, on);
+      } else if (phone) await touch.move(on);
+      else for (const k of ["w", "c"]) await key[on ? "down" : "up"](k);
+    },
   };
   const action = async (power) => {
     if (pad) await press(power ? 12 : 2, true);
@@ -120,7 +136,6 @@ async function check(browser, { width, height, night = false, device = "mouse", 
     }
   else if (pad) await tap(14);
   else {
-    await p.mouse.move(width / 2, height / 2);
     await p.mouse.wheel(0, -121);
     await p.waitForFunction(
       () => {
@@ -134,6 +149,7 @@ async function check(browser, { width, height, night = false, device = "mouse", 
   await frame(1, dt);
   assert.equal((await status()).target, "Normal Titan");
   await snap("start");
+  assert.equal(await p.getAttribute("#reticle", "data-hook"), "titan");
   let strikes = 0,
     attacked = false;
   for (let wave = 1; wave <= 3; wave++) {
@@ -168,7 +184,13 @@ async function check(browser, { width, height, night = false, device = "mouse", 
       if (mouse) await hook(true);
     }
     for (let i = 0; i < 55; i++) {
-      const cue = await waitOpening(dt);
+      // Fly the opening pass in free look, then track between streets.
+      if (mouse && wave === 1 && i === 1) {
+        await lock(true);
+        await key.press("f");
+        await lock(false);
+      }
+      const cue = await waitOpening(dt, controls);
       if (cue === "dodge") {
         if (pad) await tap(1);
         else if (phone) {
@@ -182,12 +204,20 @@ async function check(browser, { width, height, night = false, device = "mouse", 
       if (cue !== true) break;
       if ((await status()).target === chosen) attacked = true;
       await frame(3, dt);
-      if (mouse && wave === 1 && i === 4) await lock(true);
+      if (
+        mouse &&
+        wave === 1 &&
+        (await status()).objective.includes("1 left") &&
+        (await status()).lock !== "Free look"
+      ) {
+        await key.press("f");
+        await lock(true);
+      }
       await action(false);
       strikes++;
       await frame(12, dt);
     }
-    await hook(false);
+    if (holding) await hook(false);
     await frame(3, dt);
     const info = await status();
     await snap("camp" + wave);

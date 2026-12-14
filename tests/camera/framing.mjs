@@ -7,7 +7,7 @@ import { V } from "../../src/shared.mjs";
 import { fastestThreat, resupply } from "../../src/game/swarm.mjs";
 import { releaseAt } from "../../src/game/rival.mjs";
 import { sweepTime } from "../../src/game/nape.mjs";
-import { huntInput } from "../helpers/hunt-input.mjs";
+import { approachInput, huntInput } from "../helpers/hunt-input.mjs";
 const swarm = process.argv.includes("--swarm");
 for (let aspect of [16 / 9, 390 / 844]) {
   let headClip = 0,
@@ -50,14 +50,14 @@ for (let aspect of [16 / 9, 390 / 844]) {
               releaseAt(threat) - threat.attackTime <= 0.17);
           let dodge = imminent && p.cd === 0 && !p.ready && !p.pass && p.invuln < 0.07;
           if (g.stones.some((s) => s.age > s.duration - 0.2) && !p.ready && p.cd === 0) dodge = true;
+          const approach = swarm && approachInput(g, dir);
           g.step(
             1 / 30,
             swarm
               ? {
-                  hook: true,
-                  x: dir,
-                  strike: p.ready && p.contact > 0.113,
-                  dash: dodge && !process.argv.includes("--no-dodge"),
+                  ...approach,
+                  strike: p.ready && (p.precision || p.contact > 0.113),
+                  dash: (dodge || approach.dash) && !process.argv.includes("--no-dodge"),
                 }
               : huntInput(g, dir, !process.argv.includes("--no-dodge")),
           );

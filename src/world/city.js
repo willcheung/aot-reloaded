@@ -2,7 +2,7 @@ import { trees, plant, stemRadius, parapets, scatterStones } from "./grove.mjs";
 import { damagedStreets } from "./ruins.js";
 import { frontage, streetlife, moveCargo } from "./streetlife.js";
 import * as T from "three";
-import { blocks, launch, arcade, roofs, designRoof, outskirts } from "./ward.mjs";
+import { blocks, launch, arcade, roofs, designRoof, outskirts, fortification } from "./ward.mjs";
 import { lerp, V, pi, tau, random } from "../shared.mjs";
 import { textures } from "../render/assets.js";
 import { windowlight } from "../render/windowlight.js";
@@ -227,15 +227,16 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }) {
     }
   }
   function ramparts() {
-    for (let i = 0; i < 92; i++) {
-      let yaw = (i * tau) / 92,
+    const { segments, radius, height, depth } = fortification;
+    for (let i = 0; i < segments; i++) {
+      let yaw = (i * tau) / segments,
         ca = Math.cos(yaw),
         sa = Math.sin(yaw);
-      let h = 51 + Math.floor(rand() * 2);
+      let h = height + Math.floor(rand() * 2);
       let at = (u, v, y, w, d, l, geo, c) =>
         instance(geo, c, ca * u + sa * v, y, -sa * u + ca * v, w, d, l, 0, yaw);
       let col = 0xcec9b8;
-      for (let k = 0; k < 3; k++) at(0, -184, ((k + 0.5) * h) / 3, 13.13, h / 3, 6, wall, col);
+      for (let k = 0; k < 3; k++) at(0, -radius, ((k + 0.5) * h) / 3, 13.13, h / 3, depth, wall, col);
       at(6, -180, 24.56, 1.13, 49.12, 3.46, wall, 0xacaa99);
       at(0, -183, 49.97, 13.12, 1.05, 9.41, wall, 0xaba69c);
       at(0, -183, 48.93, 13.12, 0.37, 8.74, unit, 0x605550);

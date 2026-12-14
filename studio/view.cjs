@@ -11,6 +11,8 @@ const path = require("node:path");
       click,
       done,
       waitCue,
+      waitOpening,
+      keys,
       status,
     } = await play(b, { width: 1600, height: 900, low: false, mute: false });
     const key = p.keyboard;
@@ -40,7 +42,12 @@ const path = require("node:path");
         await still("intercept");
       }
       for (let i = 0; i < (wave === 1 ? 5 : 7); i++) {
-        assert.equal(await waitCue("Strike", 240, 50), true);
+        let cue = await waitOpening(50, keys);
+        for (let attempts = 0; cue === "dodge" && attempts < 12; attempts++) {
+          await key.press("Shift");
+          cue = await waitOpening(50, keys);
+        }
+        assert.equal(cue, true);
         await frame(3, 50);
         await key.press("j");
         await frame(13, 50);

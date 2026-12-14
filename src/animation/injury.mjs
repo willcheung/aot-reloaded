@@ -25,6 +25,8 @@ export function hitPart(g, pass) {
   strikes[zone] = remaining ? strikes[zone] + 1 : 0;
   g.freeze = remaining ? 0.038 : 0.063;
   g.partHits++;
+  // Both knees lock on a topple. Remember which one was actually hit.
+  if (e.normal) e.injuryZone = zone;
   if (!remaining) {
     p.zone = 0;
     locks[zone] = kind === "face" ? 7.4 : 5.2;
