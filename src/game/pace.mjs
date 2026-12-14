@@ -9,12 +9,16 @@ const hz = 120,
   interval = hz / 24,
   limit = hz * 120,
   unit = 32767;
+// The ghost format stores the original body rig. Render-only joints
+// must never change the record width or displace an older run's limbs.
+const bodyJoints = (bones) => bones.filter((bone) => !bone.userData.cosmetic);
 const stride = (joints) => 7 + 4 * joints.length;
 const tick = (time) => Math.round(time * hz);
 function vector(a, p, scale) {
   a.push(Math.round(p.x * scale), Math.round(p.y * scale), Math.round(p.z * scale));
 }
-export function recorder(joints) {
+export function recorder(bones) {
+  const joints = bodyJoints(bones);
   const width = stride(joints);
   let data = [],
     last = -interval;
@@ -48,7 +52,8 @@ export function recorder(joints) {
     },
   };
 }
-export function replay(record, best, joints) {
+export function replay(record, best, bones) {
+  const joints = bodyJoints(bones);
   const width = stride(joints);
   if (
     !record ||

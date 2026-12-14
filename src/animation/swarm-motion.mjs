@@ -31,7 +31,12 @@ export function streetPosture(m, t, p, effort) {
   const mix = (1 - effort) * (1 - (p.portrait || 0) * 0.9);
   const move = mix * (0.51 + 0.49 * walk);
   const bow = lean * move;
+  // Weight passes from the planted foot to the chest. A heavy, slack
+  // gait follows the pelvis later than the short, high-stepping ones.
+  const lag = skip ? 0.14 : gait === "Trudge" || gait === "Waddle" ? 0.39 : 0.26;
   const roll = (bank + shift * rock * walk + 0.033 * idle) * move;
+  const followRoll = (Math.cos(phase - lag) - shift) * rock * walk * move;
+  const swing = sin(phase - lag);
   const shrug = cos(phase * 2 - 0.42) * walk * mix;
   hips.position.y += (skip ? 0.034 : 0.014) * shrug - 0.012 * walk;
   hips.position.x += 0.013 * shift * walk;
@@ -48,11 +53,13 @@ export function streetPosture(m, t, p, effort) {
   spine.rotation.x += bow * 0.48;
   chest.rotation.x += bow * 0.52;
   spine.rotation.z += roll * 0.61;
-  chest.rotation.z += roll * 0.39;
-  chest.rotation.y += twist * step * walk * mix;
+  chest.rotation.z += roll * 0.39 + followRoll;
+  chest.rotation.y += twist * swing * walk * mix;
+  neck.rotation.z -= 0.54 * followRoll;
   neck.rotation.x += 0.32 * (nod * move - bow);
-  head.rotation.x += 0.68 * (nod * move - bow) + mix * (0.056 * idle + 0.054 * shrug);
-  head.rotation.y += mix * (0.11 * sin(0.87 * t + face * 4.2) - 0.43 * step * walk * twist);
+  head.rotation.x +=
+    0.68 * (nod * move - bow) + mix * (0.056 * idle + 0.054 * walk * cos(phase * 2 - 0.42 - 2 * lag));
+  head.rotation.y += mix * (0.11 * sin(0.87 * t + face * 4.2) - 0.43 * sin(phase - 2 * lag) * walk * twist);
   head.rotation.z += mix * (tilt + 0.075 * idle + 0.042 * step) - roll * 0.27;
   if (gait === "Prance") {
     // The chin leads the skip. A strike brings the face back down to the target.
@@ -107,9 +114,11 @@ export function streetArms(m, t, p, effort) {
   }
   for (const limb of m.sides) {
     const { s, arm, fore, hand } = limb;
-    const u = s * sin(phase) * walk,
-      v = s * cos(phase) * walk;
-    const float = sin(t * 2.1 + s * 0.41 + face) + 0.6 * walk * cos(phase * 2 + s * 0.36);
+    // Let the hands trail the shoulders, including on the two uneven runs.
+    const arc = phase - (gait === "Trudge" ? 0.46 : 0.24) - 0.05 * s;
+    const u = s * sin(arc) * walk,
+      v = s * cos(arc) * walk;
+    const float = sin(t * 2.1 + s * 0.41 + face) + 0.6 * walk * cos(arc * 2 + s * 0.36);
     const side = s === 1;
     let x,
       y,

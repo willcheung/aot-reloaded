@@ -115,11 +115,14 @@ function catchSelf(m, p, fade) {
   const strength = 0.26 + p.compression * 0.74;
   const plant =
     fade *
-    smooth((p.land + 0.003) / Math.min(0.108, 0.2 * p.impactDuration)) *
+    smooth((p.land + 0.003) / Math.min(0.124, 0.2 * p.impactDuration)) *
     (1 - smooth((t - 0.38) / 0.62));
   const spring = smooth(t / 0.205) * (1 - smooth((t - 0.205) / 0.795));
   const fold = strength * spring,
     lag = strength * smooth((t - 0.044) / 0.23) * (1 - smooth((t - 0.274) / 0.704));
+  // Arms keep travelling while the knees take the impact. The trailing
+  // wrist is the last point to stop, then both arms push back on the rise.
+  const follow = fade * (1 - smooth((t - 0.41) / 0.59));
   const side = p.plant;
   hips.position.y = lerp(
     hips.position.y,
@@ -135,9 +138,21 @@ function catchSelf(m, p, fade) {
     const { s, arm, fore, hand } = leg,
       lead = s === side;
     const support = lead ? 1 : 0.66 + smooth(t / 0.18) * 0.34;
-    ease(arm, lead ? -0.43 - 0.68 * lag : 0.32 + 0.75 * lag, -s * 0.18, s * (lead ? 0.48 : 1.06), plant);
-    ease(fore, lead ? -0.1 : -0.56, 0, s * 0.03, plant);
-    ease(hand, 0.39, -0.1 * s, 0.12 * s, plant);
+    const delay = lead ? 0 : 0.012;
+    const catchArm = (offset) => follow * smooth((t - offset - delay) / 0.252);
+    ease(
+      arm,
+      lead ? -0.43 - 0.68 * lag : 0.32 + 0.75 * lag,
+      -s * 0.18,
+      s * (lead ? 0.48 : 1.06),
+      catchArm(0),
+    );
+    // Move the free arm sideways around the bending knee rather than
+    // taking the shortest path through the ground.
+    const flare = Math.sin(pi * smooth((t + 0.009) / 0.31)) ** 2;
+    arm.rotateZ(s * follow * flare * strength * (lead ? 0.13 : 0.47));
+    ease(fore, lead ? -0.1 : -0.56, 0, s * 0.03, catchArm(0.024));
+    ease(hand, 0.39, -0.1 * s, 0.12 * s, catchArm(0.045));
     const slip = p.skid * (Math.exp(-14 * p.land) - 0.36);
     loadFoot(m, leg, lead, plant * support, strength, lead ? slip : slip * 0.44);
   }

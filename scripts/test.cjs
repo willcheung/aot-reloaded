@@ -37,6 +37,7 @@ const suites = {
     ["tests/browser/mobile.cjs"],
     ["tests/browser/forge.cjs"],
     ["tests/browser/studies.cjs"],
+    ["tests/browser/expressions.cjs"],
     ["studio/swarm-portraits.cjs"],
     ["tests/browser/gamepad.cjs"],
     ["tests/browser/body-parts.cjs"],

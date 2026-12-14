@@ -1950,7 +1950,12 @@ body.arrival #touch {
     min-width: 5.5em;
   }
 }
-@media (max-width: 1024px) and (orientation: portrait) {
+@media (max-width: 560px) and (orientation: landscape) {
+  #gallery.scout #studyName {
+    font-size: min(3vw, 1.1em);
+  }
+}
+@media (max-width: 1250px) and (orientation: portrait) {
   #lineups {
     top: calc(max(var(--control), min(5.6vw, 32px) * 1.28 + 0.87em) + 0.72em);
   }
@@ -2023,6 +2028,7 @@ body.arrival #touch {
   background: #151918f2;
   color: var(--gold);
 }
+#gallery.scout #scoutBody:has(~ #replayFall[hidden]),
 #fallControls #replayFall {
   border-right-width: 1px;
 }

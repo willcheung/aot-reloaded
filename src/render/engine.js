@@ -1,5 +1,6 @@
 import { fallStudy, frameFall } from "../animation/fall-study.mjs";
-import { scoutLens, scoutStudy } from "../animation/scout-study.mjs";
+import { scoutLens, scoutPortrait, scoutStudy } from "../animation/scout-study.mjs";
+import { animateHead } from "../animation/scout-detail.mjs";
 import { hands } from "../animation/grip.mjs";
 import { curlFingers } from "../animation/boulder.mjs";
 import { debris } from "./debris.js";
@@ -232,6 +233,7 @@ export function viewport(canvas) {
     const shift = g.swarm?.shift;
     if (g.down) {
       sync(hero, g.down.e, t, true);
+      animateHead(hero, t, p.flightState, 0, g.down.age);
       hero.scarf(t, 0, 0, 0, false, null, g.down);
       fallenGear(hero, g.down, g.district);
     } else if (shift?.age >= shiftTiming.appear) {
@@ -400,6 +402,29 @@ export function viewport(canvas) {
       !stage.scout && !stage.actor && stage.mode < 2 && roster[stage.index].id === "war"
         ? 1.39 - 0.92 * smooth(-Math.cos(stage.yaw))
         : 1.76;
+    if (stage.rest) {
+      if (demo !== stage) {
+        demo = stage;
+        playing = true;
+        grouping = fallView = false;
+        previewForge(null);
+        resetCast();
+        world.damage(null);
+        world.stage(false);
+        fx.clear();
+        props(null);
+        tower(null);
+        hero.root.visible = true;
+        hero.root.position.copy(launch);
+        hero.root.rotation.set(0, 0, 0);
+      }
+      scoutPose(hero, stage.clock, { menu: true });
+      const range = scoutPortrait(hero, stage, cam, inspectionLight);
+      world.tick(stage.clock, cam, launch);
+      weather(stage.clock, hero, null, launch.y, 0, 0, true);
+      film.draw(scene, cam, stage.clock, 0, 0, 0, range);
+      return [];
+    }
     if (stage.scout) {
       const g = scoutStudy(stage);
       if (g !== demo) {

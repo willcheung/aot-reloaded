@@ -13,7 +13,7 @@ const gun = 0x41454a,
   charcoal = 0x222020;
 const tmp = new T.Color();
 const metal = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.48 });
-const silk = new T.MeshStandardMaterial({ color: 0x9f1624, side: T.DoubleSide, roughness: 0.82 });
+const silk = new T.MeshStandardMaterial({ color: 0x891725, side: T.DoubleSide, roughness: 0.82 });
 // The hem and warp travel with the draped scarf. Once a thread is below
 // one pixel its contribution fades to the regional average.
 silk.onBeforeCompile = (shader) => {
@@ -40,7 +40,7 @@ silk.onBeforeCompile = (shader) => {
         "#include <opaque_fragment>",
         `
       float nap=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
-      outgoingLight+=vec3(.036,.0008,.003)+vec3(.13,.027,.01)*pow(nap,2.4);
+      outgoingLight+=vec3(.019,.0005,.002)+vec3(.08,.018,.009)*pow(nap,2.4);
       #include <opaque_fragment>
     `,
       );
@@ -129,7 +129,7 @@ function belt(bones) {
   }
   a.build();
 }
-function mechanism({ arm, hand, thigh, s }, out) {
+function mechanism({ hand, thigh, s }, out) {
   let a = detail(thigh, s * 0.144, -0.086, 0);
   // Outboard cable reel and the two pressure bottles.
   a.box(charcoal, 0, 0, 0.003, 0.071, 0.139, 0.421);
@@ -186,22 +186,55 @@ function mechanism({ arm, hand, thigh, s }, out) {
   out.tip = new T.Object3D();
   out.tip.position.z = tipDistance;
   out.blade.add(out.tip);
-  let ep = detail(arm, 0.037 * s, 0.017, 0.004);
-  ep.box(0x5a3327, 0, 0.029, 0.012, 0.047, 0.01, 0.111, 0.085, 0, -s * 0.37);
-  ep.ball(bronze, 0.008 * s, 0.039, 0.054, 0.008, 0.007, 0.008);
-  ep.build();
+}
+// A continuous cowl. The front droops onto the jacket, while the back
+// gathers tightly at the same height as the two free ends. Fold lines are
+// staggered around the neck and converge near the side seam.
+function collar() {
+  const cols = 80,
+    rows = 42;
+  const fabric = new T.PlaneGeometry(1, 1, cols, rows);
+  const pos = fabric.attributes.position;
+  const tint = new T.BufferAttribute(new Float32Array(pos.count * 3), 3);
+  const red = new T.Color(0x841727);
+  for (let j = 0; j <= rows; j++) {
+    const t = j / rows;
+    for (let i = 0; i <= cols; i++) {
+      const a = (i / cols) * tau,
+        x = Math.sin(a),
+        z = Math.cos(a);
+      const front = (z + 1) * 0.5;
+      const cross = Math.sin(a + 0.4) * Math.sin(pi * t);
+      const layer = t * 3.14 + 0.22 * cross + 0.093 * Math.sin(2 * a + 5 * t);
+      const ridge = Math.sin(pi * layer);
+      const edge = smooth(t / 0.12) * smooth((1 - t) / 0.087);
+      const r = 0.08 + 0.013 * t + 0.012 * (ridge * ridge) + 0.008 * x * t - 0.037 * (1 - edge);
+      const height =
+        0.078 -
+        0.014 * front +
+        0.009 * x -
+        0.004 * Math.sin(a * 3) -
+        t * (0.136 + 0.041 * front) +
+        0.016 * cross -
+        0.009 * (1 - smooth(t / 0.07)) +
+        0.012 * smooth((t - 0.93) / 0.07);
+      const k = j * (cols + 1) + i;
+      pos.setXYZ(k, r * x * (1 + 0.19 * t * t), height, r * z - 0.002 + 0.015 * t * front);
+      const shadow = (0.56 + 0.48 * ridge * ridge) * (0.64 + 0.36 * edge) * (1 - 0.18 * front * (1 - t));
+      tint.setXYZ(k, red.r * shadow, red.g * shadow, red.b * shadow);
+    }
+  }
+  fabric.setAttribute("color", tint);
+  fabric.computeVertexNormals();
+  const wool = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, side: T.DoubleSide });
+  wool.onBeforeCompile = silk.onBeforeCompile;
+  const wrap = new T.Mesh(fabric, wool);
+  wrap.castShadow = wrap.receiveShadow = true;
+  return wrap;
 }
 function scarf(bones) {
-  let cloth = [];
-  let geometry = new T.TorusGeometry(0.099, 0.024, 12, 68);
-  for (let i = 0; i < 3; i++) {
-    let loop = new T.Mesh(geometry, silk);
-    loop.castShadow = true;
-    loop.position.y = 0.018 - 0.024 * i;
-    loop.rotation.set(pi / 2 - 0.08 * i, (i - 1) * 0.175, 0);
-    loop.scale.set(1.03 + i * 0.11, 0.87 + 0.11 * i, 0.97);
-    bones.neck.add(loop);
-  }
+  const cloth = [];
+  bones.neck.add(collar());
   for (let s of [0, 1]) {
     let plane = new T.PlaneGeometry(1, 1, 34, 8);
     let tail = new T.Mesh(plane, silk);
@@ -228,6 +261,20 @@ function scarf(bones) {
           silkPoint(sample, s, u, v, t, speed, turn, tilt, menu, airflow);
           att.setXYZ(i, sample.x, sample.y, sample.z);
         }
+      // Both strands emerge from the folds at the back. Keep the seam
+      // inside the cowl through menu gusts, flight and a ragdoll fall.
+      for (let row = 0; row <= 8; row++) {
+        const k = row * 35;
+        const y = (row / 8 - 0.5) * 0.098;
+        const x = menu ? -0.038 : 0.038;
+        att.setXYZ(k, x, y, -0.046);
+        att.setXYZ(
+          k + 1,
+          lerp(x, att.getX(k + 1), 0.76),
+          lerp(y, att.getY(k + 1), 0.8),
+          lerp(-0.046, att.getZ(k + 1), 0.73),
+        );
+      }
       att.needsUpdate = true;
       g.computeVertexNormals();
     }

@@ -7,7 +7,8 @@ import jaw from "../../assets/textures/revised/jaw.png";
 import beast from "../../assets/textures/revised/beast.png";
 import attack from "../../assets/textures/revised/attack.png";
 import revised from "../../assets/textures/revised/faces.png";
-import rider from "../../assets/textures/cast/rider.png";
+import mikasa from "../../assets/textures/cast/mikasa.png";
+import mikasaFace from "../../assets/textures/cast/mikasa-face.png";
 import faces from "../../assets/textures/cast/portraits.png";
 import horizon from "../../assets/textures/ward/horizon.png";
 import facade from "../../assets/textures/ward/stonework.png";
@@ -31,7 +32,8 @@ const sources = {
   beast,
   attack,
   revised,
-  rider,
+  mikasa,
+  mikasaFace,
   faces,
   horizon,
   facade,

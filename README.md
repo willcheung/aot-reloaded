@@ -2,9 +2,9 @@
 
 [Play in your browser](https://aot-reloaded.vibecodingdad.com/) · [Gameplay preview](https://vibecodingdad.com/static/images/projects/aot-reloaded.mp4) · [Field guide](docs/playing.md) · [Run locally](#run-locally)
 
-Defend the bell in Vesper Ward, hunt seven Titans or race through the trees of Elderwood. This single-player Three.js fan game works with a mouse and keyboard, touch controls or a gamepad.
+Play as Mikasa Ackerman. Defend the bell in Vesper Ward, hunt seven Titans or race through the trees of Elderwood. This single-player Three.js fan game works with a mouse and keyboard, touch controls or a gamepad.
 
-[![A scout on the rooftops of Vesper Ward faces the Attack Titan](web/rooftop.webp)](https://aot-reloaded.vibecodingdad.com/)
+[![Mikasa faces the Attack Titan above the rooftops of Vesper Ward](web/rooftop.webp)](https://aot-reloaded.vibecodingdad.com/)
 
 ## Your first flight
 
@@ -29,7 +29,7 @@ Choose **Scout hunt → Elderwood → Daylight** for an untimed run. Pick a port
 | [Titan clash](docs/playing.md#titan-clash) | Choose your Titan and opponent from 42 possible matchups. | Pick War Hammer, press **R** and draw a shape in the [Forge](docs/playing.md#make-a-custom-war-hammer-creation). Equip it and press **Space** to cast it. |
 | [Flight trial](docs/playing.md#flight-trial) | Fly through 20 gates. Beat your own ghost or go for gold in 18 seconds. | Hold **Space** and **W**, then tap **J** as a gate turns gold. Steer through the feathers for extra speed. |
 
-**Inspect the cast.** From the title screen, press **I**, then **S**, then **4** to watch all nine street Titans run together. Drag to orbit, scroll to zoom and press **Space** to pause a stride. The [character viewer guide](docs/playing.md#inspect-the-characters) also covers the seven bosses and the scout’s moves.
+**Inspect the cast.** Press **I** on the title screen. Choose **Mikasa** to see her up close, then **Cyclone** to watch the spin. Press **L** for half speed or **Space** to pause and drag to orbit. Choose **Swarm → Group** to see all nine street Titans run together. [More viewer controls](docs/playing.md#inspect-the-characters)
 
 ## Controls at a glance
 

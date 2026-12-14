@@ -24,6 +24,16 @@ export function resetFlight(p) {
     look: 0,
     bank: 0,
     pull: 0,
+    pullRate: 0,
+    weightRate: 0,
+    descent: 0,
+    flinchRate: 0,
+    sleeve: 0,
+    glove: 0,
+    counter: 0,
+    trailingFoot: 0,
+    shoulderLoad: 0,
+    flinch: 0,
     reach: 0,
     lead: 0,
     accelerate: 0,
@@ -109,6 +119,22 @@ export function strokeTime(a) {
   return a.double && a.age > 2 * first ? a.age - 3 * first : a.age - first;
 }
 
+// A critically damped response keeps position *and velocity* continuous
+// across a release or a quick re-hook. Integrate on the fixed game clock so
+// a replay, a missed render and a high refresh display see the same pose.
+function response(f, angle, speed, target, rate, dt) {
+  const offset = f[angle] - target;
+  const slope = f[speed] + rate * offset;
+  const drag = Math.exp(-rate * dt);
+  f[angle] = target + (offset + slope * dt) * drag;
+  f[speed] = (f[speed] - rate * slope * dt) * drag;
+}
+function lineResponse(f, attached, dt) {
+  response(f, "pull", "pullRate", attached ? 1 : 0, attached ? 29 : 19, dt);
+  f.sleeve = lerp(f.sleeve, f.pull, decay(20, dt));
+  f.glove = lerp(f.glove, f.sleeve, decay(17, dt));
+}
+
 export function advanceFlight(p, e, dt) {
   const f = p.flightState,
     v = p.vel;
@@ -132,7 +158,8 @@ export function advanceFlight(p, e, dt) {
   if (p.land && !f.skim) {
     // Capture the last descent frame. Once grounded, vertical speed is
     // zero and the normal flight controller releases its brace rapidly.
-    if (!f.unplant || f.landing > p.land) f.approach = { drop: p.drop, prepare: p.prepare, age: p.dropAge };
+    if (!f.unplant || f.landing > p.land)
+      f.approach = { drop: f.descent, prepare: p.prepare, age: p.dropAge };
     f.landing = p.land;
     f.unplant = 1;
   } else if (f.unplant > 0) {
@@ -163,7 +190,9 @@ export function advanceFlight(p, e, dt) {
   const air = p.ground && !p.pass ? 0 : 1;
   const along = v.x * Math.sin(f.yaw) - v.z * Math.cos(f.yaw);
   const reach = p.cable === "roof" ? +!!p.roof[0] - +!!p.roof[1] : p.dir;
-  const side = p.cable ? reach || -Math.sign(Math.sin(p.phase)) || 1 : f.reach;
+  // With two roof anchors the last leading arm stays in front. Running
+  // phase keeps advancing in the controller, even during a long swing.
+  const side = p.cable ? reach || Math.sign(f.lead) || -Math.sign(Math.sin(p.phase)) || 1 : f.lead;
   const wind = f.wind;
   wind[0].lerp(v, decay(24, dt));
   wind[1].lerp(wind[0], decay(13, dt));
@@ -180,7 +209,11 @@ export function advanceFlight(p, e, dt) {
   // underneath a slide or spin the knees as it blends out.
   f.strideSpeed = air || p.skate ? f.strideSpeed * Math.exp(-dt * 14) : Math.min(10.3, Math.hypot(v.x, v.z));
   f.gait += f.strideSpeed * dt * 1.49;
-  f.weight = lerp(f.weight, air, decay(air ? 12 : 13, dt));
+  response(f, "weight", "weightRate", air, air ? 21 : 24, dt);
+  f.weight = sat(f.weight);
+  // Carry the current arm spread for a moment when a fresh hook or
+  // boost interrupts a fall. The physics and input remain instantaneous.
+  f.descent = lerp(f.descent, p.drop || 0, decay(36, dt));
   const pace = sat(f.strideSpeed / 9) * (1 - air);
   f.accelerate = lerp(f.accelerate, clamp((pace - f.run) * 1.65, -1, 1), decay(11, dt));
   f.run = lerp(f.run, pace, decay(air ? 8 : 15, dt));
@@ -195,10 +228,14 @@ export function advanceFlight(p, e, dt) {
   f.lift = lerp(f.lift, clamp(v.y / 16, -1, 1), decay(9, dt));
   f.burst = lerp(f.burst, p.dash ? 1 : 0, decay(p.dash ? 22 : 8, dt));
   f.bank = lerp(f.bank, clamp(p.lean * 0.82 - f.turn * 0.09, -1, 1), decay(10, dt));
-  f.pull = lerp(f.pull, p.cable ? 1 : 0, decay(p.cable ? 14 : 9, dt));
+  lineResponse(f, !!p.cable, dt);
+  response(f, "flinch", "flinchRate", (p.stun || 0) * 2.4, 35, dt);
+  f.shoulderLoad = lerp(f.shoulderLoad, f.bankLoad, decay(15, dt));
+  f.counter = lerp(f.counter, f.bank, decay(9, dt));
   f.lead = lerp(f.lead, side, decay(18, dt));
   f.reach = lerp(f.reach, f.lead, decay(16, dt));
   f.foot = lerp(f.foot, f.reach, decay(10, dt));
+  f.trailingFoot = lerp(f.trailingFoot, f.foot, decay(12, dt));
   const onLine = p.cable === "titan" && !p.pass;
   f.brace = lerp(f.brace, onLine ? smooth((9 - p.dist) / 5) : 0, decay(12, dt));
   // Load the back shoulder before committing to the pass. Maintain

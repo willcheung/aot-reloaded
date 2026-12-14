@@ -96,7 +96,15 @@ async function check(b, width, height, device) {
     else await key.press("6");
     await frame();
     assert.equal(await pressed("studyScout"), "true");
-    assert.equal(await p.innerText("#studyName").then((s) => s.toLowerCase()), "knockdown");
+    assert.equal(await p.textContent("#studyName"), "Mikasa Ackerman");
+    assert.equal(await pressed("scoutFace"), "true");
+    await box("#scoutBody");
+    if (touch) await click("#scoutBody");
+    else if (pad) await trigger(10);
+    else await key.press("c");
+    await frame();
+    assert.equal(await pressed("scoutBody"), "true");
+    assert.equal(await pressed("scoutFace"), "false");
     assert.equal(await p.locator("#rooftops").isVisible(), false);
     for (const [i, id] of ["fullBody", "portrait", "perform", "groupRun", "fallPose"].entries()) {
       if (touch) await click("#" + id);
@@ -164,6 +172,9 @@ async function check(b, width, height, device) {
     assert.equal(await p.locator("#rooftops").isVisible(), true);
     await click("#studyScout");
     await frame();
+    await click("#studyLeft");
+    await frame();
+    assert.equal(await p.textContent("#studyName"), "Knockdown");
     await click("#studyLeft");
     await frame();
     assert.equal(await p.textContent("#studyName"), "Hard landing");

@@ -118,7 +118,7 @@ async function build() {
           '<meta property="og:title" content="Attack on Titan Reloaded">',
           '<meta property="og:description" content="Grapple from the rooftops, defend the bell, or race through Elderwood. Play this unofficial 3D fan game in your browser.">',
           '<meta property="og:image" content="https://aot-reloaded.vibecodingdad.com' + social + '">',
-          '<meta property="og:image:alt" content="A scout facing the Attack Titan above Vesper Ward">',
+          '<meta property="og:image:alt" content="Mikasa facing the Attack Titan above Vesper Ward">',
           '<meta name="twitter:card" content="summary_large_image">',
           "</head>",
         ].join("\n"),

@@ -1,5 +1,6 @@
 import { Quaternion } from "three";
 import { articulateArms, setKnees } from "./anatomy.mjs";
+import { animateHead } from "./scout-detail.mjs";
 import { streamers } from "../game/slipstream.mjs";
 import { footwork, clearGround } from "./footwork.mjs";
 import { balancePose, setAnkle } from "./acrobatics.mjs";
@@ -19,18 +20,19 @@ function stride(m, t, p, f) {
   const pace = f?.run ?? 0,
     run = sin(phase) * pace;
   const lean = p.lean ?? 0,
-    hit = p.hit ?? 0;
+    hit = f?.flinch ?? p.hit ?? 0;
   const drive = f?.accelerate ?? 0,
     shift = f?.shift ?? 0;
   hips.position.copy(hips.userData.rest);
-  hips.position.x -= 0.038 * shift + 0.019 * pace * cos(phase - 0.24);
+  const sway = sin(0.94 * t) * (1 - pace);
+  hips.position.x -= 0.038 * shift + 0.019 * pace * cos(phase - 0.24) + 0.007 * sway;
   hips.position.y += -0.018 - pace * (0.096 + 0.047 * cos(phase * 2 - 4.61));
   joint(
     hips,
     1,
     0.21 * pace - 0.25 * hit + 0.135 * drive,
     -0.11 * run + 0.103 * (1 - pace),
-    0.13 * lean - 0.045 * run + shift * 0.112,
+    0.13 * lean - 0.045 * run + shift * 0.112 + 0.014 * sway,
   );
   joint(spine, 1, 0.032 + breath * 0.016, -0.18 * (1 - pace) + 0.164 * pace * sin(phase - 0.21), 0.031);
   joint(
@@ -38,14 +40,14 @@ function stride(m, t, p, f) {
     1,
     -0.043 + sin(t * 2.07 - 0.43) * 0.011 + 0.09 * pace,
     0.153 * pace * sin(phase - 0.41) - 0.064 * (1 - pace) - shift * 0.145,
-    -0.026 + shift * 0.105,
+    -0.026 + shift * 0.105 - 0.021 * sway,
   );
   joint(neck, 1, -0.086 * pace, 0.095 - lean * 0.17, -0.033);
   joint(
     head,
     1,
     -0.07 - 0.086 * pace + cos(1.47 * t) * 0.031,
-    0.04 + 0.076 * sin(t * 0.81) + lean * 0.086 - shift * 0.196,
+    0.04 + 0.076 * sin(t * 0.81) + lean * 0.086 - shift * 0.196 + 0.21 * (f?.look || 0),
     -lean * 0.1 - shift * 0.107,
   );
   for (const b of m.sides) {
@@ -82,9 +84,13 @@ function flight(m, t, f, w) {
   const { hips, spine, chest, neck, head } = m.bones;
   const { pull, foot, reach, lift, rush, burst, brace, look } = f;
   const bank = f.bank + 0.26 * (f.bankLoad || 0);
-  const wave = sin(4.5 * t) + 0.47 * sin(7.32 * t);
+  // Follow the actual swing. The nearer knee rises as the line takes
+  // weight. The free leg and hand continue through the old plane of travel.
+  const turn = f.bank - f.counter;
+  const drag = f.shoulderLoad - f.bankLoad;
+  const wave = 0.46 * sin(4.5 * t) + 0.22 * sin(7.32 * t);
   const { gather: set, lineLoad: load, lineBrake: brake } = f;
-  const pitch = 0.36 + 0.78 * rush - 0.32 * lift + 0.19 * burst - 0.21 * brace;
+  const pitch = 0.36 + 0.74 * rush - 0.32 * lift + 0.19 * burst - 0.21 * brace - 0.14 * load;
   const side = reach * pull;
   const windup = f.prep || 0;
   const gather = Math.abs(windup);
@@ -106,22 +112,26 @@ function flight(m, t, f, w) {
     chest,
     w,
     -0.1 + 0.09 * lift - 0.07 * burst,
-    0.23 * side + 0.21 * bank + 0.08 * look,
-    -0.11 * bank - 0.05 * wave,
+    0.23 * side + 0.21 * bank + 0.08 * look + 0.22 * turn - 0.12 * drag,
+    -0.11 * bank - 0.05 * wave - 0.15 * turn,
   );
   joint(neck, w, -0.34 * pitch - 0.18 * lift, 0.14 * look + 0.19 * bank - 0.06 * side, -0.14 * bank);
   joint(
     head,
     w,
     -0.4 * pitch + 0.051 * sin(4.5 * t - 0.54) - 0.17 * lift + 0.18 * brace,
-    0.49 * look + 0.34 * bank - 0.052 * reach,
+    0.53 * look + 0.34 * bank - 0.052 * reach - 0.17 * turn,
     -0.21 * bank,
   );
   for (const limb of m.sides) {
     const s = limb.s;
     const draw = 0.5 + 0.5 * s * foot;
+    const heel = 0.5 + 0.5 * s * f.trailingFoot;
     const lead = 0.5 + 0.5 * s * reach;
-    const trail = sin(t * 4.7 + s * 0.81);
+    const trail = 0.52 * sin(t * 4.7 + s * 0.81) + s * 0.54 * f.shoulderLoad;
+    const counter = s * (0.23 * turn + 0.18 * drag);
+    const unload = f.sleeve - pull,
+      wrist = f.glove - f.sleeve;
     const hook = pull * lead;
     const flare = pull * (1 - lead);
     legs(
@@ -129,16 +139,17 @@ function flight(m, t, f, w) {
       w,
       -0.195 -
         0.11 * burst +
-        draw * (1.09 + 0.43 * brace + 0.17 * wave + 0.34 * set - 0.42 * load + 0.22 * brake) +
+        draw * (1.09 + 0.43 * brace + 0.17 * wave + 0.34 * set + 0.13 * load + 0.22 * brake) -
+        (1 - draw) * (0.23 * load + 0.13 * brake) +
         0.2 * lift +
         0.093 * trail,
       0.33 +
-        draw * (1.01 + 0.32 * brace - 0.35 * load + 0.17 * sin(t * 4.49 - 0.64)) +
+        heel * (1.01 + 0.32 * brace + 0.16 * load + 0.11 * sin(t * 4.49 - 0.64)) +
         0.22 * set +
         0.16 * trail -
         0.09 * burst,
-      0.165 + 0.15 * draw + 0.088 * s * bank + 0.076 * set,
-      0.47 + 0.22 * rush - 0.21 * draw - 0.11 * trail,
+      0.165 + 0.15 * draw + 0.088 * s * f.counter + 0.076 * set,
+      0.47 + 0.22 * rush - 0.21 * heel - 0.11 * trail + 0.09 * wrist,
       -0.093 - 0.18 * draw,
     );
     armPose(
@@ -148,17 +159,21 @@ function flight(m, t, f, w) {
         0.17 * rush +
         hook * (2.36 - 0.83 * brace - 0.25 * load + 0.44 * brake) +
         0.095 * trail -
-        0.31 * burst,
-      0.82 + 0.18 * s * bank - 0.48 * hook + 0.34 * flare - 0.26 * burst + 0.19 * set,
+        0.31 * burst +
+        counter * (1 - lead) -
+        0.23 * flare * load,
+      0.72 + 0.18 * s * bank - 0.39 * hook + 0.3 * flare - 0.26 * burst + 0.19 * set - 0.15 * unload,
       0.46 +
         0.19 * set +
         hook * (0.22 + 0.76 * brace + 0.25 * load - 0.22 * brake) +
         0.12 * wave +
-        0.18 * burst,
+        0.18 * burst +
+        0.42 * unload * lead +
+        0.22 * (1 - lead) * brake,
       (-0.29 + 0.55 * load) * hook + 0.24 * flare + 0.12 * bank * s,
       -0.49 * hook + 0.21 * flare,
-      0.81 + 0.37 * hook + 0.11 * trail + 0.26 * brake,
-      -0.21 + 0.68 * hook + 0.09 * burst,
+      0.81 + 0.37 * hook + 0.11 * trail + 0.26 * brake + 0.3 * wrist,
+      -0.21 + 0.68 * lead * f.glove + 0.09 * burst + 0.13 * counter,
       0.12,
     );
   }
@@ -265,7 +280,8 @@ export function scoutPose(m, t, p = {}) {
   const approach = f?.approach;
   const hold = approach ? f.unplant * (1 - smooth((f.landing - 0.108) / 0.1)) : 0;
   const prepare = hold ? p.prepare + (approach.prepare - p.prepare) * hold : p.prepare;
-  const fall = hold ? p.drop + (approach.drop - p.drop) * hold : p.drop || 0;
+  const descent = f?.descent ?? p.drop ?? 0;
+  const fall = hold ? descent + (approach.drop - descent) * hold : descent;
   const drop = fall * (1 - action * (1 - smooth(prepare || 0)));
   const age = f?.descentAge ?? p.dropAge;
   const dropAge = hold ? age + (approach.age - age) * hold : age;
@@ -286,6 +302,7 @@ export function scoutPose(m, t, p = {}) {
   setKnees(m);
   matchContact(m, p);
   clearGround(m, p);
+  animateHead(m, t, f, p.land);
   m.scarf?.(
     t,
     max(air * 0.4, sat(speed / 35)),

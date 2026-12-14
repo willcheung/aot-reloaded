@@ -85,6 +85,7 @@ async function profile(b, width, height, low) {
   await click("#fallPose");
   await report("rooftops");
   await click("#studyScout");
+  await click("#fallPose");
   await report("knockdown");
   await click("#perform");
   await report("cyclone");

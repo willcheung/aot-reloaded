@@ -2,6 +2,12 @@
 
 These timings refer to the optional [flight comparison](../../studio/README.md#historical-comparisons).
 
+## Mikasa in the current game
+
+The [head model](../../src/characters/mikasa.js) uses a separate face texture and four sets of moving hair strands. [Head motion](../../src/animation/scout-detail.mjs) uses the same velocity history as the scarf. Only the body joints are stored in a Flight Trial ghost, so earlier runs still play back.
+
+In the supplied gameplay clip around 2:02, the scout folds one knee as the line tightens. The hip leads the turn, and the free arm catches up. To see that sequence in the game, launch from the terrace, steer across the line and release it. The [flight controller](../../src/game/flight.mjs) lets the shoulder, elbow and wrist relax in order. On landing, the knees take the weight while the hands swing clear of the roof.
+
 ## What to watch
 
 | Time | Shot | Detail |

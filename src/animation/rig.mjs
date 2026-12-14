@@ -38,6 +38,15 @@ export function rig(id, slot = 0, detail = false) {
     chest = joint("chest", spine, 0, rib);
   const throat = joint("neck", chest, 0, neck, 0),
     head = joint("head", throat, 0, chin - H * 0.37, H * 0.08);
+  if (detail && id === "rider") {
+    for (const bone of [
+      joint("fringe", head, 9, 32, 59),
+      joint("bobLeft", head, -50, 69, 19),
+      joint("bobRight", head, 50, 69, 19),
+      joint("napeLocks", head, 0, 70, -57),
+    ])
+      bone.userData.cosmetic = true;
+  }
   if (id === "jaw") joint("mandible", head, 0, 201, 14);
   if (p.normal) {
     joint("mandible", head, 0, chin * 0.59, H * 0.23);

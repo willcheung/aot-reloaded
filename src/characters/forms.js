@@ -1,4 +1,5 @@
 import { swarmBody } from "./swarm-body.js";
+import { eyelids, mikasaHead } from "./mikasa.js";
 import { swarmHead } from "./swarm-head.js";
 import { streetMaterial } from "./swarm-skin.js";
 import { groom } from "./groom.js";
@@ -44,8 +45,10 @@ function portraitMat(map, faceMap) {
   const key = map;
   if (atlasMaterial.has(key)) return atlasMaterial.get(key);
   let m = new T.MeshStandardMaterial({ map, roughness: 0.74, metalness: 0.025 });
+  if (map === textures.mikasa) m.userData.eyelid = { value: 0 };
   m.onBeforeCompile = (shader) => {
     shader.uniforms.faces = { value: faceMap };
+    shader.uniforms.closeEye = m.userData.eyelid ?? { value: 0 };
     shader.uniforms.grainMap = { value: grain() };
     shader.uniforms.eyeLight = {
       value:
@@ -77,7 +80,7 @@ function portraitMat(map, faceMap) {
       );
     shader.fragmentShader =
       `
- uniform sampler2D faces;uniform float eyeLight;
+ uniform sampler2D faces;uniform float eyeLight;uniform float closeEye;
  uniform sampler2D grainMap;
  varying vec3 vRest;
  varying vec3 vAxis;
@@ -90,7 +93,15 @@ function portraitMat(map, faceMap) {
           "#include <map_fragment>",
           `
  vec3 surface=mix(texture2D(map,vMapUv).rgb,texture2D(map,vB.xy).rgb,smoothstep(-.31,.31,-vB.z));
- if(vFace.z>1.5){
+ if(vFace.z>2.5){
+   // Cool blue-black cut, with a broad highlight swept along each lock.
+   float x=vFace.x+.17*sin(7.*vFace.y+vFace.x*.29);
+   float band=1.-smoothstep(.24,1.6,fwidth(x));
+   float fibres=.48*sin(2.6*x)+.26*cos(5.8*x)+.26*sin(9.7*x);
+   float h=(vFace.y-.345-.018*sin(.7*x)-.007*cos(x*1.9))*11.;
+   surface=vec3(.016,.017,.022)*(1.+.53*band*fibres+.22*cos(x*.78))
+      +vec3(.051,.055,.074)*exp(-h*h)*(.65+.51*band*fibres);
+ }else if(vFace.z>1.5){
    // Long dark hair has its own curved UV field. Filter out the narrow
    // highlights when a lock gets smaller than a pixel in play.
    float x=vFace.x+.22*sin(6.5*vFace.y+vFace.x*.24);
@@ -100,6 +111,7 @@ function portraitMat(map, faceMap) {
    surface=vec3(.019,.0144,.0142)*(1.+.52*band*strand+.21*cos(x*.77))
      +vec3(.029,.024,.026)*sheen*(.72+.52*band*strand);
  }else if(vFace.z>.001)surface=mix(surface,texture2D(faces,vFace.xy).rgb,vFace.z);
+ ${eyelids}
  // Fine detail is mapped in bind space. It stays fixed to the skin even
  // where the two painted views meet, including the shoulders and elbows.
  vec3 weights=vAxis*vAxis;
@@ -214,10 +226,16 @@ export function makeFigure(id, slot = 0) {
     cat = id === "jaw",
     ape = id === "beast";
   const updated = p.revised !== undefined,
-    faceMap = p.normal ? textures.swarmFaces : updated ? textures.revised : textures.faces;
+    faceMap = p.normal
+      ? textures.swarmFaces
+      : rider
+        ? textures.mikasaFace
+        : updated
+          ? textures.revised
+          : textures.faces;
   const map = p.normal ? faceMap : textures[p.map],
     height = p.normal ? null : relief(map),
-    portrait = p.normal ? null : relief(faceMap),
+    portrait = p.normal || rider ? null : relief(faceMap),
     { width: tw, height: th } = map.image;
   const { front, back, top, bottom, face, head: H } = p;
   const [chin, neck, shoulder, rib, waist, hip, seat, elbow, wrist, knee, ankle] = p.joints;
@@ -319,6 +337,11 @@ export function makeFigure(id, slot = 0) {
       push(x, y, z, 0, 0, 0, 0, c, 0, 0, 0, shadow, attach);
       return;
     }
+    if (rider && ty < 178) {
+      // Neck between the jaw and scarf. Never project a second face here.
+      const shade = 0.5 + 0.28 * smooth((y - 149) / 28);
+      return push(x, y, z, front, 170, back, 150, c, 872 + tx * 2, 749 + (y - 153) * 2, 1, shade, attach);
+    }
     let fx = front + tx,
       bx = back - tx + bias,
       by = ty;
@@ -359,8 +382,8 @@ export function makeFigure(id, slot = 0) {
       : [
           [chin - H * 0.85, N * 0.7, N * 0.78, 0],
           [chin - H * 0.27, N, N, 2],
-          [neck, N * (rider ? 1.43 : 1.11), N * (rider ? 1.31 : 1.05), 0],
-          [collar, S * (id === "attack" ? 0.896 : 0.84), P * 0.45, 0],
+          [neck, N * 1.11, N * 1.05, 0],
+          [collar, S * (rider ? 0.68 : id === "attack" ? 0.896 : 0.84), P * 0.45, 0],
           [shoulder, S, P * 0.52, 0],
           [pec, P, P * 0.58, 0],
           [rib, R, R * 0.57, 0],
@@ -433,8 +456,10 @@ export function makeFigure(id, slot = 0) {
     const emit = (x, y, z, fx, fy, strength, shade, attach, hair = 0) =>
       push(x, y, z, 0, 0, 0, 0, 0, fx, fy, hair ? -hair : strength, shade, attach);
     swarmHead({ p, sweep, emit, bones: table });
+  } else if (rider) {
+    mikasaHead({ p, sweep, push, bones: table });
   } else {
-    let faceData = rider ? [0.88 * H, 83, 128, 153, 0.28, 0.71] : skulls[id];
+    const faceData = skulls[id];
     const [fw, eyes, mouth, gy, pr, jaw] = faceData;
     const topH = top + 2;
     const headRows = [
@@ -456,11 +481,11 @@ export function makeFigure(id, slot = 0) {
         v = z + c * d,
         q = x / H,
         xa = Math.abs(q);
-      let eye = cat ? 0.615 : rider ? 0.51 : face === 7 ? 0.49 : 0.53,
-        mt = cat ? 0.824 : rider ? 0.814 : 0.805;
+      let eye = cat ? 0.615 : face === 7 ? 0.49 : 0.53,
+        mt = cat ? 0.824 : 0.805;
       let ty =
         t < eye
-          ? lerp(rider ? top : 10, eyes, t / eye)
+          ? lerp(10, eyes, t / eye)
           : t < mt
             ? lerp(eyes, mouth, (t - eye) / (mt - eye))
             : lerp(mouth, gy, (t - mt) / (1 - mt));
@@ -476,7 +501,7 @@ export function makeFigure(id, slot = 0) {
       let mandible = 0.11 * bump(q, t, 0, 0.93, 0.42, 0.052);
       if (cat || ape) lips += (cat ? 0.054 : 0.139) * bump(q, t, 0, 0.75, 0.75, 0.154);
       v += sc * H * (nose + brow + socket + cheek + lips + mandible);
-      let blend = rider ? 0 : smooth((c - 0.07) / 0.53) * smooth((t - 0.065) / 0.214);
+      let blend = smooth((c - 0.07) / 0.53) * smooth((t - 0.065) / 0.214);
       if (face === 7 || face === 6) blend *= smooth((t - 0.18) / 0.14);
       if (cat) blend = smooth((c + 0.06) / 0.44) * smooth((t - 0.29) / 0.122);
       let depth = blend ? portrait(px, py) : height(front + x * 0.93, y);
@@ -505,8 +530,8 @@ export function makeFigure(id, slot = 0) {
         x,
         y,
         v,
-        height.inset(front + x * 0.934, rider ? ty : y, front),
-        rider ? ty : y,
+        height.inset(front + x * 0.934, y, front),
+        y,
         height.inset(back - x * 0.91, y, back),
         y,
         c,
@@ -954,7 +979,7 @@ export function makeFigure(id, slot = 0) {
     const [x, y, z] = start,
       [ex, ey, ez] = end;
     // Each tapered lock samples a different strip of the supplied hair or mane.
-    const origin = rider ? 0 : 2 * 443.5 + 198 + (rand() - 0.5) * 44;
+    const origin = 2 * 443.5 + 198 + (rand() - 0.5) * 44;
     sweep(
       7,
       10,
@@ -985,26 +1010,26 @@ export function makeFigure(id, slot = 0) {
           c,
           tu,
           tv,
-          rider ? 0 : 0.79,
+          0.79,
           color * (0.87 + 0.37 * Math.sin(t * pi)),
           [attach],
         );
       },
     );
   }
-  if (rider || id === "armored") {
-    let count = rider ? 79 : 139;
+  if (id === "armored") {
+    const count = 139;
     for (let i = 0; i < count; i++) {
-      let a = (rand() - 0.5) * (rider ? 3.65 : 3.71),
+      let a = (rand() - 0.5) * 3.71,
         xx = Math.sin(a),
         zz = -Math.cos(a),
         elevation = rand();
-      let reach = rider ? 0.86 : 1.07;
+      const reach = 1.07;
       let y1 = top + ht * (0.108 + elevation * 0.29);
-      let y2 = top + ht * (rider ? 0.48 + rand() * 0.23 : 0.29 + rand() * 0.26);
+      let y2 = top + ht * (0.29 + rand() * 0.26);
       let bright = 0.66 + 0.44 * rand();
       let tx = xx * H * 0.74,
-        ty = top + ht * (rider ? 0.22 : 0.15);
+        ty = top + ht * 0.15;
 
       let endA = a + (rand() - 0.5) * 0.36;
       let startR = H * (0.64 + elevation * 0.31);
@@ -1078,38 +1103,6 @@ export function makeFigure(id, slot = 0) {
         1.37,
       );
     }
-  }
-  if (rider) {
-    // Braided bun.
-    sweep(
-      38,
-      24,
-      [
-        [0, 1],
-        [1, 1],
-      ],
-      (_, u, c, t, a) => {
-        let r = H * (0.782 + 0.048 * Math.sin(9 * a + t * 5) + 0.036 * Math.cos(22 * t)) * Math.sin(t * pi);
-        let x = u * r,
-          y = top + ht * (0.17 + t * 0.58),
-          z = -1.12 * H + c * r;
-        push(
-          x,
-          y,
-          z,
-          back + x * 0.67,
-          top + 48 + 41 * t,
-          back - x * 0.93,
-          top + ht * (0.19 + 0.58 * t),
-          c,
-          0,
-          0,
-          0,
-          0.93,
-          [head],
-        );
-      },
-    );
   }
   if (["attack", "beast"].includes(id)) {
     for (let s of [-1, 1]) {

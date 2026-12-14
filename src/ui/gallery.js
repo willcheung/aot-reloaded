@@ -118,12 +118,17 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
     highlight();
   }
   function halfSpeed() {
-    if (view !== 4 && !stage.scout) return;
+    if (stage.rest || (view !== 4 && !stage.scout)) return;
     slow = !slow;
     highlight();
   }
   function highlight() {
     hint(document.body.classList.contains("controller"));
+    for (const [i, key] of ["scoutFace", "scoutBody"].entries()) {
+      $(key).hidden = !stage.scout;
+      $(key).setAttribute("aria-pressed", stage.rest === (i ? "body" : "face"));
+    }
+    $("halfSpeed").hidden = $("replayFall").hidden = !!stage.rest;
     $("studyGrip").hidden = !hasGrip();
     $("studyGrip").setAttribute("aria-pressed", !!stage.grip);
     $("viewerHints").hidden = view === 4 || !!stage.scout;
@@ -131,7 +136,10 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
     $("halfSpeed").setAttribute("aria-pressed", slow);
     for (const [i, key] of sites.entries()) $(key).setAttribute("aria-pressed", i === site);
     for (let [i, key] of modes.entries())
-      $(key).setAttribute("aria-pressed", !stage.grip && i === (stage.scout ? stage.demo : view));
+      $(key).setAttribute(
+        "aria-pressed",
+        !stage.grip && !stage.rest && i === (stage.scout ? stage.demo : view),
+      );
   }
   function setReplayLabels(scout) {
     for (const dir of ["Left", "Right"]) {
@@ -145,15 +153,15 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
     button.setAttribute("aria-label", label);
     $("fallControls").setAttribute("aria-label", scout ? "Scout replay" : "Fall replay");
   }
-  function demonstrate(n = 4) {
+  function demonstrate(n, rest = n == null ? "face" : null) {
     active.clear();
-    stage = { scout: true, demo: n, clock: 0, yaw: 0, pitch: 0, zoom: 1 };
+    stage = { scout: true, demo: n ?? 4, rest, clock: 0, yaw: 0, pitch: 0, zoom: 1 };
     $("gallery").classList.add("scout");
     $("studyBosses").setAttribute("aria-pressed", "false");
     $("studySwarm").setAttribute("aria-pressed", "false");
     $("studyScout").setAttribute("aria-pressed", "true");
-    $("studyIndex").textContent = "Scout  ·  0" + (n + 1) + " / 05";
-    $("studyName").textContent = demos[n].name;
+    $("studyIndex").textContent = rest ? "Survey Corps" : "Mikasa  ·  0" + (n + 1) + " / 05";
+    $("studyName").textContent = rest ? "Mikasa Ackerman" : demos[n].name;
     $("groupRun").hidden = false;
     for (const [i, { node }] of buttons.entries()) {
       node.textContent = demos[i].button;
@@ -161,6 +169,7 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
     }
     for (const id of sites) $(id).hidden = true;
     setReplayLabels(true);
+    if (rest) $("fallControls").setAttribute("aria-label", "Inspect Mikasa");
     play(true);
     highlight();
   }
@@ -207,7 +216,10 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
     highlight();
   }
   function cycle(d) {
-    if (stage.scout) return demonstrate((stage.demo + d + demos.length) % demos.length);
+    if (stage.scout)
+      return demonstrate(
+        stage.rest ? (d === 1 ? 0 : demos.length - 1) : (stage.demo + d + demos.length) % demos.length,
+      );
     const n = swarm ? streetTitans.length : roster.length;
     const i = (index + d + n) % n;
     if (!swarm) select(i);
@@ -216,6 +228,20 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
   function collection(next = !swarm) {
     if (next !== swarm || stage.scout) reset(next ? street : boss, true, next);
   }
+  function portrait(rest) {
+    if (!stage.rest) return demonstrate(undefined, rest);
+    stage.rest = rest;
+    stage.zoom = 1;
+    stage.pitch = 0;
+    highlight();
+    onChange();
+  }
+  function cycleView() {
+    if (stage.scout) return portrait(stage.rest === "face" ? "body" : "face");
+    replay((site + 1) % sites.length);
+  }
+  $("scoutFace").addEventListener("click", () => portrait("face"));
+  $("scoutBody").addEventListener("click", () => portrait("body"));
   $("studyGrip").addEventListener("click", gripView);
   $("studyScout").addEventListener("click", () => demonstrate());
   $("studySwarm").addEventListener("click", () => collection(true));
@@ -234,7 +260,7 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
   }
   function tiltBy(amount) {
     const bias = stage.mode === 3 ? groupTilt(innerWidth / innerHeight) : 0;
-    const low = stage.mode === 1 ? -0.79 : -0.32;
+    const low = stage.mode === 1 || stage.rest ? -0.79 : -0.32;
     stage.pitch = clamp(stage.pitch + amount, low - bias, (bias ? 1.28 : 1.11) - bias);
   }
   surface.addEventListener(
@@ -287,7 +313,7 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
       const at = views.indexOf(stage.scout ? stage.demo : stage.grip ? 3 : view);
       if (tap(0) || tap(13)) switchMode(views[(at + 1) % views.length]);
       if (tap(12)) switchMode(views[(at + views.length - 1) % views.length]);
-      if (tap(10)) stage.grip ? gripView() : replay((site + 1) % sites.length);
+      if (tap(10)) stage.grip ? gripView() : stage.scout && !stage.rest ? replay() : cycleView();
       if (tap(8)) halfSpeed();
       if (tap(2) || tap(9)) play(paused);
       stage.yaw -= dt * (axes[0] || 0) * 2.72;
@@ -337,7 +363,7 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
         Digit6: () => {
           if (!ev.repeat) stage.scout ? collection(swarm) : demonstrate();
         },
-        KeyC: () => replay((site + 1) % sites.length),
+        KeyC: cycleView,
         KeyR: () => replay(),
         KeyL: halfSpeed,
         Space: () => play(paused),

@@ -186,7 +186,11 @@ A light blow can crack plaster or break a chimney. Heavier hits can tear off a r
 
 ## Inspect the characters
 
-From the title screen, press **I** then **6**, or choose **Inspect → Scout**. Press **1**, **2** or **3** for the three moves. Press **4** for a hard landing with health left or **5** for a knockout from the same hit. **L** toggles half speed, **Space** pauses, and **R** restarts the action. You can orbit and zoom while paused. On a gamepad, RT toggles the Scout tab, A changes the take, X pauses, View toggles half speed and the left stick button replays.
+Choose **Inspect → Mikasa** on the title screen or press **I**, then **6**. Switch between **Face** and **Full body** with **C**. Drag to orbit and scroll or pinch to zoom. Press **Space** to pause at any angle.
+
+Press **1** for Vault, **2** for Crosscut or **3** for Cyclone. Compare a hard landing (**4**) with a knockout from the same hit (**5**). During a replay, **L** toggles half speed and **R** restarts the action. **C** returns to the close-up.
+
+On a gamepad, RT toggles the Mikasa tab. Press the left stick to switch portrait views. A cycles through the five moves, X pauses and View toggles half speed. During a move, pressing the left stick restarts it.
 
 In the Titan viewer, switch between **Bosses** and **Swarm** with **S**. Drag to rotate, scroll or pinch to zoom, and press **Space** to pause or resume. Use the arrows to change Titans. Browsing the swarm leaves your boss selection intact.
 

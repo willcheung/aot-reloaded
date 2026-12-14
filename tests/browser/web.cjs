@@ -74,14 +74,14 @@ async function check(browser, base, mobile) {
       await page.waitForSelector("body[data-screen=panel]", { state: "attached" });
     }
     const count = (ext) => [...requests].filter((path) => ext.test(path)).length;
-    assert.equal(count(/\.(webp|png)$/), 18);
+    assert.equal(count(/\.(webp|png)$/), 19);
     assert.equal(count(/\.mp3$/), 2);
     assert.equal(count(/\.m4a$/), 0);
     assert.deepEqual(failures, []);
     console.log(
       "WEB",
       mobile ? "phone" : "desktop",
-      "menu, saved camera settings, fonts, 18 textures, stereo score and hunt passed",
+      "menu, saved camera settings, fonts, 19 textures, stereo score and hunt passed",
     );
   } finally {
     await ctx.close();

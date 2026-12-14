@@ -144,11 +144,17 @@ export function clearGround(m, p) {
   for (const side of m.sides) {
     const { arm, s } = side;
     propPoint(side, from);
-    if (from.y >= floor) continue;
+    // Start the deflection before contact. A hard clamp would instantly
+    // stop the downward swing and send the tip sideways on a deep landing.
+    const band =
+      0.135 + 0.24 * (p.compression || 0) * Math.sin(Math.PI * (p.land ? p.land / p.impactDuration : 0));
+    const gap = from.y - floor;
+    if (gap >= band) continue;
+    const clearance = Math.max(from.y, floor) + Math.max(0, band - Math.abs(gap)) ** 2 / (4 * band);
     arm.getWorldPosition(origin);
     from.sub(origin);
     const reach = from.length();
-    const lift = Math.min(reach * 0.96, floor - origin.y);
+    const lift = Math.min(reach * 0.96, clearance - origin.y);
     to.copy(from).setY(0);
     // When a sweep passes through vertical, projecting the tip straight
     // onto the roof can flip the shoulder by almost a half turn. Fade in

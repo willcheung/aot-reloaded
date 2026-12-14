@@ -1,15 +1,21 @@
 import * as T from "three";
+import { sockets, eyeShader } from "./swarm-gaze.mjs";
 
 // The street Titans have a painted face but no front/back body photographs.
 // A continuous peach colour field extends around the entire figure. Bands of
 // warm shadow, fine chalk grain and short hatch marks follow the skinned mesh.
 export function streetMaterial(p, faces, grainMap) {
+  const eye = sockets(p.face);
   const skin = new T.Color(p.skin),
     hair = new T.Color(p.hair);
   const mat = new T.MeshStandardMaterial({ map: faces, roughness: 0.88, metalness: 0 });
   mat.name = "Swarm · " + p.gait;
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
+      swLeft: { value: new T.Vector4(...(eye?.left ?? [0, 0, 1, 0])) },
+      swRight: { value: new T.Vector4(...(eye?.right ?? [0, 0, 1, 0])) },
+      swLids: { value: new T.Vector4(...(eye?.lids ?? [0, 0, 0, 0])) },
+      swGaze: { value: new T.Vector3(...(eye?.gaze ?? [0, 0, 0])) },
       swSkin: { value: skin },
       swHair: { value: hair },
       swGrain: { value: grainMap },
@@ -33,6 +39,7 @@ export function streetMaterial(p, faces, grainMap) {
       );
     shader.fragmentShader =
       `
+      ${eyeShader}
       uniform vec3 swSkin,swHair,swProfile;
       uniform sampler2D swGrain;
       varying vec3 swPaint,swRest,swAxis;
@@ -58,6 +65,7 @@ export function streetMaterial(p, faces, grainMap) {
       base*=1.+dot(chalk,vec3(.149,.078,.203))+dot(mottled,vec3(.163,.103,.275));
       base*=vec3(1.,.98,.951)+vec3(.17,-.038,-.119)*mottled.z;
       vec3 painted=texture2D(map,swPaint.xy).rgb;
+      if(swGaze.z>0.) painted=streetEyes(painted,swPaint.xy);
       vec3 paper=swSkin/vec3(.74,.355,.184);
       painted*=mix(vec3(1.),paper,.66);
       vec3 pigment=mix(base,painted*1.13,inkMask);

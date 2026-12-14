@@ -36,6 +36,40 @@ export function scoutStudy(stage) {
   }
   return g;
 }
+// The inspection lens follows the actual playing model and its moving
+// skull. Stay above the roof when the viewer drags below the horizon.
+export function scoutPortrait(hero, stage, cam, key) {
+  const portrait = stage.rest === "face";
+  const aim = hero.root.position.clone();
+  if (portrait) {
+    hero.bones.head.getWorldPosition(aim);
+    aim.y += 0.018;
+    aim.z += 0.019;
+  } else aim.y += 0.846;
+  const span = portrait ? 0.575 : 2.98;
+  const range = (span * Math.max(1, (portrait ? 0.61 : 0.82) / cam.aspect)) / stage.zoom;
+  const yaw = stage.yaw + (portrait ? 0.074 : 0.192);
+  const pitch = clamp(
+    stage.pitch + (portrait ? 0.025 : 0.068),
+    Math.asin(Math.max(-1, (hero.root.position.y + 0.1 - aim.y) / range)),
+    1.26,
+  );
+  const dir = new V(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  cam.position.copy(aim).addScaledVector(dir, range);
+  cam.up.set(0, 1, 0);
+  cam.lookAt(aim);
+  cam.fov = 49;
+  cam.updateProjectionMatrix();
+  cam.updateMatrixWorld();
+  key.visible = true;
+  key.intensity = 1.13;
+  key.position.copy(aim).addScaledVector(dir, 6);
+  key.position.x -= 3;
+  key.position.y += 4;
+  key.target.position.copy(aim);
+  return range;
+}
+
 export function scoutLens(g, stage, cam, key) {
   const i = stage.demo,
     clip = demos[i],
