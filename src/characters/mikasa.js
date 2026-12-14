@@ -233,7 +233,16 @@ function bob({ sweep, push, bones, p }) {
   ];
   for (const [tip, rows] of panels) {
     const offset = rand() * 40;
+    // Embed each lock's open root in the curved cap. The fringe still
+    // lifts independently below the hairline without a gap in profile.
+    const [start, sx, sz, sw] = rows[0];
+    const [rx, , rz] = shell(pi / 2, start);
+    const [cx, , front] = shell(0, start);
+    const dx = clamp((abs(sx - cx) + sw) / (rx - cx), 0, 1);
+    const root = rz + (front - rz) * sqrt(1 - dx * dx) - 2.5;
+    const inset = Math.max(0, sz + sw * 0.55 - root);
     sweep(16, 32, rows, ([y, x, z, w], u, c, t) => {
+      z -= inset * (1 - smooth((y - start) / (rows[1][0] - start)));
       const shade = (0.86 + 0.17 * c) * (1 - 0.21 * t * t);
       const edge = u * w;
       lock(

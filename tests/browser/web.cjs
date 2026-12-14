@@ -44,6 +44,26 @@ async function check(browser, base, mobile) {
       await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").length),
       2,
     );
+    const readyFaces = await page.locator("#faces canvas").evaluateAll((tiles) =>
+      tiles.map((tile) => {
+        const { data } = tile.getContext("2d").getImageData(0, 0, tile.width, tile.height);
+        // A filled centre and a spread of highlights and shadows in every tile.
+        let min = 255,
+          max = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          min = Math.min(min, data[i]);
+          max = Math.max(max, data[i]);
+        }
+        return (
+          max - min > 80 && data[4 * Math.floor((tile.width * tile.height) / 2 + tile.width / 2) + 3] > 240
+        );
+      }),
+    );
+    assert.deepEqual(
+      readyFaces,
+      Array(7).fill(true),
+      "All seven portraits must be painted when the menu opens",
+    );
     await page.screenshot({ path: join(dir, mobile ? "web-phone.jpg" : "web-desktop.jpg") });
     await click("#settings");
     assert.equal(await page.textContent("#songName"), "Bells of Vesper");

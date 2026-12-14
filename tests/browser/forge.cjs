@@ -59,6 +59,12 @@ async function check(b, width, height, touch) {
   assert.deepEqual(await status(), off);
   for (let id of ["#sketch", "#designChoices", "#imprint", "#resume"]) await box(id);
   assert.ok(await p.locator("#imprint").isDisabled());
+  if (touch)
+    assert.equal(
+      await p.locator("#sketch").evaluate((el) => getComputedStyle(el).touchAction),
+      "none",
+      "the Forge canvas must keep touch strokes while the surrounding panel scrolls",
+    );
   await shot(tag + "empty");
   async function line(pts) {
     const r = await p.locator("#sketch").boundingBox();

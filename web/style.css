@@ -351,11 +351,9 @@ h1 {
   isolation: isolate;
   box-shadow: 0 0 0 1px #d7c19566;
 }
-#faces i {
+#faces canvas {
   position: absolute;
-  inset: 0;
-  background-size: 400% 200%;
-  background-repeat: no-repeat;
+  pointer-events: none;
   filter: brightness(0.89) saturate(0.81);
   transition: 0.22s;
 }
@@ -375,8 +373,8 @@ h1 {
   background: var(--gold);
   box-shadow: 0 1px 2px #332314;
 }
-#faces button[aria-pressed="true"] i,
-#faces button:hover i {
+#faces button[aria-pressed="true"] canvas,
+#faces button:hover canvas {
   filter: brightness(1.21) saturate(1.13);
 }
 #faces button:focus-visible {

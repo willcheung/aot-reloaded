@@ -37,7 +37,9 @@ async function check(browser) {
   await click("#holdPose");
   await frame(4);
   assert.equal(await page.getAttribute("#holdPose", "aria-label"), "Play animation");
-  const face = () => page.screenshot({ clip: { x: 415, y: 130, width: 290, height: 310 } });
+  // Keep the face and fringe below the gallery header gradient (21vh).
+  // Chrome can round that overlay by one channel level between composites.
+  const face = () => page.screenshot({ clip: { x: 415, y: 155, width: 290, height: 280 } });
   const resting = await face();
   await frame(52, 50);
   assert.ok(resting.equals(await face()), "a paused face, fringe and eyes must remain still");

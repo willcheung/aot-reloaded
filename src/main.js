@@ -1,4 +1,4 @@
-import { loadTextures, portraitURL, revisedURL } from "./render/assets.js";
+import { loadTextures, portraitTile } from "./render/assets.js";
 import { roster, cast } from "./characters/blueprints.mjs";
 import { viewport } from "./render/engine.js";
 import { controller } from "./ui/input.mjs";
@@ -247,26 +247,13 @@ function interaction() {
   sound("select");
 }
 function initMenu() {
-  // Two atlases share the same tile selection logic.
   const faces = $("faces");
   for (let [i, spec] of roster.entries()) {
-    let item = document.createElement("button"),
-      bg = document.createElement("i"),
-      n = cast[spec.id].face;
+    const item = document.createElement("button");
     let label = spec.name + " Titan";
     item.setAttribute("aria-label", label);
     item.title = label + " · " + spec.move;
-    let column = cast[spec.id].revised;
-    bg.style.backgroundImage = 'url("' + (column == null ? portraitURL : revisedURL) + '")';
-    // Preserve the supplied portraits' proportions within the narrower trims.
-    bg.style.backgroundSize = "506.34% 200%";
-    bg.style.backgroundPosition =
-      ((n % 4) * 126.585 + 13.2925) / 4.0634 + "% " + Math.floor(n / 4) * 100 + "%";
-    if (column != null) {
-      bg.style.backgroundSize = "379.75% 100%";
-      bg.style.backgroundPosition = (column * 126.585 + 13.2925) / 2.7975 + "% 50%";
-    }
-    item.append(bg);
+    item.append(portraitTile(cast[spec.id]));
     item.addEventListener("click", () => {
       interaction();
       choose(i);

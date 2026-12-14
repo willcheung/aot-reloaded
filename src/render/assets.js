@@ -41,8 +41,24 @@ const sources = {
   tree,
   market,
 };
-export const portraitURL = faces,
-  revisedURL = revised;
+// The menu and the 3D models share both portrait sheets. Drawing from the
+// decoded image also works offline and avoids a second CSS image request.
+export function portraitTile({ face, revised: column }) {
+  const original = column == null;
+  const image = (original ? textures.faces : textures.revised).image;
+  const size = image.width / (original ? 4 : 3);
+  const width = size * 0.79;
+  const x = (column ?? face % 4) * size + (size - width) / 2;
+  const y = original ? Math.floor(face / 4) * size : 0;
+  const tile = document.createElement("canvas");
+  tile.width = 158;
+  tile.height = 200;
+  tile.setAttribute("aria-hidden", "true");
+  const ctx = tile.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(image, x, y, width, size, 0, 0, tile.width, tile.height);
+  return tile;
+}
 
 export async function loadTextures(progress = () => {}) {
   let n = 0;
