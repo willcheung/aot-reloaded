@@ -38,13 +38,13 @@ Choose **Scout hunt → Elderwood → Daylight** for an untimed run. Pick a port
 | Input | Scout | Titan clash |
 | --- | --- | --- |
 | **W A S D** | Run or steer | Approach, retreat or circle |
-| **Space** or right mouse | Hold to grapple a nearby Titan or swing to scenery | Use a skill |
+| **Space** | Hold to grapple a nearby Titan or swing to scenery | Use a skill |
 | **J** or left mouse | Strike on blue, parry on gold | Punch or chain a combo |
-| **Q** / **E** | Cast one left or right line to a roof, wall or tall tree | Cycle War Hammer creations |
+| **Q** / **E** | Q hooks left, E hooks right. Both catch roofs, walls and tall trees. | Cycle War Hammer creations |
 | **C** / **Shift** | Jump or climb / dash | Guard / dodge |
 | **P** or **Esc** | Pause and release the mouse | Pause |
 
-Mouse play starts in free look. Press **F** for tracking. See [all controls](docs/playing.md#controls) for touch, gamepads and manual grappling.
+Mouse play starts in free look. **F** toggles tracking. For a precise shot in Scout hunt or Swarm, turn off **Grapple assist** in Pause. **Space** will only catch the surface under the reticle. See [all controls](docs/playing.md#controls) for touch and gamepads.
 
 Best scores and flight ghosts stay in this browser on this device. The [original score](studio/score/README.md) changes with the fight. **Settings → Choose audio** plays a local file for the current session without uploading it.
 

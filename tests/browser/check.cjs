@@ -73,10 +73,16 @@ async function hunt(browser, night) {
   assert.equal((await status()).lock, "Free look");
   await key.press("f");
   await p.mouse.move(476, 253);
+  // Right click is unbound, even when tracking has a valid target.
   await p.mouse.down({ button: "right" });
+  await frame(4, 40);
+  assert.equal((await status()).lock, "Tracking");
+  assert.equal((await status()).gas, "100");
+  await p.mouse.up({ button: "right" });
+  await key.down("Space");
   await frame(8, 55);
   assert.equal((await status()).lock, "Grappled");
-  await p.mouse.up({ button: "right" });
+  await key.up("Space");
   await frame(2, 50);
   assert.equal((await status()).lock, "Tracking");
   await key.press("Shift");
@@ -84,14 +90,18 @@ async function hunt(browser, night) {
   assert.ok(+(await status()).gas < 90);
   await key.press("p");
   await click("#restart");
-  // Holding the right button must not suppress a second button on the same mouse.
-  await p.mouse.move(431, 253);
-  await p.mouse.down({ button: "right" });
+  // After Restart the pointer is captured. Moving to a fixed screen
+  // coordinate would turn the camera by a layout-dependent amount.
+  assert.equal(await p.getAttribute("#reticle", "data-hook"), "titan");
+  await key.down("Space");
+  await frame(1, 50);
+  assert.equal(await p.getAttribute("#lock", "data-line"), "titan");
   assert.equal(await waitCue("Strike", 120, 50), true);
-  await p.mouse.click(431, 253);
+  await p.mouse.down();
+  await p.mouse.up();
   await frame(7, 50);
   assert.ok((await status()).score > 0, "left click while reeling");
-  await p.mouse.up({ button: "right" });
+  await key.up("Space");
   await key.press("p");
   await click("#restart");
   await key.press("f");

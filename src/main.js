@@ -27,7 +27,8 @@ const prefs = {
   quality: touch ? 1 : 0,
   reduced: matchMedia("(prefers-reduced-motion:reduce)").matches,
   hints: true,
-  hookAssist: true,
+  grappleAssist: true, // Which target the primary line catches
+  hookAssist: true, // Camera framing after the catch (saved under the original name)
   lookSpeed: 100,
   invertY: false,
   ghost: true,
@@ -390,6 +391,8 @@ function initMenu() {
   for (let id of ["learn", "instructions"]) on(id, () => page("guide"));
   for (let id of ["settings", "preferences"]) on(id, () => page("options"));
   on("pauseGame", pause);
+  for (const id of ["freeLook", "lookHint"]) on(id, toggleFreeLook);
+  for (const id of ["grappleAssist", "assistHint"]) on(id, toggleGrapple);
   viewer = gallery({
     select: (i) => {
       interaction();
@@ -470,6 +473,7 @@ function begin() {
   listen();
   run = new Run({ ...mode, intro: !prefs.reduced, splits: mode.mode === "trial" ? bestTrial() : null });
   run.p.hookAssist = prefs.hookAssist;
+  if (!run.trial && !run.you) run.p.grappleAssist = prefs.grappleAssist;
   if (run.swarm) run.swarm.drawing = drawingForm(saved("drawing", null));
   if (run.you?.id === "war") run.you.drawing = drawingForm(saved("drawing", null));
   change("play");
@@ -508,9 +512,12 @@ function guide() {
         ]
       : [
           ["Move", "Steer on the left"],
-          ["Hook", "Hold to reel in. Press again for a new target"],
+          [
+            "Hook",
+            prefs.grappleAssist ? "Hold to reel in. Release to coast" : "Hold to hook the surface in sight",
+          ],
           ["Strike", "Tap on blue"],
-          inGlade() ? ["Tree", "Hold to grab a nearby tree"] : ["Roof", "Hold to snag a rooftop"],
+          ["Swing", "Hold to hook scenery on your left"],
           ["Dash", "Dodge or boost"],
           ["Jump", "Hold to fly up, tap near a wall to rebound"],
           ["Dive", "Hold through landing to slide"],
@@ -525,15 +532,18 @@ function guide() {
           ["Esc / P", "Pause"],
         ]
       : [
-          ["Space / RMB", "Hold to reel in a Titan or anchor"],
-          ["Click / J", "Strike"],
+          [
+            "Space",
+            prefs.grappleAssist ? "Hold to grapple a Titan or scenery" : "Hold to grapple an exact surface",
+          ],
+          ["Left click / J", "Strike"],
           ["W A S D", "Run and steer in flight"],
-          ["Q / E", "One left or right swing per press"],
-          ["G / MMB", "Hook an exact surface marked G"],
-          ["C", "Jump, hold to rise, tap at a wall to kick off"],
+          ["Q / E", "Hook left or right. One swing per press"],
+          ["C", "Jump or wall kick. Hold to rise"],
           ["X", "Dive and hold to slide on landing"],
           ["Shift", "Dash in the direction you steer"],
-          ["F", "Switch between free look and tracking"],
+          ["F", "Toggle free look"],
+          ["G", "Toggle grapple assist for Space"],
           ["Esc / P", "Pause"],
         ];
   let forge = clash && a.id === "war";
@@ -565,20 +575,22 @@ function guide() {
         ]
       : [
           ["Left stick", "Run and steer in flight"],
-          ["RT", "Hold to reel in a Titan or anchor"],
+          [
+            "RT",
+            prefs.grappleAssist ? "Hold to grapple a Titan or scenery" : "Hold to grapple an exact surface",
+          ],
           ["X", "Strike"],
-          ["LB / RB", inGlade() ? "Grapple a tree" : "Grapple a rooftop"],
+          ["LB / RB", "Hook left or right. One swing per press"],
           ["B", "Dash"],
           ["A", "Jump, hold to rise, tap near a wall to rebound"],
           ["R3", "Dive and hold to slide on landing"],
-          ["Y", "Free look with right stick"],
-          ["Start", "Pause"],
+          ["Y", "Toggle free look with the right stick"],
+          ["Start", "Pause to change camera and assist"],
         ];
     if (forge) list.splice(3, 0, ["LB / RB", "Cycle creations"], ["Y", "Open Forge and draw"]);
   }
   if (mode.mode === "swarm") {
-    $("tip").textContent =
-      "Defend the bell. Strike on blue to hit the nape, or on gold to parry. Dodge on red.";
+    $("tip").textContent = "Defend the bell. Strike on blue, parry on gold, dodge on red.";
     list.splice(
       2,
       0,
@@ -613,7 +625,7 @@ function guide() {
       ? "Steer left or right to collect eight feathers inside the rings. Each gives you a tailwind for the next turn."
       : "Pass through all 20 rings in order. The clock starts when you move. Chain gold boosts for extra speed.";
     list = [
-      [pad ? "RT" : touch ? "Hook" : "Space / RMB", "Hold to reel toward each ring"],
+      [pad ? "RT" : touch ? "Hook" : "Space", "Hold to reel toward each ring"],
       [pad ? "X" : touch ? "Boost" : "Click / J", "Tap as the ring turns gold"],
       [pad ? "Left stick" : touch ? "Move" : "W A S D", "Push forward for speed, steer to turn"],
       [pad ? "A / R3" : touch ? "Jump / Dive" : "C / X", "Rise or dive when off the line"],
@@ -629,9 +641,10 @@ function guide() {
       const label = pad ? move.pad + " · " : touch ? "" : i + 1 + " · ";
       list.push([label + move.name, move.detail]);
     }
-    $("tip").textContent += " Tap a move in range to reel in or cancel.";
+    $("tip").textContent += " Tap a move to reel in or cancel.";
   }
-  if (!clash && touch && !inputs.usingPad()) list.push(["Swipe", "Look around until you release"]);
+  if (!clash && touch && !inputs.usingPad())
+    list.push(["Swipe", run?.p.free ? "Aim the camera" : "Look around until you release"]);
   let root = $("bindings");
   root.replaceChildren();
   for (let [k, v] of list) {
@@ -646,7 +659,7 @@ function guide() {
     : "Gold ring for a Titan, cyan diamond for scenery. Release to coast. Press again for a new line. Dodge on red.";
   if (mode.mode === "swarm")
     $("tip2").textContent =
-      "Two ✦ cuts per wave restore 8 bell strength and earn 475 points. At 12 charges, Shift casts your drawing or Starfall. ✦ counts twice.";
+      "Two ✦ cuts per wave earn 8 bell strength and 475 points. Shift at 12 charges to cast your drawing or Starfall. ✦ counts twice.";
   if (mode.mode === "trial")
     $("tip2").textContent =
       "Beat 30 seconds for bronze, 22 for silver and 18 for gold. Nightfall has smaller rings and its own record.";
@@ -661,6 +674,39 @@ function openForge() {
   if (state !== "play" || run.you?.id !== "war" || run.next) return;
   page("forge");
   desk.open(run.you);
+}
+function scoutControls() {
+  const { free, grappleAssist } = run.p;
+  show("grappleAssist", !run.trial);
+  for (const [id, enabled] of [
+    ["freeLook", free],
+    ["grappleAssist", grappleAssist],
+  ]) {
+    $(id).setAttribute("aria-checked", enabled);
+    $(id).lastElementChild.textContent = enabled ? "On" : "Off";
+  }
+  $("cameraMode").textContent = free
+    ? "Aim the camera yourself"
+    : run.trial
+      ? "Follow the next gate"
+      : "Track the current Titan";
+  $("grappleMode").textContent = grappleAssist ? "Snap to Titans or scenery" : "Exact surfaces only";
+}
+function toggleFreeLook() {
+  if (!run || run.you) return;
+  if (touch || inputs.usingPad()) run.toggleLook();
+  else inputs.pointer.setFree(!run.p.free);
+  if (state === "panel") scoutControls();
+}
+function toggleGrapple() {
+  if (!run || run.you || run.trial) return;
+  prefs.grappleAssist = run.p.grappleAssist = !run.p.grappleAssist;
+  save("settings", prefs);
+  // Refresh the preview before a Space press in the same frame. A cable
+  // already in flight stays connected to its original anchor.
+  sightline(run, world.cam);
+  if (state === "play") run.emit("grappleMode");
+  else scoutControls();
 }
 function page(next) {
   if (state !== "panel") previous = state;
@@ -699,6 +745,8 @@ function page(next) {
   if (next === "options") songLabels();
   show("result", result);
   show("pauseOptions", pause || result || camp);
+  show("scoutControls", pause && !run.you);
+  if (pause && !run.you) scoutControls();
   show("restart", pause);
   show("instructions", pause);
   show("preferences", pause);
@@ -860,6 +908,10 @@ function menuKeys(ev) {
     begin();
     return;
   }
+  if (state === "panel" && view === "pause" && !run.you) {
+    if (code === "KeyF") return toggleFreeLook();
+    if (code === "KeyG") return toggleGrapple();
+  }
   if (state === "panel" && view === "forge") {
     if (desk.key(ev)) return;
     if (code === "KeyR") {
@@ -977,7 +1029,17 @@ function failed(err) {
 }
 async function start() {
   const savedPrefs = saved("settings", {});
-  for (let k of ["reduced", "mute", "hints", "music", "openings", "hookAssist", "ghost", "invertY"])
+  for (let k of [
+    "reduced",
+    "mute",
+    "hints",
+    "music",
+    "openings",
+    "grappleAssist",
+    "hookAssist",
+    "ghost",
+    "invertY",
+  ])
     if (typeof savedPrefs[k] === "boolean") prefs[k] = savedPrefs[k];
   if ([50, 75, 100, 125, 150].includes(savedPrefs.lookSpeed)) prefs.lookSpeed = savedPrefs.lookSpeed;
   if ([0, 1, 2].includes(savedPrefs.quality)) prefs.quality = savedPrefs.quality;
@@ -999,6 +1061,7 @@ async function start() {
     menu: menuKeys,
     interact: listen,
     getGame: () => run,
+    toggleGrapple,
     padChanged,
     padMenu,
   });

@@ -73,6 +73,80 @@ test("tiny trigger-frame input uses the same shoulder ray as the preview", () =>
     assert.equal(p.cable, type);
   }
 });
+test("precision Space skips Titan snaps and nearby scenery even with a cached assisted preview", () => {
+  for (const [yaw, pitch, target] of [
+    [0, 0, "titan"],
+    [-0.3, 0, "anchor"],
+  ]) {
+    const g = setup(),
+      { p } = g;
+    p.view = yaw;
+    p.pitch = pitch;
+    const cam = new PerspectiveCamera(60, 1.77, 0.065, 800);
+    cameraRig(cam).update(g);
+    sightline(g, cam);
+    assert.ok(p.preview[target]);
+    assert.equal(p.sight, null);
+    p.grappleAssist = false;
+    g.step(tick, { hook: true });
+    assert.equal(p.cable, "");
+    assert.equal(p.gas, 100);
+    assert.equal(p.hooked, null);
+    assert.equal(g.events.filter((e) => e.type === "miss").length, 1);
+    p.grappleAssist = true;
+    sightline(g, cam);
+    g.step(tick, { hook: true });
+    assert.equal(p.cable, "", "switching on while held must never retarget");
+    g.step(tick);
+    sightline(g, cam);
+    g.step(tick, { hook: true });
+    assert.equal(p.cable, target === "titan" ? "titan" : "roof");
+  }
+});
+test("precision Space hits the exact spot under either camera and keeps it through a mode change", () => {
+  for (const free of [true, false]) {
+    const g = setup(),
+      { p } = g;
+    p.view = -0.22;
+    p.pitch = -0.2;
+    p.grappleAssist = false;
+    const cam = new PerspectiveCamera(60, 1.77, 0.065, 800);
+    cameraRig(cam).update(g);
+    p.free = free;
+    sightline(g, cam);
+    const hit = p.sight;
+    assert.ok(hit?.building);
+    assert.equal(p.preview.anchor, hit);
+    g.step(tick, { hook: true, dx: 0.00001 });
+    assert.ok(p.pin?.distanceTo(hit) < 0.002);
+    const anchor = p.pin;
+    p.grappleAssist = true;
+    g.step(tick, { hook: true });
+    assert.equal(p.pin, anchor);
+    g.step(tick);
+    assert.equal(p.pin, null);
+  }
+});
+test("precision uses the new aim if the camera flick and trigger land together", () => {
+  const g = setup(),
+    { p } = g;
+  p.grappleAssist = false;
+  const cam = new PerspectiveCamera(60, 1.77, 0.065, 800);
+  cameraRig(cam).update(g);
+  sightline(g, cam);
+  assert.equal(p.preview, null);
+  g.step(tick, { hook: true, dx: -0.22, dy: -0.2 });
+  assert.ok(p.pin?.building);
+  assert.equal(p.hooked, null);
+});
+test("precision Space does not disable a separately requested combat move", () => {
+  const g = setup(),
+    { p } = g;
+  p.grappleAssist = false;
+  g.step(tick, { skill: 1 });
+  assert.equal(p.cable, "titan");
+  assert.ok(p.queue);
+});
 test("a quick flick belongs to this shot and steering after launch stays manual", () => {
   const g = setup(),
     { p } = g;
@@ -224,6 +298,11 @@ test("trees stop primary hooks in Elderwood, even with a selected Titan behind t
   assert.equal(p.cable, "roof");
   assert.equal(p.pin.tree, tree);
   assert.ok(Math.abs(p.pin.z - tree.z - tree.radius) < 0.01);
+  g.step(tick);
+  p.grappleAssist = false;
+  aim(p, g.e.heart);
+  g.step(tick, { hook: true });
+  assert.equal(p.pin?.tree, tree);
 });
 test("a cast at the upper city wall reaches its visible face instead of a remote enemy", () => {
   const g = setup(),
@@ -235,6 +314,11 @@ test("a cast at the upper city wall reaches its visible face instead of a remote
   assert.equal(p.cable, "roof");
   assert.ok(p.pin.wall);
   assert.ok(-p.pin.z > 170 && -p.pin.z <= 182);
+  g.step(tick);
+  p.grappleAssist = false;
+  aim(p, new V(0, 42, -181));
+  g.step(tick, { hook: true });
+  assert.ok(p.pin?.wall);
 });
 test("a press held through a kill never jumps to a newly selected Titan", () => {
   const g = setup({ mode: "swarm" }),

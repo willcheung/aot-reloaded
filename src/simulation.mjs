@@ -60,11 +60,13 @@ function fireHook(g, input) {
   // Pressing the trigger during an active move keeps its existing line
   // for the follow-up. It cannot silently select another enemy.
   if (p.cable === "titan" && (p.queue || p.assist) && g.e.hp) {
+    if (!p.grappleAssist) return;
     p.hooked = g.e;
     return;
   }
   const shot =
-    (!input.dx && !input.dy && !input.cycle && !input.look && p.preview) || aimHook(g, input.dx, input.dy);
+    (p.grappleAssist && !input.dx && !input.dy && !input.cycle && !input.look && p.preview) ||
+    aimHook(g, input.dx, input.dy);
   breakLine(p);
   cancelApproach(p);
   if (shot?.titan?.hp) {
@@ -235,7 +237,10 @@ export class Run {
     }
     if (!this.you && !this.trial) {
       fireHook(this, input);
-      if (input.skill && (input.dx || input.dy)) input.skillShot = aimHook(this, input.dx, input.dy);
+      // Grapple assist affects the primary line only. A deliberate combat
+      // move must still check for a Titan, even in precision mode.
+      if (input.skill && (!this.p.grappleAssist || input.dx || input.dy))
+        input.skillShot = aimHook(this, input.dx, input.dy, true);
     }
     if (this.you) useForge(this.you, input);
     else selectPart(this, input);

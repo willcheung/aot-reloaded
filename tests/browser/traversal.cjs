@@ -17,7 +17,12 @@ async function heldLine(browser) {
   await keys.press("c");
   await frame(18);
   await keys.down("e");
-  await frame(9, 40);
+  await frame(3, 40);
+  await page.mouse.down({ button: "right" });
+  await frame(3, 40);
+  assert.equal(await lock.getAttribute("data-line"), "roof", "right click must not steal a side hook");
+  await page.mouse.up({ button: "right" });
+  await frame(3, 40);
   assert.equal(await lock.getAttribute("data-line"), "roof");
   assert.ok(parseInt(await page.textContent("#pace")) > 25);
   assert.ok(Number((await status()).gas) < 100);
@@ -65,6 +70,90 @@ async function heldLine(browser) {
   console.log("HOOKS · one airborne E swing, grounded recovery, key repeat and missed aim passed");
 }
 
+async function modes(browser) {
+  const { page, click, frame, ready, status, done } = await play(browser, {
+    width: 1280,
+    height: 720,
+    low: false,
+  });
+  const key = page.keyboard;
+  const line = () => page.getAttribute("#lock", "data-line");
+  const aim = () => page.getAttribute("#reticle", "data-hook");
+  const assist = page.getByRole("switch", { name: "Grapple assist" });
+  const camera = page.getByRole("switch", { name: "Free look" });
+  await click("#hunt");
+  await click("#start");
+  await frame(2);
+  assert.equal(await aim(), "titan");
+  assert.doesNotMatch(await page.textContent("#shortcuts"), /\bG\b/);
+  await key.press("p");
+  assert.ok(await camera.isChecked());
+  assert.ok(await assist.isChecked());
+  await click("#grappleAssist");
+  assert.ok(await camera.isChecked());
+  assert.ok(!(await assist.isChecked()));
+  assert.match(await assist.textContent(), /surface/i);
+  await click("#resume");
+  await frame();
+  assert.equal(await aim(), "empty");
+  await key.down("Space");
+  await frame(3);
+  assert.equal(await line(), "release");
+  assert.equal((await status()).gas, "100");
+  await key.press("g");
+  await frame();
+  assert.equal(await aim(), "titan");
+  assert.equal(await line(), "release");
+  await key.up("Space");
+  // A switch and a shot can arrive before the next rendered frame.
+  await key.press("g");
+  await key.down("Space");
+  await frame(2);
+  assert.equal(await line(), "release");
+  await key.up("Space");
+  await key.press("p");
+  await click("#preferences");
+  assert.match(await page.textContent("#hookAssist"), /Assist/, "camera assist is independent");
+  await page.reload();
+  await ready();
+  await click("#swarm");
+  await click("#start");
+  await frame(5);
+  assert.equal(await page.getAttribute("#assistHint", "aria-checked"), "false");
+  await key.press("f");
+  await frame(3);
+  assert.equal(await page.getAttribute("#lookHint", "aria-checked"), "false");
+  assert.ok(await page.locator("#reticle").isVisible());
+  assert.notEqual(await aim(), "titan");
+  // With a free cursor the same switches on the HUD can be clicked directly.
+  await click("#assistHint");
+  await frame(2);
+  assert.equal(await page.getAttribute("#assistHint", "aria-checked"), "true");
+  assert.equal(await line(), "open");
+  await click("#assistHint");
+  await frame(2);
+  assert.equal(await page.getAttribute("#assistHint", "aria-checked"), "false");
+  await key.press("g");
+  await key.down("Space");
+  await frame(2);
+  assert.equal(await line(), "titan");
+  await key.press("g");
+  await frame(2);
+  assert.equal(await line(), "titan");
+  await key.up("Space");
+  await key.press("p");
+  await click("#quit");
+  await click("#clash");
+  await click("#start");
+  await frame();
+  await key.press("p");
+  assert.ok(await page.locator("#scoutControls").isHidden());
+  await done();
+  console.log(
+    "MODES · exact Space, one toggle per press, saved choice, independent camera and live line passed",
+  );
+}
+
 // No simulation hooks. The sight changes shape in the browser when the
 // camera and the scout can both see the same piece of masonry.
 async function desktop(browser) {
@@ -81,10 +170,25 @@ async function desktop(browser) {
   await keys.up("ArrowDown");
   await frame(9, 27);
   assert.ok(await page.locator("#reticle.attach").isVisible());
+  assert.equal(
+    await page.locator("#reticle").evaluate((el) => getComputedStyle(el, "::before").content),
+    "none",
+  );
   await keys.down("g");
-  await frame(5, 40);
-  assert.equal((await status()).lock, "Anchored");
+  await keys.down("g"); // keyboard repeat must not flip the switch again
+  await frame();
+  assert.equal(await page.getAttribute("#assistHint", "aria-checked"), "false");
+  assert.equal(await page.getAttribute("#lock", "data-line"), "open");
+  assert.equal((await status()).gas, "100");
   await keys.up("g");
+  await keys.down("Space");
+  await frame(5, 40);
+  assert.equal(await page.getAttribute("#lock", "data-line"), "roof");
+  await keys.press("g");
+  await frame();
+  assert.equal(await page.getAttribute("#assistHint", "aria-checked"), "true");
+  assert.equal(await page.getAttribute("#lock", "data-line"), "roof");
+  await keys.up("Space");
   await frame();
   assert.equal((await status()).lock, "Free look");
   await keys.down("c");
@@ -174,6 +278,7 @@ async function touchScreen(browser) {
 (async () => {
   const browser = await launch();
   try {
+    await modes(browser);
     await heldLine(browser);
     await desktop(browser);
     await touchScreen(browser);

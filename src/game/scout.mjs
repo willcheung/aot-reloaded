@@ -30,6 +30,7 @@ export function pilot() {
     view: 0,
     pitch: 0,
     free: false,
+    grappleAssist: true,
     hookAssist: true,
     guided: false,
     handSteered: false,

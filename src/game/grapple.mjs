@@ -63,13 +63,13 @@ function titanAt(g, origin, dir) {
 
 // Preview and launch use the same resolver. Rebuild the ray for a mouse
 // flick that arrives with the trigger, before fixed substeps split the turn.
-export function aimHook(g, dx = 0, dy = 0) {
+export function aimHook(g, dx = 0, dy = 0, assisted = g.p.grappleAssist) {
   const { p, e, district } = g;
   gear.copy(p.pos);
   gear.y += 1.05;
-  const lens = p.free && p.aimRay;
+  const lens = (p.free || !assisted) && p.aimRay;
   const origin = lens ? lens.origin : gear;
-  if (!p.free && e?.hp) {
+  if (assisted && !p.free && e?.hp) {
     const high = e.pivot.y - gear.y > 0.68 * titanReach;
     const center = high ? a.copy(e.pos).lerp(e.heart, 0.51) : e.pivot;
     direction.subVectors(p.zone ? p.zonePoint : center, gear).normalize();
@@ -82,6 +82,12 @@ export function aimHook(g, dx = 0, dy = 0) {
     const tilt = clamp(p.pitch + dy, -1.14, 1.15) - p.pitch;
     const pitch = clamp((lens ? Math.asin(clamp(lens.direction.y, -1, 1)) : p.pitch) + tilt, -1.5, 1.5);
     direction.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+  }
+  // Precision always follows the crosshair, even with camera tracking on.
+  // A miss cannot borrow a nearby roof or snap to a Titan.
+  if (!assisted) {
+    const anchor = lens && !dx && !dy ? p.sight : castLine(district, origin, direction, p.pos);
+    return anchor ? { anchor } : null;
   }
   const titan = titanAt(g, origin, direction);
   if (titan) return { titan };

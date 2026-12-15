@@ -93,7 +93,7 @@ async function make(b, name) {
   }
   // Fly the scout through the visible controls, just as in a normal run.
   // After each release, approach under power until there is a fresh shot.
-  function pilot(mouse = false) {
+  function pilot() {
     let pulling = false,
       moving = false,
       run = 0;
@@ -101,8 +101,7 @@ async function make(b, name) {
       const open = line === "open";
       const pull = !!line && line !== "release" && (pulling || (open && shot === "titan"));
       if (pull !== pulling) {
-        if (mouse) await p.mouse[pull ? "down" : "up"]({ button: "right" });
-        else await a.keys.hook(pull);
+        await a.keys.hook(pull);
         pulling = pull;
       }
       // A short kick and a long coast keep low targets in sight.
@@ -163,7 +162,7 @@ async function make(b, name) {
           assert.ok(await p.isHidden("#charge"));
         }
         await p.mouse.move(width * 0.54, height * 0.57);
-        const steer = pilot(true);
+        const steer = pilot();
         let held = 0,
           last = "",
           strength = "";

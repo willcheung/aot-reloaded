@@ -40,6 +40,7 @@ export function controller({
   menu,
   interact,
   getGame,
+  toggleGrapple,
   padMenu,
   padChanged,
 }) {
@@ -108,7 +109,13 @@ export function controller({
     document.body.classList.toggle("controller", enabled);
     padChanged(enabled);
   }
-  window.addEventListener("pointerdown", () => usingPad(false), true);
+  window.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (event.button !== 2) usingPad(false);
+    },
+    true,
+  );
   function hold(code, key) {
     if (held.has(code)) return;
     // A fast release and second press can both arrive between rendered
@@ -176,6 +183,7 @@ export function controller({
         dx = dy = 0;
         return pointer.setFree(!getGame()?.p.free);
       }
+      if (e.code === "KeyG" && !getGame()?.trial) return toggleGrapple();
       hold(e.code, keys[e.code] || e.code);
     }
   });
@@ -183,15 +191,13 @@ export function controller({
   window.addEventListener("contextmenu", (e) => {
     if (active()) e.preventDefault();
   });
-  // mousedown fires for each button, including a left click while holding the right.
   canvas.addEventListener("mousedown", (e) => {
     if (!active()) return;
-    if (e.button === 0 || e.button === 2 || (e.button === 1 && !getGame()?.you)) {
-      e.preventDefault();
-      pointer.retry();
-      interact();
-      hold("mouse" + e.button, e.button === 2 ? "hook" : e.button === 1 ? "pin" : "strike");
-    }
+    if (e.button !== 0 && !(e.button === 1 && getGame()?.trial)) return;
+    e.preventDefault();
+    pointer.retry();
+    interact();
+    hold("mouse" + e.button, e.button === 1 ? "pin" : "strike");
   });
   window.addEventListener("mouseup", (e) => release("mouse" + e.button));
   canvas.addEventListener(
@@ -226,7 +232,7 @@ export function controller({
     pad.firstElementChild.style.transform = "translate(" + padX * radius + "px," + -padZ * radius + "px)";
   }
   pad.addEventListener("pointerdown", (e) => {
-    if (!active() || stick !== -1) return;
+    if (!active() || e.button !== 0 || stick !== -1) return;
     e.preventDefault();
     pad.setPointerCapture(e.pointerId);
     stick = e.pointerId;
@@ -242,7 +248,7 @@ export function controller({
   for (let b of document.querySelectorAll("#touch button, #skills button, #partSelect")) {
     b.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      if (!active()) return;
+      if (!active() || e.button !== 0) return;
       b.setPointerCapture(e.pointerId);
       hold("finger" + e.pointerId, b.dataset.key);
       b.classList.add("held");

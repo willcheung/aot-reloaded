@@ -940,6 +940,93 @@ body:is(.down, .shifting) #hud #partSelect {
   letter-spacing: 0.074em;
   text-transform: uppercase;
 }
+#actionKeys {
+  display: contents;
+}
+#modeHints button {
+  letter-spacing: inherit;
+  text-shadow: inherit;
+  padding-block: 0.17em;
+}
+#modeHints button:hover {
+  color: var(--gold);
+}
+#modeHints,
+#modeHints button,
+#scoutControls strong {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: 0.55em;
+}
+#modeHints {
+  padding-left: 1.05em;
+  gap: 1.15em;
+  border-left: 1px solid #fff0d85c;
+}
+#modeHints button:after,
+#scoutControls strong:after {
+  content: "";
+  display: inline-block;
+  width: 1.8em;
+  height: 1em;
+  border-radius: 1em;
+  background: radial-gradient(circle at 0.52em center, #cdc9c3 0.31em, transparent 0.36em) #252b30;
+  box-shadow:
+    inset 0 0 0 1px #fff4df85,
+    0 1px 4px #0009;
+}
+#modeHints [aria-checked="true"]:after,
+#scoutControls [aria-checked="true"] strong:after {
+  background: radial-gradient(circle at 1.28em center, #25201a 0.31em, transparent 0.36em) var(--gold);
+}
+#scoutControls {
+  display: grid;
+  gap: 0.4em;
+}
+#scoutControls button {
+  justify-content: space-between;
+  text-align: left;
+  background: #ffeece08;
+  border: 1px solid #d7c8ab36;
+  padding: 0.6em 0.82em;
+  font-size: 0.95em;
+}
+#scoutControls small {
+  display: block;
+  margin-top: 0.22em;
+  color: #c1c2c3;
+  font:
+    0.8em/1.3 system-ui,
+    sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+}
+#scoutControls strong {
+  font-weight: inherit;
+  color: #c1c2c3;
+}
+#scoutControls [aria-checked="true"] strong {
+  color: var(--gold);
+}
+#scoutControls button:hover {
+  border-color: var(--gold);
+  background: #ffe4b711;
+}
+@media (max-height: 530px) {
+  .window:has(#scoutControls:not([hidden])) {
+    gap: 0.53em;
+    padding: 0.5em;
+    width: min(93vw, 520px);
+  }
+  #scoutControls button {
+    padding: 0.44em 0.68em;
+  }
+  #scoutControls:not([hidden]) + #pauseOptions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
 kbd {
   font: inherit;
   font-size: 0.94em;
@@ -2237,21 +2324,6 @@ body.arrival #touch {
 #lock[data-line="roof"] {
   color: #a8f0ff;
 }
-#reticle.attach:before {
-  content: "G";
-  position: absolute;
-  left: 2px;
-  top: 16px;
-  transform: translateX(-50%);
-  font:
-    600 13px / 1 Label,
-    sans-serif;
-  letter-spacing: 0;
-  color: #dcfbff;
-  text-shadow:
-    0 0 3px #072a37,
-    0 1px 3px #072a37;
-}
 #contacts i {
   position: absolute;
   left: 0;
@@ -2485,7 +2557,7 @@ body.defending.touch #vitals {
 #skills {
   position: absolute;
   right: max(var(--gap), env(safe-area-inset-right));
-  bottom: calc(var(--pad) + 1.86em);
+  bottom: calc(var(--pad) + 2.1em);
   display: flex;
   gap: 0.36em;
   color: var(--cream);
@@ -2763,6 +2835,9 @@ body.touch:not(.controller) #skills :is([data-state="cooling"], [data-state="emp
   .window:has(#guide:not([hidden])) h2 {
     font-size: 1.42em;
   }
+  #guide :is(#tip, #tip2) {
+    line-height: 1.3;
+  }
   #guide dl {
     margin: 0.39em 0;
     gap: 0.18em 0.57em;
@@ -2771,6 +2846,36 @@ body.touch:not(.controller) #skills :is([data-state="cooling"], [data-state="emp
 @media (max-width: 960px) and (min-aspect-ratio: 1/1) {
   body:not(.duel, .touch) #hud #cue {
     bottom: max(17%, 100px);
+  }
+}
+/* Keep the three hook controls together and clear of the vitals. */
+@media (max-width: 1000px) and (min-height: 521px) and (min-aspect-ratio: 1/1) {
+  body:not(.duel, .touch) #shortcuts {
+    max-width: 45em;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 0.8em;
+  }
+  #modeHints {
+    border: 0;
+    padding: 0;
+  }
+  body:not(.duel, .touch) #skills {
+    bottom: calc(var(--pad) + 3.95em);
+  }
+  body:not(.duel, .touch) #hud #cue {
+    bottom: calc(var(--pad) + 104px);
+  }
+}
+@media (max-width: 800px) and (min-height: 521px) and (min-aspect-ratio: 1/1) {
+  body:not(.duel, .touch) #shortcuts {
+    max-width: 24em;
+  }
+  body:not(.duel, .racing, .touch) #skills {
+    bottom: calc(var(--pad) + 5.65em);
+  }
+  body:not(.duel, .racing, .touch) #hud #cue {
+    bottom: calc(var(--pad) + 124px);
   }
 }
 @media (max-aspect-ratio: 1/1) {

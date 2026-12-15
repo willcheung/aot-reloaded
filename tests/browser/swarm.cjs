@@ -6,7 +6,7 @@ async function smallScreens(b) {
     [320, 568],
     [568, 320],
   ]) {
-    const { click, box, page, done } = await play(b, { width, height, touch: true });
+    const { click, box, page, done, frame } = await play(b, { width, height, touch: true });
     for (const selector of ["#settings", "#learn"]) {
       await click(selector);
       await box("#resume");
@@ -14,6 +14,20 @@ async function smallScreens(b) {
       assert.ok(extra < 2, selector + " overflows " + width + " by " + extra);
       await click("#resume");
     }
+    await click("#start");
+    await frame(2);
+    await click("#pauseGame");
+    for (const id of ["#freeLook", "#grappleAssist"]) {
+      const before = await page.getAttribute(id, "aria-checked");
+      await click(id);
+      assert.notEqual(await page.getAttribute(id, "aria-checked"), before);
+    }
+    await box("#quit");
+    assert.ok(await page.locator(".window").evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
+    await click("#resume");
+    await frame(2);
+    assert.ok(await page.locator("#reticle").isVisible());
+    assert.notEqual(await page.getAttribute("#reticle", "data-hook"), "titan");
     await done();
   }
 }
@@ -71,7 +85,7 @@ async function check(browser, { width, height, night = false, device = "mouse", 
     holding = on;
     if (pad) return press(7, on);
     if (phone) return on ? touch.touch(0, "#tHook") : touch.release(0);
-    return on ? p.mouse.down({ button: "right" }) : p.mouse.up({ button: "right" });
+    return key[on ? "down" : "up"]("Space");
   };
   const controls = {
     hook,
@@ -170,6 +184,8 @@ async function check(browser, { width, height, night = false, device = "mouse", 
       );
       await snap("shift");
       if (mouse) {
+        // The next grapple after resuming must be a fresh press, not key repeat.
+        await hook(false);
         await key.press("p");
         await frame(30, dt);
         assert.equal((await status()).heading, "Paused");

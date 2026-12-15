@@ -52,7 +52,8 @@ export function mouseLook({ canvas, active, pause, getGame }) {
   return {
     setFree(enabled) {
       const game = getGame();
-      if (!active() || !game || game.you) return;
+      // In the pause menu, remember the choice. request() waits for Resume.
+      if (!game || game.you) return;
       if (game.p.free !== enabled) game.toggleLook();
       if (!game.p.free) return release();
       requested = game;

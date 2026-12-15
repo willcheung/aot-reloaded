@@ -100,12 +100,13 @@ export function HUD() {
     until = 0,
     touch = false,
     pad = false,
-    padKnown = null,
-    freeKnown = null;
+    padKnown = null;
   function reset(g, isTouch) {
     touch = isTouch;
     lastEnemy = padKnown = null;
     until = 0;
+    $("modeHints").hidden = !!g.you;
+    $("assistHint").hidden = !!g.trial;
     delete $("reticle").dataset.hook;
     delete $("lock").dataset.line;
     document.body.classList.toggle("duel", !!g.you);
@@ -128,7 +129,7 @@ export function HUD() {
     let sculpt = g.you?.id === "war";
     $("tRoof").hidden = !!g.you && !sculpt;
     $("tRoof").dataset.key = sculpt ? "forge" : "left";
-    write("tRoof", sculpt ? "Forge" : g.trial || g.forest ? "Tree" : "Roof");
+    write("tRoof", sculpt ? "Forge" : g.trial ? "Tree" : "Swing");
     write("tCycle", g.trial ? "Reset" : "Target");
     if (g.trial) $("tCycle").hidden = false;
     $("forgeOpen").hidden = !sculpt || touch;
@@ -152,15 +153,13 @@ export function HUD() {
   }
   function trial(g, cam, events, hints) {
     const { trial: t, p } = g;
-    if (padKnown !== pad || freeKnown !== p.free) {
+    if (padKnown !== pad) {
       padKnown = pad;
-      freeKnown = p.free;
-      $("shortcuts").innerHTML = keys([
+      $("actionKeys").innerHTML = keys([
         [pad ? "RT" : "Space", "Hook"],
         [pad ? "X" : "J", "Boost"],
         [pad ? "B" : "Shift", "Dash"],
         [pad ? "← →" : "R", "Reset"],
-        [pad ? "Y" : "F", p.free ? "Track" : "Look"],
       ]);
     }
     $("shortcuts").hidden = !hints;
@@ -232,6 +231,13 @@ export function HUD() {
     document.body.classList.toggle("arrival", g.arrival >= 0);
     document.body.classList.toggle("shifting", !!g.swarm?.shift);
     document.body.classList.toggle("down", !!g.down);
+    if (!you) {
+      write("lookHint", (pad ? "Y" : "F") + " · Free look");
+      for (const id of ["lookHint", "assistHint"]) {
+        const value = String(id === "lookHint" ? p.free : p.grappleAssist);
+        if ($(id).getAttribute("aria-checked") !== value) $(id).setAttribute("aria-checked", value);
+      }
+    }
     if (g.trial) return trial(g, cam, events, hints);
     if (!you) skillBar(p);
     if (lastEnemy !== e) {
@@ -251,10 +257,9 @@ export function HUD() {
         write("enemyName", e.name);
       }
     }
-    if (padKnown !== pad || freeKnown !== p.free) {
+    if (padKnown !== pad) {
       padKnown = pad;
-      freeKnown = p.free;
-      $("shortcuts").innerHTML = keys(
+      $("actionKeys").innerHTML = keys(
         you
           ? [
               [pad ? "X" : "J", "Punch"],
@@ -263,19 +268,19 @@ export function HUD() {
               [pad ? "B" : "Shift", "Dodge"],
             ]
           : [
-              [pad ? "RT" : "Space", "Hook"],
+              [pad ? "RT" : "Space", "Grapple"],
+              [pad ? "LB" : "Q", "Left hook"],
+              [pad ? "RB" : "E", "Right hook"],
               [pad ? "X" : "J", "Strike"],
-              [pad ? "LB RB" : "Q E", g.forest ? "Tree" : "Roof"],
               [pad ? "B" : "Shift", "Dash"],
             ],
       );
       if (you?.id === "war") {
         $("forgeOpen").hidden = touch;
         $("forgeOpen").querySelector("kbd").textContent = pad ? "Y" : "R";
-        $("shortcuts").innerHTML += keys([[pad ? "LB RB" : "Q E", "Cycle"]]);
+        $("actionKeys").innerHTML += keys([[pad ? "LB RB" : "Q E", "Cycle"]]);
       }
-      if (g.swarm) $("shortcuts").innerHTML += keys([[pad ? "← →" : "R", "Target"]]);
-      if (!you) $("shortcuts").innerHTML += keys([[pad ? "Y" : "F", p.free ? "Track" : "Look"]]);
+      if (g.swarm) $("actionKeys").innerHTML += keys([[pad ? "← →" : "R", "Target"]]);
     }
     $("shortcuts").hidden = !hints;
     for (let k of events) {
@@ -305,6 +310,13 @@ export function HUD() {
       else if (k.type === "daze") popup(g, "Dazed", "Nape exposed", 0.88);
       else if (k.type === "resist") popup(g, "Recovering", "Switch targets", 0.75);
       else if (k.type === "hurt") popup(g, "−" + k.number + " HP", null, 0.69);
+      else if (k.type === "grappleMode")
+        popup(
+          g,
+          p.grappleAssist ? "Grapple assist on" : "Grapple assist off",
+          p.grappleAssist ? "Titans and scenery" : "Exact surfaces only",
+          1.12,
+        );
       else if (k.type === "miss") popup(g, "No anchor", null, 0.54);
       else if (k.type === "unavailable") popup(g, k.id, null, 0.72);
       else if (k.type === "missedMove") popup(g, "Out of reach", "Circle behind the neck", 0.69);
@@ -420,10 +432,10 @@ export function HUD() {
     if (!you) {
       const s = g.swarm;
       const sight = $("reticle");
-      sight.hidden = !p.free || p.ready;
+      sight.hidden = (!p.free && p.grappleAssist) || p.ready;
       const shot = p.preview?.titan ? "titan" : p.preview?.anchor ? "surface" : "empty";
       if (sight.dataset.hook !== shot) sight.dataset.hook = shot;
-      sight.classList.toggle("attach", !pad && !touch && !!p.sight && !p.pinDown && shot !== "titan");
+      sight.classList.toggle("attach", !!p.sight && shot === "surface");
       const line =
         p.cable ||
         (p.pass || p.grip || p.stun || p.tired || p.queue || p.assist || !e.hp
@@ -559,7 +571,10 @@ export function HUD() {
         } else if (!p.cable && g.total > 0.38) {
           const trigger = touch ? "Hook" : pad ? "RT" : "Space";
           if (line === "release") cue = "Release " + trigger + " to hook again";
-          else if (shot === "titan") {
+          else if (!p.grappleAssist) {
+            if (shot === "surface") cue = trigger + "  ·  Swing";
+            else if (!g.hits) cue = g.forest ? "Aim at a trunk" : "Aim at a roof or wall";
+          } else if (shot === "titan") {
             if (!p.free || !g.hits) cue = "Hold " + trigger + (touch ? "" : " to grapple");
           } else if (!p.free) cue = "Close in on the Titan";
           else if (!g.hits) cue = shot === "surface" ? trigger + "  ·  Swing" : "Aim at a Titan or anchor";

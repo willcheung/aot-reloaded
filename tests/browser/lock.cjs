@@ -155,12 +155,17 @@ async function test(browser) {
   await frame();
   await captured(p, true);
   assert.equal((await status()).lock, "Free look");
-  assert.match(await p.textContent("#shortcuts"), /Track/);
+  assert.equal(await p.getAttribute("#lookHint", "aria-checked"), "true");
   assert.ok(await p.locator("#reticle").isVisible());
   // A sweep that would end on the pause button still delivers combat clicks to the canvas.
   const spot = await p.locator("#pauseGame").boundingBox();
   assert.equal(await p.getAttribute("#reticle", "data-hook"), "titan");
   await p.mouse.down({ button: "right" });
+  await frame(2);
+  assert.equal(await p.getAttribute("#lock", "data-line"), "open");
+  await p.mouse.up({ button: "right" });
+  await captured(p, true);
+  await key.down("Space");
   await frame(2);
   await p.mouse.move(spot.x + 7, spot.y + 7, { steps: 5 });
   assert.equal(await waitCue("Strike", 160, 50), true);
@@ -184,7 +189,7 @@ async function test(browser) {
   assert.equal((await status()).target, "Female Titan");
   assert.equal((await status()).lock, "Free look");
   await captured(p, true);
-  await p.mouse.up({ button: "right" });
+  await key.up("Space");
   await key.press("p");
   await captured(p, false);
   assert.equal((await status()).heading, "Paused");
@@ -202,14 +207,24 @@ async function test(browser) {
   await captured(p, false);
   assert.equal((await status()).screen, "play");
   assert.notEqual((await status()).lock, "Free look");
-  assert.match(await p.textContent("#shortcuts"), /Look/);
+  assert.equal(await p.getAttribute("#lookHint", "aria-checked"), "false");
   assert.ok(await p.locator("#reticle").isHidden());
+  await click("#lookHint");
+  await frame();
+  await captured(p, true);
+  assert.equal(await p.getAttribute("#lookHint", "aria-checked"), "true");
+  await key.press("f");
+  await captured(p, false);
   await key.press("p");
   await click("#resume");
   await frame();
   await captured(p, false);
   assert.notEqual((await status()).lock, "Free look");
-  await key.press("f");
+  await key.press("p");
+  await click("#freeLook");
+  assert.equal(await p.getAttribute("#freeLook", "aria-checked"), "true");
+  await captured(p, false);
+  await click("#resume");
   await captured(p, true);
   // Simulate the browser consuming Escape before keydown reaches the game.
   await p.evaluate(() => document.exitPointerLock());
@@ -240,14 +255,14 @@ async function test(browser) {
   assert.equal((await status()).target, "Normal Titan");
   // Flick toward the other street and attach before the next rendered frame.
   await p.mouse.move(398, 310);
-  await p.mouse.down({ button: "right" });
+  await key.down("Space");
   await frame(3, 50);
   assert.equal((await status()).target, "Heavy Titan");
   await p.mouse.move(933, 294);
   await frame(9, 50);
   assert.equal((await status()).target, "Heavy Titan");
   assert.ok(await p.locator("#trailMarker").isVisible(), "mouse did not turn away from target");
-  await p.mouse.up({ button: "right" });
+  await key.up("Space");
   await p.evaluate(() => window.dispatchEvent(new Event("blur")));
   await captured(p, false);
   assert.equal((await status()).heading, "Paused");

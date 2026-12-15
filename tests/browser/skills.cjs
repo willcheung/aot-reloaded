@@ -37,7 +37,19 @@ async function check(b, width, height, device) {
       await frame();
     }
   };
-  async function checkControls() {
+  async function checkControls(usingPad = pad) {
+    // Regression: a combined “Q E Roof” hint hid which hand each key controls.
+    if (touch) {
+      assert.equal(await p.textContent("#tRoof"), "Swing");
+    } else {
+      const labels = await p.locator("#shortcuts span").allTextContents();
+      assert.deepEqual(
+        labels.slice(0, 3),
+        usingPad
+          ? ["RT Grapple", "LB Left hook", "RB Right hook"]
+          : ["Space Grapple", "Q Left hook", "E Right hook"],
+      );
+    }
     const errors = await p.evaluate(() => {
       const nodes = [
         ...document.querySelectorAll(
@@ -49,7 +61,7 @@ async function check(b, width, height, device) {
         const box = el.getBoundingClientRect();
         if (box.x < 0 || box.right > innerWidth + 0.1 || box.y < 0 || box.bottom > innerHeight + 0.1)
           result.push(el.id + " overflows");
-        if (!el.closest("#skills")) continue;
+        if (!el.closest("#skills, #shortcuts")) continue;
         for (const other of nodes) {
           if (other === el) continue;
           const r = other.getBoundingClientRect();
@@ -211,7 +223,8 @@ async function check(b, width, height, device) {
     assert.equal(await state("vault"), "cooling");
     assert.match((await status()).cue, /Strike/);
     assert.ok((await status()).on);
-    await checkControls();
+    // The keyboard pause and mouse resume return the HUD to keyboard hints.
+    await checkControls(false);
     await press(1);
     assert.equal(await state("crosscut"), "active");
     await frame(76);
@@ -229,6 +242,12 @@ async function check(b, width, height, device) {
     await frame(39);
     assert.equal(await state("cyclone"), "active");
     await checkControls();
+    if (!touch) {
+      await p.setViewportSize({ width: 541, height: 532 });
+      await frame();
+      await checkControls();
+      await p.setViewportSize({ width, height });
+    }
     if (touch) await finger.release(1);
     await frame(63);
     assert.equal(await state("cyclone"), "cooling");

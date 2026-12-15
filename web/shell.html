@@ -194,12 +194,18 @@
  <div id="toast" hidden></div>
  <div id="cue" hidden></div>
  <div id="captureHint" role="status" hidden></div>
- <div id="shortcuts"></div>
+ <div id="shortcuts">
+  <div id="actionKeys"></div>
+  <div id="modeHints" role="group" aria-label="Scout controls">
+   <button id="lookHint" role="switch" aria-label="Free look" aria-checked="false" aria-keyshortcuts="F">F · Free look</button>
+   <button id="assistHint" role="switch" aria-checked="true" aria-keyshortcuts="G">Grapple assist</button>
+  </div>
+ </div>
  <div id="touch" hidden>
   <div id="pad" aria-label="Move"><i></i></div>
   <button id="tJump" data-key="jump">Jump</button>
   <button id="tDive" data-key="dive">Dive</button>
-  <button id="tRoof" data-key="left">Roof</button>
+  <button id="tRoof" data-key="left">Swing</button>
   <button id="tDash" data-key="dash">Dash</button>
   <button id="tStrike" data-key="strike">Strike</button>
   <button id="tHook" data-key="hook">Hook</button>
@@ -245,13 +251,21 @@
    <input type="file" hidden id="songFile" aria-label="Select local audio" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac">
    <div id="songInfo"><button id="chooseSong">Choose audio…</button><span id="songStatus" role="status">Original battle score</span><button hidden id="nextOpening">Next ›</button></div>
    <button id="tipsToggle">Control hints <strong></strong></button>
-   <button id="hookAssist" title="Help frame an untouched grapple until you move the camera">Grapple camera <strong></strong></button>
+   <button id="hookAssist" title="Frame the Titan after the line connects, until you move the camera">Grapple camera <strong></strong></button>
    <div id="lookControls">
     <button id="lookSpeed" title="Mouse, swipe and right stick sensitivity">Look speed <strong>100%</strong></button>
     <button id="invertY" title="Reverse vertical camera movement" aria-pressed="false">Invert Y <strong>Off</strong></button>
    </div>
   </div>
   <button class="primary" id="resume">Resume</button>
+  <section id="scoutControls" aria-label="Scout controls" hidden>
+   <button id="freeLook" aria-label="Free look" role="switch" aria-checked="false" aria-describedby="cameraMode" aria-keyshortcuts="F">
+    <span>Free look<small id="cameraMode"></small></span><strong aria-hidden="true"></strong>
+   </button>
+   <button id="grappleAssist" aria-label="Grapple assist" role="switch" aria-checked="true" aria-describedby="grappleMode" aria-keyshortcuts="G">
+    <span>Grapple assist<small id="grappleMode"></small></span><strong aria-hidden="true"></strong>
+   </button>
+  </section>
   <div id="pauseOptions">
    <button id="restart">Restart</button>
    <button id="instructions">Field guide</button>
