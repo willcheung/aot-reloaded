@@ -1,0 +1,372 @@
+// The intact section carries the Titan at 120 Hz (District.settle). Once
+// detached, the smaller pieces can be tossed aside by the same moving
+// limbs, but they can't launch the Titan back into the air.
+import { Body, Box, World, SAPBroadphase, Quaternion, Vec3, Plane, Sphere } from "cannon-es";
+import { V, clamp, random, pi } from "../shared.mjs";
+import { nearby, roofs, floorLevels } from "./ward.mjs";
+
+const dt = 1 / 90;
+export const pieceLimit = 112;
+const fragments = 1,
+  fixed = 2,
+  limbs = 4;
+const alongPitch = new Quaternion().setFromEuler(0, pi * 0.5, 0);
+const box = (w, h, d) => new Box(new Vec3(w / 2, h / 2, d / 2));
+
+// Propagate the fracture from the contact side. Long timbers come loose
+// after the covering tiles. Window openings travel with the masonry.
+export function fracturePlan(b, damage, previous, emit, chimney) {
+  const { x, z, w, h, d, rise, type } = b;
+  const { point, normal, course } = damage;
+  const swap = b.axis === "x",
+    len = (swap ? d : w) + 0.73,
+    half = (swap ? w : d) * 0.5 + 0.32;
+  const yaw = swap ? pi * 0.5 : 0,
+    angle = Math.atan2(rise, half),
+    span = Math.hypot(half, rise);
+  const rand = random(Math.floor(8911 * x + 73 * z + damage.stage));
+  function panel(kind, px, py, pz, a, e, c, turn, pitch, uv, nx, nz) {
+    const dx = px - point.x,
+      dz = pz - point.z;
+    const dist = Math.hypot(dx, dz);
+    const force = clamp(Math.sqrt(damage.stress / 100), 0.63, 2.38);
+    const proximity = 1 - Math.min(1, dist / 13);
+    const spread = force * (0.65 + rand() * 0.8) * (0.42 + proximity * 0.75);
+    const side = kind === "wall";
+    const speed = spread * (side ? 2.45 : 1.62);
+    const kick = (spread * (side ? 0.47 : 1.3)) / Math.max(1, dist);
+    const scale = 1 / Math.max(a, e, c);
+    const v = new Vec3(
+      nx * speed + dx * kick - normal.x * spread,
+      -(0.8 + spread * (side ? 1.4 : 2.6)),
+      nz * speed + dz * kick - normal.z * spread,
+    );
+    // The load drives the exposed course in the direction of travel.
+    // Each lower storey absorbs part of the shear.
+    const carry = (0.16 + 0.43 * proximity) * (0.37 + 0.21 * course);
+    if (damage.drift) {
+      v.x += damage.drift.x * carry;
+      v.z += damage.drift.z * carry;
+      v.y += Math.min(0, damage.drift.y * carry);
+    }
+    const spin = new Vec3(
+      nz * (side ? 1.7 : -1.2) + (rand() - 0.5) * 2,
+      (rand() - 0.5) * 2,
+      -nx * (side ? 1.7 : -1.2) + (rand() - 0.5) * 2,
+    );
+    spin.scale(Math.min(2, scale * 4) * (0.36 + spread * 0.63), spin);
+    const delay = dist * 0.009 + (kind === "beam" ? 0.048 : 0) + rand() * 0.022;
+    emit({
+      kind,
+      position: new Vec3(px, py, pz),
+      size: new V(a, e, c),
+      turn,
+      pitch,
+      uv,
+      v,
+      spin,
+      delay,
+      life: 2.1 + rand() * 0.58,
+    });
+  }
+  if (previous > 3) {
+    for (const s of [-1, 1]) {
+      // Two original texture repeats along the ridge. Divide each repeat
+      // at its midpoint and each pitch into an upper and lower course.
+      for (let i = 0; i < 4; i++)
+        for (let j = 0; j < 2; j++) {
+          const u = len * ((i + 0.5) / 4 - 0.5),
+            v = s * half * (0.25 + j * 0.5);
+          panel(
+            "tile",
+            x + (swap ? v : u),
+            h + rise * (0.75 - j * 0.5) - 0.025,
+            z + (swap ? -u : v),
+            len / 4,
+            0.166,
+            span / 2,
+            yaw,
+            s * angle,
+            [(i % 2) * 0.247 + 0.003, 0.503 + (s > 0 ? 1 - j : j) * 0.247, 0.247, 0.247],
+            swap ? s : 0,
+            swap ? 0 : s,
+          );
+        }
+      for (const f of [-1, 1]) {
+        const u = f * len * 0.37,
+          v = s * half * 0.5;
+        panel(
+          "beam",
+          x + (swap ? v : u),
+          h + rise * 0.5 - 0.235,
+          z + (swap ? -u : v),
+          0.21,
+          0.21,
+          span,
+          yaw,
+          s * angle,
+          null,
+          swap ? s : 0,
+          swap ? 0 : s,
+        );
+      }
+    }
+    const c = chimney;
+    if (c)
+      panel(
+        "brick",
+        c.x,
+        h + rise + 0.12,
+        c.z,
+        0.71,
+        1.54,
+        0.88,
+        yaw,
+        0,
+        [0.577, 0.714, 0.091, 0.124],
+        0,
+        0.7,
+      );
+  }
+  for (let floor = course; floor < Math.min(3, previous); floor++) {
+    const lo = floorLevels[floor],
+      hi = floorLevels[floor + 1],
+      y = (lo + hi) * h * 0.5;
+    for (let face = 0; face < 4; face++) {
+      const turn = pi * 0.5 * face,
+        nx = Math.sin(turn),
+        nz = Math.cos(turn);
+      const width = face % 2 ? d : w,
+        offset = (face % 2 ? w : d) * 0.5 - 0.13;
+      for (let i = 0; i < 3; i++) {
+        const u = ((i - 1) * width) / 3;
+        panel(
+          "wall",
+          x + nx * offset + nz * u,
+          y,
+          z + nz * offset - nx * u,
+          width / 3,
+          h * (hi - lo),
+          0.41,
+          turn,
+          0,
+          [
+            (type % 2) * 0.5 + 0.003 + (0.494 * i) / 3,
+            (type < 2 ? 0.5 : 0) + 0.003 + 0.494 * lo,
+            0.494 / 3,
+            0.494 * (hi - lo),
+          ],
+          nx,
+          nz,
+        );
+      }
+    }
+    // Split the suspended floor along three joists. Stagger the seam
+    // so each half can tilt and drop into the course below independently.
+    for (let j = -1; j <= 1; j++) {
+      const seam = (rand() - 0.5) * 0.23 * w;
+      for (const s of [-1, 1]) {
+        const reach = w * 0.49 - s * seam;
+        panel(
+          "beam",
+          x + seam + s * reach * 0.5,
+          hi * h - 0.26,
+          z + j * d * 0.32,
+          reach,
+          0.21,
+          0.38,
+          0,
+          0,
+          null,
+          s * 0.66,
+          j * 0.34,
+        );
+      }
+    }
+  }
+}
+
+function space() {
+  const world = new World({ gravity: new Vec3(0, -23, 0), allowSleep: true });
+  world.broadphase = new SAPBroadphase(world);
+  world.solver.iterations = 6;
+  world.defaultContactMaterial.friction = 0.68;
+  world.defaultContactMaterial.restitution = 0.115;
+  const street = new Body({
+    shape: new Plane(),
+    collisionFilterGroup: fixed,
+    collisionFilterMask: fragments,
+  });
+  street.quaternion.setFromEuler(-pi / 2, 0, 0);
+  world.addBody(street);
+  return world;
+}
+
+export class Fractures {
+  constructor() {
+    this.world = space();
+    this.pieces = [];
+    this.solids = new Map();
+    this.targets = new Map();
+
+    this.near = new Set();
+    this.lag = 0;
+  }
+  support(district, b) {
+    const damage = district.changed.get(b);
+    const height = b.h * floorLevels[damage?.course ?? 3];
+    const rise = damage?.stage >= 2 ? 0 : b.rise || 0;
+    const old = this.solids.get(b);
+    if (old?.height === height && old.rise === rise) return;
+    if (old) this.world.removeBody(old.body);
+    const body = new Body({
+      shape: box(b.w, height, b.d),
+      position: new Vec3(b.x, height / 2, b.z),
+      collisionFilterGroup: fixed,
+      collisionFilterMask: fragments,
+    });
+    // A neighbouring roof catches, deflects and sheds fragments. Its
+    // two pitches disappear when its own rafters break, even if every
+    // floor below them is still intact.
+    if (rise && !b.tower) {
+      const across = b.axis === "x";
+      const run = (across ? b.w : b.d) * 0.5,
+        length = across ? b.d : b.w;
+      const tilt = Math.atan2(rise, run),
+        yaw = across ? pi * 0.5 : 0;
+      const span = Math.hypot(run, rise);
+      const thickness = Math.min(0.28, rise);
+      for (const sign of [-1, 1]) {
+        const offset = sign * run * 0.5;
+        const mid = height * 0.5 + rise * 0.5 - thickness / (2 * Math.cos(tilt));
+        body.addShape(
+          box(length, thickness, span),
+          new Vec3(across ? offset : 0, mid, across ? 0 : offset),
+          new Quaternion().setFromEuler(tilt * sign, yaw, 0, "YXZ"),
+        );
+      }
+    }
+    this.world.addBody(body);
+    this.solids.set(b, { body, height, rise });
+    if (old) for (const p of this.pieces) p.body.wakeUp();
+  }
+  split(district, b, damage, prev = 4) {
+    if (damage.stage < 2 || damage.course >= prev) return;
+    nearby(b.x - 15, b.z - 15, b.x + 15, b.z + 15, this.near, district);
+    for (const home of this.near) if (!home.fixture) this.support(district, home);
+    const chimney = roofs.get(b)?.chimney;
+    fracturePlan(
+      b,
+      damage,
+      prev,
+      (p) => {
+        if (this.pieces.length >= pieceLimit) {
+          // Prefer a fragment which has already struck and split.
+          const spent = this.pieces.findIndex((p) => p.split || p.body.sleepState === Body.SLEEPING);
+          this.remove(spent < 0 ? 0 : spent);
+        }
+        const rafter = p.kind === "beam" && p.size.z > p.size.x;
+        if (rafter) p.size.set(p.size.z, p.size.y, p.size.x);
+        const { x, y, z } = p.size;
+        const body = new Body({
+          mass: x * y * z * (p.kind === "wall" ? 2.8 : 1),
+          position: p.position,
+          shape: box(x * 0.94, y * 0.94, z * 0.94),
+          collisionFilterGroup: fragments,
+          collisionFilterMask: fixed | limbs | fragments,
+          linearDamping: 0.06,
+          angularDamping: 0.18,
+          sleepSpeedLimit: 0.38,
+          sleepTimeLimit: 0.27,
+        });
+        body.quaternion.setFromEuler(p.pitch, p.turn, 0, "YXZ");
+        // Long rafters share the timber model's local +X grain.
+        if (rafter) body.quaternion.mult(alongPitch, body.quaternion);
+        body.velocity.copy(p.v);
+        body.angularVelocity.copy(p.spin);
+        p.age = -p.delay;
+        p.body = body;
+        body.addEventListener("collide", (event) => {
+          if (p.age < 0.167 || p.hit || event.body.collisionFilterGroup === fragments) return;
+          const speed = Math.abs(event.contact.getImpactVelocityAlongNormal());
+          if (speed > 5.5) p.hit = speed;
+        });
+        this.pieces.push(p);
+      },
+      district.broken.has(chimney) ? null : chimney,
+    );
+  }
+  remove(i) {
+    const p = this.pieces[i];
+    if (p.active) this.world.removeBody(p.body);
+    this.pieces.splice(i, 1);
+  }
+  follow(falls, span) {
+    for (const body of this.targets.values()) body.seen = false;
+    for (const f of falls) {
+      if (f.e.id === "rider" || f.solid < 0.5) continue;
+      for (const n of f.nodes) {
+        if (n.r < 0.48 || n.p.y > 23 + n.r) continue;
+        let target = this.targets.get(n);
+        if (!target) {
+          target = new Body({
+            type: Body.KINEMATIC,
+            shape: new Sphere(n.r * 0.91),
+            collisionFilterGroup: limbs,
+            collisionFilterMask: fragments,
+          });
+          target.position.copy(n.p);
+          this.world.addBody(target);
+          this.targets.set(n, target);
+        }
+        target.seen = true;
+        target.velocity.set(
+          (n.p.x - target.position.x) / span,
+          (n.p.y - target.position.y) / span,
+          (n.p.z - target.position.z) / span,
+        );
+      }
+    }
+    for (const [n, body] of this.targets)
+      if (!body.seen) {
+        this.world.removeBody(body);
+        this.targets.delete(n);
+      }
+  }
+  advance(elapsed, falls, burst) {
+    if (!this.pieces.length || elapsed <= 0) return;
+    this.lag += elapsed;
+    const steps = Math.floor((this.lag + 1e-9) / dt);
+    if (!steps) return;
+    this.lag -= steps * dt;
+    this.follow(falls, steps * dt);
+    for (let step = 0; step < steps && this.pieces.length; step++) {
+      for (let i = this.pieces.length - 1; i >= 0; i--) {
+        const p = this.pieces[i];
+        p.age += dt;
+        if (p.age >= p.life) {
+          this.remove(i);
+          continue;
+        }
+        if (!p.active && p.age >= 0) {
+          this.world.addBody(p.body);
+          p.active = true;
+        }
+      }
+      this.world.step(dt);
+      for (const p of this.pieces) {
+        const body = p.body;
+        // A panel trapped between a moving shoulder and a wall fractures
+        // under compression. Do not let a correction become a projectile.
+        if (body.velocity.lengthSquared() > 25 ** 2)
+          body.velocity.scale(25 / body.velocity.length(), body.velocity);
+        if (body.angularVelocity.lengthSquared() > 12 ** 2)
+          body.angularVelocity.scale(12 / body.angularVelocity.length(), body.angularVelocity);
+        if (!p.hit || p.split) continue;
+        p.split = true;
+        p.life = Math.min(p.life, p.age + 0.21);
+        burst?.(body.position, p.kind, p.hit);
+      }
+    }
+  }
+}

@@ -31,7 +31,7 @@ Choose **Scout hunt → Elderwood → Daylight** for an untimed run. Pick a port
 | [Titan clash](docs/playing.md#titan-clash) | Choose your Titan and opponent from 42 possible matchups. | Pick War Hammer, press **R** and draw a shape in the [Forge](docs/playing.md#make-a-custom-war-hammer-creation). Equip it and press **Space** to cast it. |
 | [Flight trial](docs/playing.md#flight-trial) | Fly through 20 gates. Beat your own ghost or go for gold in 18 seconds. | Hold **Space** and **W**, then tap **J** as a gate turns gold. Steer through the feathers for extra speed. |
 
-**Inspect the cast.** Press **I** on the title screen. Choose **Mikasa** to see her up close, then **Cyclone** to watch the spin. Press **L** for half speed or **Space** to pause and drag to orbit. Choose **Swarm → Group** to see all nine street Titans run together. [More viewer controls](docs/playing.md#inspect-the-characters)
+**Watch the physics.** On the title screen, press **I** then **5** to drop a Titan onto the rooftops. Use the arrows to compare Attack, Armored and Colossal. Press **6** then **7** to follow Mikasa through two grapples and a rooftop landing. **L** toggles half speed. Pause with **Space** and drag to orbit. [More viewer controls](docs/playing.md#inspect-the-characters)
 
 ## Controls at a glance
 
@@ -72,6 +72,7 @@ Open [the local game](http://127.0.0.1:4173/). Set `PORT` to change the port. Af
 
 - [Entry point](src/main.js) and [simulation](src/simulation.mjs) connect the [game rules](src/game/), [world](src/world/) and [controls](src/ui/).
 - [Characters](src/characters/), [animation](src/animation/) and [rendering](src/render/) turn the simulation into the 3D scene. See the [artwork guide](docs/design/art.md) and [movement studies](docs/design/flight-references.md).
+- The [fall solver](src/animation/fall.mjs) and [buildings](src/world/ward.mjs) share a 120 Hz clock. [Cannon ES](src/world/fracture.mjs) handles detached tiles, timber and wall sections at 90 Hz.
 - [HTML and CSS](web/), [audio](src/audio/), [build scripts](scripts/) and [tests](tests/) handle menus, sound, builds and verification.
 - [Studio](studio/README.md) contains capture tools, editable timelines and score sources. [Classic](legacy/classic/README.md) preserves the early prototype.
 

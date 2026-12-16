@@ -1,5 +1,6 @@
 // Follow the controller on the simulation clock. Nothing here steers a
 // cable, extends a hit window, spends gas or changes the camera.
+import { guidedPoint } from "./zones.mjs";
 import { V, clamp, decay, deltaAngle, lerp, pi, sat, smooth } from "../shared.mjs";
 
 const pulse = (u) => Math.sin(pi * sat(u));
@@ -16,6 +17,29 @@ export function resetFlight(p) {
     lineAge: 0,
     lineLoad: 0,
     lineBrake: 0,
+    tension: 0,
+    coil: 0,
+    coilRate: 0,
+    trail: 0,
+    torque: 0,
+    torqueRate: 0,
+    unwind: 0,
+    stretch: 0,
+    stretchRate: 0,
+    burstRate: 0,
+    climb: 0,
+    dive: 0,
+    tensionRate: 0,
+    hangRate: 0,
+    inclineRate: 0,
+    sideRate: 0,
+    hang: 0,
+    hangingKnee: 0,
+    sidePull: 0,
+    follow: 0,
+    incline: 0,
+    recoil: 0,
+    recoilRate: 0,
     gather: 0,
     gait: p.phase,
     strideSpeed: 0,
@@ -135,6 +159,65 @@ function lineResponse(f, attached, dt) {
   f.glove = lerp(f.glove, f.sleeve, decay(17, dt));
 }
 
+// The harness pulls at the pelvis. Estimate its load from the change in
+// world velocity along the tether, including gravity that the cable
+// supports. Both anchors share a single centre of pull in the controller.
+const rope = new V(),
+  change = new V();
+function suspension(f, p, e, dt) {
+  let point;
+  if (p.cable === "roof") {
+    const [left, right] = p.roof;
+    point = left && right ? rope.copy(left).lerp(right, 0.5) : left || right;
+  } else if (p.cable === "titan" && e) point = guidedPoint(p, e);
+  let rise = 0,
+    across = 0,
+    load = 0,
+    brake = 0,
+    shear = 0;
+  if (point) {
+    rope.subVectors(point, p.pos);
+    rope.y -= 0.91;
+    rope.normalize();
+    rise = rope.y;
+    across = -Math.cos(f.yaw) * rope.x - Math.sin(f.yaw) * rope.z;
+    // The time constants of the first two wind samples differ by 1/13s.
+    change.subVectors(f.wind[0], f.wind[1]).multiplyScalar(13);
+    change.y += 23;
+    const pull = Math.max(0, change.dot(rope));
+    const radial = p.vel.dot(rope);
+    const transverse = Math.max(0, p.vel.lengthSq() - radial * radial);
+    // A catch behind the belt reverses momentum. Measure approach
+    // along the new line before the controller can finish turning.
+    const incoming = f.wind[2];
+    const closing = incoming.dot(rope);
+    brake = smooth((-closing - 1.8) / 19);
+    const sideways = incoming.x * rope.z - incoming.z * rope.x;
+    shear = clamp(-sideways / 24, -1, 1);
+    load = smooth(f.lineAge / 0.107) * sat(0.13 + pull / 112 + transverse / 1550);
+  }
+  // The line acts close to the centre of mass. Rotate the chest
+  // toward the new tangent, while the feet finish the old arc.
+  // The scout tucks into a tighter arc near a moving target.
+  // Keep the wider recovery for travel through open streets.
+  const capture = smooth(f.lineAge / 0.075) * (p.cable === "titan" ? 0.065 : 1);
+  response(f, "coil", "coilRate", brake * capture, 24, dt);
+  response(f, "torque", "torqueRate", shear * capture, 22, dt);
+  f.trail = lerp(f.trail, f.coil, decay(11, dt));
+  f.unwind = lerp(f.unwind, f.torque, decay(8.6, dt));
+  const glide = !p.ground && !p.cable && !p.pass ? smooth((p.vel.length() - 11) / 25) : 0;
+  response(f, "stretch", "stretchRate", glide, 19, dt);
+  response(f, "tension", "tensionRate", load, 28, dt);
+  response(f, "hang", "hangRate", Math.max(0, rise) * (0.55 + 0.45 * load), 26, dt);
+  response(f, "incline", "inclineRate", rise, 19, dt);
+  response(f, "sidePull", "sideRate", across * (0.46 + 0.54 * load), 26, dt);
+  // Lag the boots and elbows through a direction change. Shoulder recoil
+  // follows the change in belt load, so a slack release barely registers.
+  response(f, "recoil", "recoilRate", f.tension - load, 22, dt);
+  f.hangingKnee = lerp(f.hangingKnee, f.hang, decay(8.7, dt));
+  f.follow = lerp(f.follow, f.sidePull, decay(8.1, dt));
+}
+
 export function advanceFlight(p, e, dt) {
   const f = p.flightState,
     v = p.vel;
@@ -199,6 +282,7 @@ export function advanceFlight(p, e, dt) {
   wind[2].lerp(wind[1], decay(10, dt));
   f.age = air ? f.age + dt : 0;
   f.lineAge = p.cable ? f.lineAge + dt : 0;
+  suspension(f, p, e, dt);
   // The hand follows the tension after the line has disappeared.
   // A second hook can arrive before the first braking arc is over.
   f.lineLoad = lerp(f.lineLoad, pulse(f.lineAge / 0.67), decay(32, dt));
@@ -226,8 +310,10 @@ export function advanceFlight(p, e, dt) {
   f.rush = lerp(f.rush, sat(Math.max(along * 0.7, v.length() * 0.62) / 22), decay(12, dt));
   f.look = lerp(f.look, clamp(-diff, -0.74, 0.74), decay(15, dt));
   f.lift = lerp(f.lift, clamp(v.y / 16, -1, 1), decay(9, dt));
-  f.burst = lerp(f.burst, p.dash ? 1 : 0, decay(p.dash ? 22 : 8, dt));
+  response(f, "burst", "burstRate", p.dash ? 1 : 0, p.dash ? 40 : 17, dt);
   f.bank = lerp(f.bank, clamp(p.lean * 0.82 - f.turn * 0.09, -1, 1), decay(10, dt));
+  f.climb = lerp(f.climb, p.climbing || 0, decay(24, dt));
+  f.dive = lerp(f.dive, p.diving || 0, decay(29, dt));
   lineResponse(f, !!p.cable, dt);
   response(f, "flinch", "flinchRate", (p.stun || 0) * 2.4, 35, dt);
   f.shoulderLoad = lerp(f.shoulderLoad, f.bankLoad, decay(15, dt));

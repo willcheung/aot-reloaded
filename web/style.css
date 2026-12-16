@@ -2113,7 +2113,7 @@ body.arrival #touch {
   background: #151918f2;
   color: var(--gold);
 }
-#gallery.scout #scoutBody:has(~ #replayFall[hidden]),
+#gallery.scout #scoutSwing:has(~ #replayFall[hidden]),
 #fallControls #replayFall {
   border-right-width: 1px;
 }

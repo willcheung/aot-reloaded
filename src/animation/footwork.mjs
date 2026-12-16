@@ -1,5 +1,6 @@
 import { V, tau, lerp, smooth } from "../shared.mjs";
 import { Quaternion } from "three";
+import { groundHeight } from "./terrain.mjs";
 import { strokeWeight } from "../game/flight.mjs";
 import { setAnkle } from "./acrobatics.mjs";
 import { propPoint, joint } from "./articulation.mjs";
@@ -140,10 +141,12 @@ export function clearGround(m, p) {
   // instant. It supports a foot, but is not a flat roof under both arms.
   const surface = p.surface ?? p.floor;
   if (surface == null || p.pos.y - surface > 0.96) return;
-  const floor = surface + 0.044;
+  const footing = p.flightState?.footing;
   for (const side of m.sides) {
     const { arm, s } = side;
     propPoint(side, from);
+    const slope = groundHeight(footing, from.x - p.pos.x, from.z - p.pos.z);
+    const floor = surface + 0.044 + Math.max(0, slope) * smooth(footing?.support || 0);
     // Start the deflection before contact. A hard clamp would instantly
     // stop the downward swing and send the tip sideways on a deep landing.
     const band =

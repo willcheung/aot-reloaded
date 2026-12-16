@@ -1,6 +1,6 @@
 import { standUp } from "./recovery.mjs";
 import { toePivot } from "./anatomy.mjs";
-import { crushMarket, dropMarket } from "../game/cargo.mjs";
+import { crushMarket, dropMarket, spillMarket } from "../game/cargo.mjs";
 import { brushTrees, dropTrees } from "../world/grove.mjs";
 // World-space particles inherit the animated pose. Mid-segment contacts
 // push both endpoints. Independent pelvic and chest frames share a waist.
@@ -152,6 +152,7 @@ function rigBody(e, impulse) {
     const a = { p, v, prev: p.clone(), mass, w: 1 / mass, r: radius * ratio, name: bone.name };
     // The scout wears a belt pack and a wide pair of cable housings.
     if (e.id === "rider" && bone === bones.hips) a.r = 0.203;
+    a.tip = false;
     nodes.push(a);
     if (trunk) core.push(a);
     if (radius > 0) sample(a, a, 0, a.r, mass);
@@ -218,6 +219,7 @@ function rigBody(e, impulse) {
   const chest = node(bones.chest, P * 0.73, 1.25, 0, 3, true);
   const neck = node(bones.neck, N, 0.44, 0, 0, true);
   const head = node(bones.head, q.head * 1.06, 0.61, q.head * 0.57, q.head * 0.06);
+  head.tip = true;
   segment(bones.neck, neck, head, 0);
   brace(head, chest, head.p.distanceTo(chest.p) * 0.8, 0.76);
   const legs = [],
@@ -249,6 +251,7 @@ function rigBody(e, impulse) {
     const toe = side.toes
       ? node(side.foot, toePivot.sole - toePivot.drop, 0.19, -toePivot.drop, toePivot.forward)
       : node(side.foot, O * 1.21, 0.19, -max(footLength - O * 1.18, 0), O * 2.23);
+    palm.tip = toe.tip = true;
     const l = segment(side.thigh, leg, knee, K * 0.96);
     const shinRest = hingeFrame(side.femur, side.shin, ankle, -1);
     const k = segment(side.shin, knee, ankle, C, shinRest);
@@ -346,7 +349,10 @@ function rigBody(e, impulse) {
     box: new Box3(),
     bounds: new Set(),
     hits: new Map(),
+    sheared: false,
+    slump: 0,
     history: new Map(),
+    bearing: new Map(),
     supports: new Set(),
     version: -1,
     age: 0,
@@ -410,7 +416,10 @@ function record(body, c, b, n, depth) {
   const energy = Math.max(b?.fixture ? 3 : 0, 0.5 * body.mass * c.weight * max(0, speed) ** 2);
   if (energy < 2.5 || energy <= (body.hits.get(b)?.energy || 0)) return;
   const at = point.clone().addScaledVector(n, depth - c.r);
-  body.hits.set(b, { normal: n.clone(), point: at, energy });
+  // Only the normal component breaks a support. Preserve the
+  // remaining momentum to carry the detached material along the slide.
+  const drift = b && !b.fixture ? delta.clone().addScaledVector(n, speed).clampLength(0, 12) : null;
+  body.hits.set(b, { normal: n.clone(), point: at, energy, speed, drift });
 }
 
 function resolve(body, c, b, n, depth) {
@@ -419,6 +428,22 @@ function resolve(body, c, b, n, depth) {
   if (!body.landedAt && c.a.offset && body.age > 0.12) body.landedAt = body.age;
   if (b) body.supports.add(b);
   record(body, c, b, n, depth);
+  // Project the supported load onto the vertical. Ignore glancing wall
+  // contacts. Keep the largest contact once per house per physics tick,
+  // independent of the number of constraint iterations.
+  const weight = body.mass * c.weight * n.y;
+  if (weight > 3.7 && b && !b.tower && !b.outer && !b.platform && !b.rubble && !b.fixture && !b.trunk) {
+    let support = body.bearing.get(b);
+    if (!support) {
+      support = { load: 0, strain: 0, at: new V(), normal: new V() };
+      body.bearing.set(b, support);
+    }
+    if (weight > support.load) {
+      support.load = weight;
+      support.at.copy(point).addScaledVector(n, depth - c.r);
+      support.normal.copy(n);
+    }
+  }
   const loaded = c.t > 0.36 ? c.b : c.a;
   loaded.lastTouch = body.age;
   loaded.stamp = Math.min(loaded.stamp, body.age);
@@ -433,7 +458,10 @@ function resolve(body, c, b, n, depth) {
   tangent.lerpVectors(c.a.prev, c.b.prev, c.t).sub(point);
   tangent.addScaledVector(n, -tangent.dot(n));
   const skid = body.e.id === "rider" ? 1 - 0.24 * smooth((tangent.length() / step - 3) / 14) : 1;
-  const friction = body.correcting ? 0 : depth * (b ? (n.y > 0.1 ? 0.72 : 0.59) : 0.92) * skid;
+  // Sliding fragments can't pin a collapsing body in a push-up. Small
+  // rounded contacts lose purchase first. Maintain full normal support.
+  const slide = 1 - body.slump * (loaded.tip ? 0.9 : 0.84);
+  const friction = body.correcting ? 0 : slide * depth * (b ? (n.y > 0.1 ? 0.72 : 0.59) : 0.92) * skid;
   tangent.clampLength(0, friction);
   tangent.addScaledVector(n, depth);
   c.a.p.addScaledVector(tangent, c.wa);
@@ -467,13 +495,43 @@ function impacts(g, body) {
     // A follow-through from a heavier segment can still break the support.
     if (same && energy <= last.energy + 5) continue;
     const load = same ? energy - last.energy : energy;
-    const stage = home ? g.district.hit(home, point, normal, load) : 0;
+    const stage = home ? g.district.hit(home, point, normal, load, hit.speed, hit.drift) : 0;
+    if (stage >= 2) body.sheared = true;
     if (home?.fixture && !stage) continue;
     body.history.set(home, { energy, at: body.age });
     if (same && !stage) continue;
     g.emit("impact", point, min(1.6, max(0.32, sqrt(energy / 88))), body.e.id, { home, normal, stage });
   }
   body.hits.clear();
+  // A heavy torso can settle gently on the next roof after its first
+  // impact. Sustained overload fatigues that support. An ordinary limb,
+  // or a hand brushing the wall for an instant, leaves it standing.
+  for (const [home, s] of body.bearing) {
+    const d = g.district.block(home);
+    const load = s.load;
+    s.load = 0;
+    if (d.floors === 0 || (!load && s.strain <= step * 2)) {
+      body.bearing.delete(home);
+      continue;
+    }
+    if (!load) {
+      s.strain -= step * 2;
+      continue;
+    }
+    if (d.crush) continue;
+    s.strain += step * Math.min(2.7, load / 4.2);
+    body.sleep = 0;
+    if (s.strain < 0.213) continue;
+    s.strain = 0;
+    const stage = g.district.hit(home, s.at, s.normal, Math.min(680, load * 57), Math.min(8, load));
+    if (stage >= 2) body.sheared = true;
+    if (stage)
+      g.emit("impact", s.at.clone(), Math.min(1.4, load / 6), body.e.id, {
+        home,
+        normal: s.normal.clone(),
+        stage,
+      });
+  }
 }
 
 // Candidate contacts for simultaneous falls. Each sample belongs either
@@ -709,6 +767,11 @@ function solve(g) {
     body.e.dead = body.temporary ? 0 : body.age - (body.finishedAt || 0);
     body.solid = 1 - smooth((body.e.dead - fadeAt) / (clearAt - fadeAt));
     body.settled = body.still ? 1 : body.landedAt ? smooth((body.age - body.landedAt - 0.14) / 0.37) : 0;
+    // Once a load-bearing section has given way, release the bracing
+    // response as the hips go over the chest. A seated, leaning body or
+    // a Titan still holding itself upright keeps its footing.
+    const over = (body.hip.p.y - body.chest.p.y + body.e.h * 0.05) / (0.09 * body.e.h);
+    body.slump = body.sheared ? smooth(over) * body.settled : 0;
     if (body.age < 0.026) count = 16;
     if (body.still) {
       for (const b of body.supports) if (b.e && (!b.e.fall || !b.still)) body.still = false;
@@ -771,7 +834,7 @@ function solve(g) {
 function predict(g, body) {
   const { nodes } = body;
   const { district } = g;
-  if (body.still && body.version === district.version) return;
+  if (body.still && body.version === district.version && !district.collapsing.size) return;
   body.version = district.version;
   if (body.still) body.sleep = 0;
   body.still = false;
@@ -795,7 +858,6 @@ function finish(body) {
   const { nodes, age } = body;
   let movement = 0;
   const k = body.landedAt && body.touching ? smooth((age - body.landedAt - 0.09) / 0.57) : 0;
-  const damping = 0.99965 - 0.046 * k;
   for (const a of nodes) {
     // Unwind any initial overlap from an animated strike without turning
     // that correction into a launch velocity.
@@ -807,7 +869,11 @@ function finish(body) {
       const bounce = max(0, min(1.78, (a.impact - 3.6) * (a.offset ? 0.071 : 0.139)) - delta.dot(a.normal));
       delta.addScaledVector(a.normal, bounce);
     }
-    const grip = k * smooth(1 - delta.length() / (2 * body.tempo));
+    // Soil and rubble can slow the contacting arm without arresting
+    // the legs above it. Fade out that damping as each joint breaks free.
+    const support = 1 - body.slump * 0.9 * smooth((age - a.lastTouch - 0.01) / 0.08);
+    const damping = 0.99965 - 0.046 * k * support;
+    const grip = k * support * smooth(1 - delta.length() / (2 * body.tempo));
     a.v
       .copy(delta)
       .multiplyScalar(damping - 0.11 * grip)
@@ -857,13 +923,15 @@ export function pendingLanding(g) {
 export const fadeAt = 5.15,
   clearAt = 6.45;
 export function advanceFalls(g, dt, keep = false) {
-  if (!g.falls.length && !g.district.timber.size && !g.district.loose.length) return;
+  if (!g.falls.length && !g.district.timber.size && !g.district.loose.length && !g.district.collapsing.size)
+    return;
   // Fixed ticks are shared across bodies. Neither display refresh nor
   // the length of the hit-stop changes the elasticity of a joint.
   g.fallTime = (g.fallTime || 0) + dt;
   if (g.fallTime < step - 1e-10) return;
   while (g.fallTime >= step - 1e-10) {
     g.fallTime -= step;
+    if (g.district.collapsing.size) g.district.settle(step, g, spillMarket);
     if (g.falls.length) solve(g);
     if (g.district.timber.size) dropTrees(g.district, step);
     if (g.district.loose.length) dropMarket(g.district, step);

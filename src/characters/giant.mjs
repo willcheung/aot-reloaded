@@ -81,6 +81,15 @@ export function poseGiant(e, t, world) {
   m.root.position.copy(e.pos);
   titanPose(m, t, pose);
   m.root.updateMatrixWorld(true);
+  if (e.low && pose.steps) {
+    // The clearance solver below pushes the palm away from obstacles.
+    // Capture the uncorrected pad for the next stride. Re-anchoring a
+    // deflected palm would apply the same push twice at touchdown.
+    for (const { hand } of m.sides) {
+      const step = pose.steps[hand.name];
+      (step.pad ??= hand.matrixWorld.clone()).copy(hand.matrixWorld);
+    }
+  }
   if (world) clearArms(e, world);
   readAnchors(e);
 }

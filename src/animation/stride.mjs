@@ -18,11 +18,14 @@ export function stepArc(sine, cosine) {
 // lead that foot on the next swing. Keep airborne and interrupted poses
 // from accumulating steps just because the torso is turning.
 export function advanceStride(e, dt) {
-  const { pose, yaw, vel, h } = e;
+  const { pose, yaw, h, groundVelocity } = e;
+  const vel = groundVelocity?.pending ? groundVelocity : e.vel;
+  if (groundVelocity) groundVelocity.pending = false;
   // A pounce carries the feet in flight. Airspeed is not stride speed.
   const airborne = pose.rise || e.loft || e.dropSpeed != null || e.pos.y >= 0.01 || (e.low && e.smash);
   const speed = airborne ? 0 : Math.hypot(vel.x, vel.z) / h;
   const spin = dt > 0 && !airborne ? clamp(deltaAngle(e.model.root.rotation.y, yaw) / dt, -3.2, 3.2) : 0;
+  loadShift(e, vel, dt, airborne, spin);
   const pace = speed + Math.abs(spin) * (e.low ? 0.27 : 0.094);
   e.walk += (sat(pace / 0.2) - e.walk) * decay(9, dt);
   const cadence = e.model.profile.cadence ?? (e.low ? 14 : 10.1);
@@ -43,6 +46,35 @@ export function advanceStride(e, dt) {
   }
 }
 
+// The center of mass leads the shoulders under acceleration. Compare the
+// actual horizontal velocity to a filtered copy in WORLD space. Rotating in
+// place must not be mistaken for a sideways shove. All speeds here are in
+// standing heights per second, so the same response scales across the cast.
+function loadShift(e, vel, dt, airborne, spin) {
+  const { yaw, h, pose } = e;
+  const vx = vel.x / h,
+    vz = vel.z / h;
+  const b = (pose.balance ??= { vx, vz, lean: 0, bank: 0, brake: 0, turn: 0, drop: 0, load: 0 });
+  const rate = clamp(Math.sqrt(18 / h), 0.64, 1.44);
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw);
+  const x = vx - b.vx,
+    z = vz - b.vz;
+  const drive = airborne ? 0 : clamp(6 * (x * s + z * c), -1, 1);
+  const bank = airborne ? 0 : clamp(8 * (x * c - z * s), -1, 1);
+  const spring = decay(13 * rate, dt);
+  b.vx = lerp(b.vx, vx, decay(5.6 * rate, dt));
+  b.vz = lerp(b.vz, vz, decay(5.6 * rate, dt));
+  b.lean = lerp(b.lean, drive, spring);
+  b.bank = lerp(b.bank, bank, spring);
+  b.turn = lerp(b.turn, clamp(spin * 0.57, -1, 1), spring);
+  if (airborne) b.drop = Math.max(b.drop, sat(e.pos.y / (h * 0.27)));
+  else b.drop *= Math.exp(-dt * 9 * rate);
+  // Take a bent-knee catch after a jump or sudden deceleration.
+  const landing = airborne ? 0 : b.drop * 1.55;
+  b.load = lerp(b.load, Math.max(landing, -drive * 0.42, Math.abs(bank) * 0.13), spring);
+}
+
 function contact(state, bone, cosine, sine, release) {
   const lock = (state[bone.name] ??= { planted: false, weight: 0, anchor: new V() });
   lock.previousLift = lock.lift || 0;
@@ -50,7 +82,7 @@ function contact(state, bone, cosine, sine, release) {
   if (plant && !lock.planted && !release) {
     // The previous solved joint, including the last fraction of a turn.
     // No dependency on which frames the renderer happened to draw.
-    const m = bone.matrixWorld;
+    const m = lock.pad || bone.matrixWorld;
     lock.anchor.setFromMatrixPosition(m);
     lock.angle = Math.atan2(m.elements[8], m.elements[10]);
     lock.weight = 1;

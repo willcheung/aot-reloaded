@@ -128,6 +128,8 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
       $(key).hidden = !stage.scout;
       $(key).setAttribute("aria-pressed", stage.rest === (i ? "body" : "face"));
     }
+    $("scoutSwing").hidden = !stage.scout;
+    $("scoutSwing").setAttribute("aria-pressed", !!stage.scout && stage.demo === 5 && !stage.rest);
     $("halfSpeed").hidden = $("replayFall").hidden = !!stage.rest;
     $("studyGrip").hidden = !hasGrip();
     $("studyGrip").setAttribute("aria-pressed", !!stage.grip);
@@ -155,12 +157,12 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
   }
   function demonstrate(n, rest = n == null ? "face" : null) {
     active.clear();
-    stage = { scout: true, demo: n ?? 4, rest, clock: 0, yaw: 0, pitch: 0, zoom: 1 };
+    stage = { scout: true, demo: n ?? demos.length - 1, rest, clock: 0, yaw: 0, pitch: 0, zoom: 1 };
     $("gallery").classList.add("scout");
     $("studyBosses").setAttribute("aria-pressed", "false");
     $("studySwarm").setAttribute("aria-pressed", "false");
     $("studyScout").setAttribute("aria-pressed", "true");
-    $("studyIndex").textContent = rest ? "Survey Corps" : "Mikasa  ·  0" + (n + 1) + " / 05";
+    $("studyIndex").textContent = rest ? "Survey Corps" : "Mikasa  ·  0" + (n + 1) + " / 0" + demos.length;
     $("studyName").textContent = rest ? "Mikasa Ackerman" : demos[n].name;
     $("groupRun").hidden = false;
     for (const [i, { node }] of buttons.entries()) {
@@ -240,6 +242,7 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
     if (stage.scout) return portrait(stage.rest === "face" ? "body" : "face");
     replay((site + 1) % sites.length);
   }
+  $("scoutSwing").addEventListener("click", () => demonstrate(5));
   $("scoutFace").addEventListener("click", () => portrait("face"));
   $("scoutBody").addEventListener("click", () => portrait("body"));
   $("studyGrip").addEventListener("click", gripView);
@@ -309,7 +312,11 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
       if (tap(11)) collection();
       if (tap(4) || tap(14)) cycle(-1);
       if (tap(5) || tap(15)) cycle(1);
-      const views = swarm || stage.scout || hasGrip() ? [0, 1, 2, 3, 4] : [0, 1, 2, 4];
+      const views = stage.scout
+        ? demos.map((_, i) => i)
+        : swarm || hasGrip()
+          ? [0, 1, 2, 3, 4]
+          : [0, 1, 2, 4];
       const at = views.indexOf(stage.scout ? stage.demo : stage.grip ? 3 : view);
       if (tap(0) || tap(13)) switchMode(views[(at + 1) % views.length]);
       if (tap(12)) switchMode(views[(at + views.length - 1) % views.length]);
@@ -362,6 +369,9 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
         Digit5: () => switchMode(4),
         Digit6: () => {
           if (!ev.repeat) stage.scout ? collection(swarm) : demonstrate();
+        },
+        Digit7: () => {
+          if (!ev.repeat && stage.scout) demonstrate(5);
         },
         KeyC: cycleView,
         KeyR: () => replay(),

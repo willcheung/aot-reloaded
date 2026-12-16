@@ -1,3 +1,4 @@
+import { breakage } from "./breakage.js";
 import { fragmentShapes } from "./fragments.js";
 import * as T from "three";
 import { V, pi, random, smooth, clamp } from "../shared.mjs";
@@ -46,6 +47,7 @@ function chipStep(s, district) {
 }
 export function debris(scene) {
   const shadows = contactShadows(scene);
+  const fractures = breakage(scene);
   const haze = mist(scene, maxDust + 96);
   haze.geo.instanceCount = 0;
   const shapes = fragmentShapes();
@@ -65,18 +67,22 @@ export function debris(scene) {
     dust = [],
     current = null,
     last = 0;
-  function spawn({ point: at, number: load, data: { home, normal: n, stage = 0, tree, shop } }, t, quiet) {
+  function spawn(
+    { point: at, number: load, data: { home, normal: n, stage = 0, tree, shop, secondary, material } },
+    t,
+    quiet,
+  ) {
     if (home?.trunk) tree = home;
     const rand = random(Math.floor(at.x * 231 + at.z * 787 + t * 741));
-    const rate = (quiet ? 0.47 : 1) * (tree ? 1.45 : 1);
+    const rate = (quiet ? 0.47 : 1) * (secondary ? 0.48 : tree ? 1.45 : stage >= 2 ? 0.68 : 1);
     const count = Math.round(rate * (home ? 17 + stage * 15 : 10) * (0.54 + load * 0.62));
-    const collapse = stage >= 2;
+    const collapse = stage >= 2 && !secondary;
     const base = at.clone();
     if (collapse) {
       // Secondary break-up comes from the unsupported roof, even when
       // the first crack started at the bottom of the wall.
       base.lerp(new V(home.x, home.h, home.z), 0.39);
-      base.y = home.h + home.rise * 0.44;
+      base.y = stage === 2 ? home.h + home.rise * 0.44 : at.y;
     }
     for (let i = 0; i < count; i++) {
       const upper = collapse && i % 4 !== 0;
@@ -84,10 +90,10 @@ export function debris(scene) {
       if (upper) {
         pos.x += (rand() - 0.5) * home.w * 0.73;
         pos.z += (rand() - 0.5) * home.d * 0.73;
-        pos.y += rand() * home.rise * 0.57;
+        if (stage === 2) pos.y += rand() * home.rise * 0.57;
       } else pos.addScaledVector(n, 0.17 + rand() * 0.43);
-      const long = shop || tree || (upper && i % 7 === 0),
-        red = upper && i % 3 > 0 && !long;
+      const long = material === "beam" || shop || tree || (upper && i % 7 === 0),
+        red = material === "tile" || (upper && stage === 2 && i % 3 > 0 && !long);
       const size = (0.071 + rand() ** 2 * 0.38) * (home ? 1.14 : 0.55);
       const scale = new V(
         long ? size * 6 : red ? size * 1.73 : size,
@@ -96,9 +102,10 @@ export function debris(scene) {
       );
       if (tree || shop) scale.set(size * 3, 0.043, 0.068);
       const a = rand() * pi * 2,
-        speed = (1.8 + rand() * 8.16) * (0.5 + 0.52 * load);
+        speed = (1.8 + rand() * 7.36) * (0.5 + 0.52 * load);
       const vel = new V(Math.cos(a) * speed, 1.85 + rand() * 7.35, Math.sin(a) * speed);
       vel.addScaledVector(n, (upper ? 1.18 : 3.69) * rand());
+      if (secondary) vel.multiplyScalar(0.53);
       const palette = long ? wood : red ? slate : stone;
       chips.push({
         pos,
@@ -126,8 +133,8 @@ export function debris(scene) {
         vel,
         start: t + rand() * 0.13,
         life: 1.13 + rand() * 1.62,
-        size: (4.4 + rand() * 6.9) * (0.55 + 0.58 * load),
-        factor: rand() * 0.26 + 0.47,
+        size: (secondary ? 1.8 + rand() * 3.1 : 4.3 + rand() * 5.2) * (0.55 + 0.58 * load),
+        factor: rand() * 0.2 + (collapse ? 0.28 : secondary ? 0.22 : 0.41),
       });
     }
     if (chips.length > limit) chips.splice(0, chips.length - limit);
@@ -143,7 +150,38 @@ export function debris(scene) {
       last = district?.clock || 0;
     }
     const t = district?.clock || 0;
-    for (const e of events) if (e.type === "impact" || e.type === "timber") spawn(e, t, quiet);
+    for (const e of events) {
+      if (e.type === "impact" || e.type === "timber") spawn(e, t, quiet);
+      if (e.type === "settle") {
+        // Air squeezed out between floors escapes along the exterior walls.
+        const b = e.data.home;
+        for (let i = 0; i < 4; i++) {
+          const a = (i * pi) / 2,
+            nx = Math.cos(a),
+            nz = Math.sin(a);
+          const point = e.point.clone().add(new V(nx * b.w * 0.516, 0, nz * b.d * 0.516));
+          if (district.surface(point.x, point.z, 0) > point.y + 0.15) continue;
+          spawn(
+            { point, number: e.number, data: { secondary: true, normal: new V(nx, 0.18, nz) } },
+            t,
+            quiet,
+          );
+        }
+      }
+    }
+    let bursts = 0;
+    fractures(world, (at, material, speed) => {
+      if (++bursts > (quiet ? 2 : 4)) return;
+      spawn(
+        {
+          point: new V().copy(at),
+          number: Math.min(0.85, speed / 20),
+          data: { secondary: true, material, normal: up },
+        },
+        t,
+        quiet,
+      );
+    });
     while (last + dt <= t) {
       last += dt;
       for (const s of chips) if (last >= s.start) chipStep(s, district);

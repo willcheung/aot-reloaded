@@ -985,7 +985,7 @@ function drawRun(dt, input = {}) {
   inputs.pointer.sync();
   let ev = run.take();
   for (let k of ev) {
-    if (k.type === "impact" || k.type === "timber")
+    if (k.type === "impact" || k.type === "timber" || k.type === "settle")
       k.gain = 1 / (1 + world.cam.position.distanceTo(k.point) * 0.025);
     sound(k.type, k);
   }

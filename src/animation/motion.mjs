@@ -1,3 +1,4 @@
+import { transferWeight } from "./drive.mjs";
 import { follow } from "./limbs.mjs";
 import { articulateArms, setElbow, setKnees } from "./anatomy.mjs";
 import { clashPose } from "./clash-motion.mjs";
@@ -113,13 +114,52 @@ export function titanPose(m, t, p = {}) {
     -twist * 0.65 + turn * 0.48 + 0.056 * sin(1.07 * t),
     0.03 * cos(t * 0.9) - shoulder * 0.14 * tuck,
   );
+  // Transfer weight over the supporting leg. Pelvis, rib cage and gaze
+  // do not all peak together. The shorter gaits recover more quickly.
+  const balance = p.balance;
+  const free = (1 - Math.max(load, attack, guard, punch, tuck)) * (1 - emerge);
+  const gait = walk * free * (crawl ? 0.39 : p.normal ? 0.63 : 1);
+  const lag = beast ? 0.36 : tall ? 0.41 : armored ? 0.32 : female ? 0.19 : 0.25;
+  const weight = -cos(phase - 0.09) * gait;
+  const shoulderShift = -cos(phase - lag) * gait;
+  const catchStep = (0.5 - 0.5 * cos(phase * 2 - 0.58)) ** 3 * gait;
+  const acceleration = (balance?.lean || 0) * free;
+  const bank = (balance?.bank || 0) * free;
+  const braking = (balance?.load || 0) * free;
+  const turning = (balance?.turn || 0) * free;
+  if (!crawl) {
+    hips.position.x += weight * 0.027 + bank * 0.036;
+    hips.position.y -= catchStep * 0.022 + braking * 0.082;
+    hips.position.z += acceleration * 0.028;
+    hips.rotation.y -= 0.049 * step * gait;
+    hips.rotation.z += 0.054 * weight - 0.026 * bank;
+    hips.rotation.x += 0.056 * acceleration;
+    spine.rotation.z -= 0.102 * weight + 0.067 * bank;
+    spine.rotation.x += 0.119 * acceleration + 0.029 * catchStep + 0.113 * braking;
+    chest.rotation.z += 0.025 * shoulderShift - 0.063 * bank;
+    chest.rotation.y += 0.093 * gait * sin(phase - lag) - 0.081 * turning;
+    chest.rotation.x += 0.018 * gait * cos(phase * 2 - 1.19) + braking * 0.067;
+    neck.rotation.x -= 0.055 * acceleration + 0.057 * braking;
+    head.rotation.x -= 0.091 * acceleration + 0.019 * gait * sin(phase * 2 - 0.7) + 0.059 * braking;
+    head.rotation.z += 0.027 * shoulderShift + 0.083 * bank;
+    head.rotation.y += 0.157 * turning - 0.083 * gait * sin(phase - lag - 0.14);
+  } else {
+    hips.position.y -= 0.044 * braking;
+    chest.rotation.z -= 0.094 * bank;
+    chest.rotation.x += 0.058 * acceleration + 0.083 * braking;
+    head.rotation.y += 0.14 * turning;
+  }
   if (p.normal) streetPosture(m, t, p, busy);
   for (let { s, arm, fore, hand, thigh, shin, foot } of m.sides) {
     let right = s === 1,
       delta = phase + (right ? 0 : pi);
     let stride = sin(delta) * walk,
       fold = Math.max(0, -cos(delta)) * walk;
-    let handSwing = 0.31 * stride + 0.048 * breath;
+    const armWave = sin(delta - lag);
+    const drag = sin(delta - lag * 1.85);
+    const carry = (id === "war" && right ? 0 : 1) * gait;
+    let handSwing =
+      0.31 * stride + 0.048 * breath + carry * (0.425 * armWave - 0.31 * sin(delta)) - 0.082 * acceleration;
     let leg = 0.41 * stride;
     if (crawl) {
       set(thigh, -2.42 - 0.53 * stride + 0.23 * load, s * 0.08, s * 0.128);
@@ -148,7 +188,9 @@ export function titanPose(m, t, p = {}) {
         flex -= 0.68 * load;
       }
     } else {
-      raise -= 0.84 * load - 0.37 * attack;
+      // The Beast has very long forearms. The balancing arm stays
+      // closer to the body during the change of direction.
+      raise -= beast ? 0.52 * load - 0.21 * attack : 0.84 * load - 0.37 * attack;
       flare += 0.24 * load;
       flex -= 0.4 * load;
     }
@@ -161,6 +203,10 @@ export function titanPose(m, t, p = {}) {
       flare += 0.035;
       raise += attack * 0.56;
     }
+    // Elbow flexion increases on the forward swing. The forearm and
+    // palm trail the upper arm as it changes direction.
+    flex += carry * (0.138 * drag - 0.096) - 0.093 * braking;
+    flare += 0.052 * s * bank + 0.107 * braking;
     let fist = alternate === s && !p.contact && !p.kick ? punch : 0;
     set(
       arm,
@@ -170,8 +216,14 @@ export function titanPose(m, t, p = {}) {
     );
     set(fore, flex - 0.083 * breath + 0.23 * hit - guard * 1.78 + fist * 0.19, 0.02 * s, -0.1 * s);
     const open = beast ? (1 - guard) * (1 - punch) * (1 - Math.max(load, attack)) : 0;
-    set(hand, 0.08, -s * (0.07 + 0.58 * open), 0.06 * s * open);
+    set(
+      hand,
+      0.08 - 0.112 * carry * cos(delta - lag),
+      -s * (0.07 + 0.58 * open + 0.11 * carry * drag),
+      0.06 * s * open - 0.052 * carry * armWave,
+    );
   }
+  transferWeight(m, p);
   recoil(m, p);
   solvePose(m, p);
   if (id === "war") carryIvory(m, p, t);

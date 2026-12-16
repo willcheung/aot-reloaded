@@ -39,7 +39,19 @@ function titanAt(g, origin, dir) {
     if (!unit?.hp || gear.distanceToSquared(unit.heart) > (titanReach + unit.h) ** 2) return;
     const { h, model } = unit;
     segment(unit, unit.heart, unit.pivot, h * 0.113);
-    segment(unit, unit.pivot, unit.face, h * 0.096);
+    if (unit.normal) {
+      // The head bone sits at the jaw hinge. Street Titans have different
+      // head heights and can tip all the way back during a run. Track the
+      // crown and cheeks in bone space so a bob cannot hide the skull.
+      const { profile, scale } = model;
+      const width = profile.head;
+      const height = profile.joints[0];
+      const bone = model.bones.head.matrixWorld;
+      const jaw = height - width * 0.37;
+      a.set(0, (jaw - height * 0.36) * scale, -0.1 * width * scale).applyMatrix4(bone);
+      b.set(0, (jaw - height * 0.64) * scale, 0.1 * width * scale).applyMatrix4(bone);
+      segment(unit, a, b, width * scale * bone.getMaxScaleOnAxis());
+    } else segment(unit, unit.pivot, unit.face, h * 0.096);
     a.setFromMatrixPosition(model.bones.hips.matrixWorld);
     segment(unit, a, unit.heart, h * 0.104);
     for (const side of model.sides) {

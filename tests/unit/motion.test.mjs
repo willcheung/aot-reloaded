@@ -390,7 +390,7 @@ test("the replay controller runs the live scout at the same time on 30 and 144 H
       assert.equal(scoutStudy(stage), g);
       assert.deepEqual(g.take(), []);
       assert.ok(frozen.equals(g.p.pos));
-      assert.equal(g.hits, [1, 2, 1, 0, 0][demo]);
+      assert.equal(g.hits, [1, 2, 1, 0, 0, 0][demo]);
       stage.clock = clip.duration + 0.05;
       const reset = scoutStudy(stage);
       assert.notEqual(reset, g);
@@ -400,7 +400,7 @@ test("the replay controller runs the live scout at the same time on 30 and 144 H
     assert.deepEqual(atRate(30), atRate(144), clip.name);
   }
 });
-test("all five moving scout cameras clear the ward in phone and landscape framing", () => {
+test("all six moving scout cameras clear the ward in phone and landscape framing", () => {
   for (const aspect of [390 / 844, 16 / 9]) {
     const cam = new PerspectiveCamera(46, aspect, 0.065, 800),
       key = new DirectionalLight();

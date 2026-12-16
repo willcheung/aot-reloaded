@@ -1,4 +1,6 @@
 import { V, random } from "../shared.mjs";
+// Height at the foundation, two suspended floors and the eaves.
+export const floorLevels = [0.105, 0.345, 0.64, 1];
 export const fortification = { segments: 92, radius: 184, depth: 6, height: 51 };
 export const limit = 145,
   launch = new V(0, 15.6, 60.12),
@@ -69,8 +71,7 @@ export const arcade = Array.from({ length: 12 }, (_, i) => {
 function key(x, z) {
   return (Math.floor(x / 12) + 100) * 300 + Math.floor(z / 12) + 100;
 }
-function grid(plan) {
-  const cells = new Map();
+function grid(plan, cells = new Map()) {
   for (let b of plan) {
     for (let x = b.x - b.w / 2 - 1; x < b.x + b.w / 2 + 13; x += 12)
       for (let z = b.z - b.d / 2 - 1; z < b.z + b.d / 2 + 13; z += 12) {
@@ -165,13 +166,30 @@ export function topAt(b, x, z) {
   return b.h + b.rise * Math.max(0, 1 - 2 * offset);
 }
 const empty = [];
-export function surface(x, z, pad = 0.12, district) {
+export function surface(x, z, pad = 0.12, district, contact) {
+  if (contact) contact.support = null;
   const map = district?.arena ? square : cells;
   let h = 0;
   for (let b of map.get(key(x, z)) || empty) {
     if (Math.abs(b.x - x) > b.w * 0.5 + pad || Math.abs(b.z - z) > b.d * 0.5 + pad) continue;
     if (b.fixture && (!district || !district.intact(b))) continue;
-    h = Math.max(h, topAt(district?.changed.get(b) || b, x, z));
+    const current = district?.changed.get(b) || b;
+    const y = topAt(current, x, z);
+    if (y > h) {
+      h = y;
+      if (contact) contact.support = current;
+    }
+  }
+  if (district?.rubble?.size) {
+    for (const r of district.rubble.get(key(x, z)) || empty) {
+      if (Math.abs(r.x - x) <= r.w * 0.5 + pad && Math.abs(r.z - z) <= r.d * 0.5 + pad) {
+        const y = topAt(r, x, z);
+        if (y > h) {
+          h = y;
+          if (contact) contact.support = r;
+        }
+      }
+    }
   }
   return h;
 }
@@ -207,6 +225,8 @@ export class District {
   constructor(arena = false) {
     this.arena = arena;
     this.changed = new Map();
+    this.collapsing = new Set();
+    this.rubble = new Map();
     this.broken = new Set();
     this.timber = new Map();
     this.wrecks = new Map();
@@ -220,16 +240,17 @@ export class District {
   block(b) {
     return this.changed.get(b) || b;
   }
-  surface(x, z, pad) {
-    return surface(x, z, pad, this);
+  surface(x, z, pad, contact) {
+    return surface(x, z, pad, this, contact);
   }
   tether(p, yaw, pitch, side) {
     return tether(p, yaw, pitch, side, this);
   }
-  // Keep lower floors, the bell towers and the departure point load bearing.
+  // Towers and the departure point are reinforced. A static edit sets the
+  // final profile immediately. A moving body transfers speed to the structure.
   // Impact energy is normalized to one average street Titan's chest.
-  hit(b, point, normal, energy) {
-    if (this.arena || b.platform || b.tower || b.outer) return 0;
+  hit(b, point, normal, energy, speed = 0, drift = null) {
+    if (this.arena || b.platform || b.tower || b.outer || b.rubble) return 0;
     if (b.fixture) {
       if (energy < 3 || !this.intact(b)) return 0;
       this.broken.add(b);
@@ -240,22 +261,103 @@ export class District {
     const prev = this.changed.get(b);
     const stress = energy + (prev?.stress || 0);
     const stage = stress >= 83 ? 3 : stress >= 36 ? 2 : 1;
-    if (prev?.stage === 3) return 0;
-    if (stage === prev?.stage) {
-      prev.stress = stress;
+    // Keep the damaged foundation. Subsequent heavy blows can still
+    // destroy lower floors. A resting limb cannot slowly grind them away.
+    const floors = stage < 3 ? 3 : speed && stress > 600 ? 0 : speed && stress > 295 ? 1 : 2;
+    if (stage === prev?.stage && floors >= prev.floors) {
+      if (stage < 3 || speed > 3.5) prev.stress = stress;
       return 0;
     }
-    this.changed.set(b, {
+    const deck = b.h * floorLevels[floors];
+    const falling = speed > 0 && stage > 1;
+    const live = prev || b;
+    const section = {
       ...b,
       stress,
       stage,
+      floors,
+      deck,
+      // course is the highest intact floor. It follows the pressure
+      // front downstairs, one floor at a time, until it reaches floors.
+      course: falling ? (prev?.course ?? 3) : floors,
+      detachedAt: falling ? this.clock : null,
+      drift,
+      spill: prev?.spill,
       point: point.clone(),
       normal: normal.clone(),
-      h: stage === 3 ? b.h * 0.64 : b.h,
-      rise: stage >= 2 ? 0 : b.rise,
-    });
+      h: falling ? live.h : deck,
+      rise: falling ? live.rise : stage >= 2 ? 0 : b.rise,
+      crush: falling
+        ? Math.max(prev?.crush || 0, Math.min(13, speed * (0.48 + Math.max(0, normal.y) * 0.42)))
+        : 0,
+    };
+    this.changed.set(b, section);
+    if (falling) this.collapsing.add(b);
+    else this.collapsing.delete(b);
     this.version++;
     return stage;
+  }
+
+  // One coarse ridge per exposed wall. Fine stones are instanced by
+  // the renderer, while all bodies walk on the same settled profile.
+  deposit(b, d) {
+    if (d.course === 3) return;
+    if (!d.spill) {
+      const spill = (d.spill = []);
+      for (const s of [-1, 1])
+        for (const across of [true, false]) {
+          const x = b.x + (across ? s * (b.w * 0.5 + 0.64) : 0);
+          const z = b.z + (across ? 0 : s * (b.d * 0.5 + 0.64));
+          if (this.surface(x, z, 0) > 0) continue;
+          spill.push({
+            x,
+            z,
+            w: across ? 2.58 : b.w * 0.72,
+            d: across ? b.d * 0.72 : 2.58,
+            h: 0.075,
+            rise: 0,
+            axis: across ? "x" : "z",
+            rubble: true,
+          });
+        }
+      grid(spill, this.rubble);
+    }
+    for (const pile of d.spill) pile.rise = 0.235 + 0.148 * (2 - d.course);
+  }
+  // Fixed-step bearing surface common to limbs, scout, hooks and camera.
+  // Rafters fold first. The floor below them can arrest the fall or pass
+  // part of its momentum to the next storey.
+  settle(dt, g, onSpill) {
+    for (const b of this.collapsing) {
+      const d = this.changed.get(b);
+      d.crush += dt * 23;
+      const drop = d.crush * dt;
+      if (d.rise > 0) {
+        d.rise = Math.max(0, d.rise - drop);
+        if (d.rise > 0) continue;
+      } else {
+        d.h = Math.max(b.h * floorLevels[d.course], d.h - drop);
+        if (d.h > b.h * floorLevels[d.course]) continue;
+      }
+      const final = d.course === d.floors;
+      const strength = Math.min(1, d.crush / 14);
+      if (final) {
+        this.collapsing.delete(b);
+        this.deposit(b, d);
+        onSpill?.(g, b, d);
+        d.crush = 0;
+      } else {
+        d.course--;
+        d.detachedAt = this.clock;
+        d.crush *= 0.54;
+      }
+      this.version++;
+      g.emit("settle", new V(b.x, d.h, b.z), strength * (final ? 1 : 0.54), "", {
+        home: b,
+        stage: d.stage,
+        normal: new V(0, 1, 0),
+      });
+    }
   }
 }
 // Broad phase uses the same grid as the scout. Deduplicate houses that
@@ -268,6 +370,8 @@ export function nearby(x0, z0, x1, z1, found, district) {
     for (let j = Math.floor(z0 / 12); j <= Math.floor(z1 / 12); j++) {
       for (const b of map.get((i + 100) * 300 + j + 100) || empty)
         if (!b.fixture || district?.intact(b)) found.add(b);
+      if (district?.rubble?.size)
+        for (const r of district.rubble.get((i + 100) * 300 + j + 100) || empty) found.add(r);
     }
   }
 }

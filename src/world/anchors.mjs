@@ -54,6 +54,7 @@ function cityHit(district, origin, dir, far) {
   let distance = far,
     object;
   for (const b of candidates) {
+    if (b.rubble) continue;
     const t = intersection(district.block(b), origin, dir, distance);
     if (t < distance) {
       distance = t;
@@ -174,7 +175,7 @@ export function nearestAnchor(district, pilot, gear, dir) {
   }
   nearby(gear.x - reach, gear.z - reach, gear.x + reach, gear.z + reach, near, district);
   for (const original of near) {
-    if (original.fixture) continue;
+    if (original.fixture || original.rubble) continue;
     const b = district.block(original);
     if (b.trunk) {
       consider(b.x, b.z, b.y + 3, 64);

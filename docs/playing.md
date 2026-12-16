@@ -184,10 +184,10 @@ You can draw freehand with a mouse, a finger, or a gamepad. Tall drawings launch
 
 A falling Titan carries its stride and momentum through the last hit. Its feet can try to catch the weight, a knee can give way and a reaching hand can meet the wall before the shoulder. The hips and ribs twist separately. The head lags behind the chest, then the fingers, hair and jaw settle. The direction and speed of your pass matter. Approach the first target from the other side with **A** or **D** to send it toward the opposite row of houses.
 
-A light blow can crack plaster or break a chimney. Heavier hits can tear off a roof or crush the upper floor. A body can come to rest against a tower, lie across the remaining floor, or slide onto the street. If its support gives way, it falls again. The lower floors, bell towers and launch platform stay standing.
+A light blow can crack plaster or knock off a chimney. A heavier impact can fold the roof and send the floors below it crashing down in sequence. The next floor may catch the body, or the weight may take the house down to its foundation. Bell towers and the launch platform stay standing.
 
-- Your line releases if its anchor breaks. Land or hook again at the new height.
-- Street trees can tip over. A direct hit can break a cart or market stall into pieces and send barrels, wheels and crates rolling down the street.
+- Your line releases if its anchor breaks. If the roof goes out from under you, catch another line or brace for the landing. The rubble around the house changes your footing.
+- Street trees can tip over. A falling Titan or the rubble from a ground-floor collapse can break a cart or stall, sending barrels, wheels and crates rolling down the street.
 - You can land on a fallen Titan. Other Titans can stumble aside, go around it or step over a limb. A moving body can push you. The impact and debris cause no extra health loss.
 - Bodies disperse after about six seconds of game time. Damage to the district lasts through supply stops. A restart restores the city.
 - From the title screen, press **I**, then **5** to replay a fall. **C** cycles through Rooftops, Tower and Avenue. **R** replays, **L** toggles half speed and **Space** pauses. Drag to orbit even while paused. Use **S** to switch collections and the left and right arrows to change Titans.
@@ -196,9 +196,9 @@ A light blow can crack plaster or break a chimney. Heavier hits can tear off a r
 
 Choose **Inspect → Mikasa** on the title screen or press **I**, then **6**. Switch between **Face** and **Full body** with **C**. Drag to orbit and scroll or pinch to zoom. Press **Space** to pause at any angle.
 
-Press **1** for Vault, **2** for Crosscut or **3** for Cyclone. Compare a hard landing (**4**) with a knockout from the same hit (**5**). During a replay, **L** toggles half speed and **R** restarts the action. **C** returns to the close-up.
+Press **1** for Vault, **2** for Crosscut or **3** for Cyclone. Compare a hard landing (**4**) with a knockout from the same hit (**5**). Choose **Swing** (**7**) to see the first line release, the second one turn the scout back across the street and her boots take the slope of the roof. During a replay, **L** toggles half speed and **R** restarts the action. **C** returns to the close-up.
 
-On a gamepad, RT toggles the Mikasa tab. Press the left stick to switch portrait views. A cycles through the five moves, X pauses and View toggles half speed. During a move, pressing the left stick restarts it.
+On a gamepad, RT toggles the Mikasa tab. Press the left stick to switch portrait views. A cycles through the six replays, X pauses and View toggles half speed. During a move, pressing the left stick restarts it.
 
 In the Titan viewer, switch between **Bosses** and **Swarm** with **S**. Drag to rotate, scroll or pinch to zoom, and press **Space** to pause or resume. Use the arrows to change Titans. Browsing the swarm leaves your boss selection intact.
 

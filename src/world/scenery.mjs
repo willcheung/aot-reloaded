@@ -39,8 +39,8 @@ function build(layout) {
       if (r.balcony) {
         const z = owner.z + owner.d * 0.5 + 0.53,
           y = owner.h * 0.394;
-        box(owner.x, z, 3.82, 1.2, y - 0.14, y + 0.14);
-        box(owner.x, z + 0.51, 3.78, 0.066, y + 0.06, y + 1.05);
+        box(owner.x, z, 3.82, 1.2, y - 0.14, y + 0.14, 0, { balcony: owner });
+        box(owner.x, z + 0.51, 3.78, 0.066, y + 0.06, y + 1.05, 0, { balcony: owner });
       }
     for (const shop of market.stock)
       for (const part of shop.chunks) {
@@ -158,7 +158,8 @@ function rodContact(o, x, z, y, head) {
   return true;
 }
 function contact(o, d, x, z, y, head) {
-  if ((o.shop && d.wrecks.has(o.shop)) || (o.facade && d.changed.get(o.facade)?.stage >= 3)) return false;
+  if ((o.shop && d.wrecks.has(o.shop)) || (o.facade && d.changed.get(o.facade)?.course < 3)) return false;
+  if (o.balcony && d.changed.get(o.balcony)?.course < 2) return false;
   if (o.rod) return rodContact(o.rod, x, z, y, head);
   if (o.tree) {
     const bent = d.timber.get(o.tree);

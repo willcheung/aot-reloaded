@@ -13,7 +13,33 @@ const wood = 0x584541,
   lead = 0x586269,
   brick = 0x914c36,
   bronze = 0xb88850;
-export function buildCity(scene, arena = false, dusk = { value: 0 }) {
+// Street canopies use crossing cards. Treat branches between the lens
+// and the scout as foreground, retaining the silhouette at the edges.
+// The trunk, physical contacts and the shadow pass are unchanged.
+function canopyClearance(material, sight) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.scoutSight = { value: sight };
+    shader.fragmentShader =
+      "uniform vec3 scoutSight;\n" +
+      shader.fragmentShader.replace(
+        "#include <alphatest_fragment>",
+        `#include <alphatest_fragment>
+       float reach = -scoutSight.z;
+       if (reach > 0. && vViewPosition.z < reach) {
+         float z = vViewPosition.z;
+         float t = z/reach;
+         vec3 separation = vViewPosition + t*scoutSight;
+         float r = length(separation.xy * vec2(1.,.69));
+         float aperture = 1.-smoothstep(.52+.35*t,1.14+1.3*t,r);
+         float nearBranch = 1.-smoothstep(.92,3.84,z);
+         float cut = max(nearBranch,aperture)*(1.-smoothstep(.95,1.,t));
+         float pattern = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+         if (cut>pattern) discard;
+       }`,
+      );
+  };
+}
+export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new V()) {
   let rand = random(arena ? 131113 : 173548418);
   const list = new Map(),
     white = new T.MeshStandardMaterial({ roughness: 0.96 }),
@@ -85,9 +111,10 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }) {
     part = "";
     // Joined plinths and deep eaves cast contact shadows over each facade.
     if (!far) {
+      part = "base";
       ledge(0xa7a4a0, x, 0.18, z, w + 0.29, 0.36, d + 0.29);
       for (let floor of [0.365, 0.69, 1]) {
-        part = floor === 1 ? "roof" : floor > 0.62 ? "upper" : "";
+        part = floor === 1 ? "roof" : floor > 0.62 ? "upper" : "middle";
         box(floor === 1 ? wood : 0x8e7965, x, h * floor - 0.09, z, w + 0.145, 0.138, d + 0.145);
       }
     }
@@ -163,7 +190,7 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }) {
       chimneys.push(
         Object.assign(new V(detail.chimney.x, cy + 0.65, detail.chimney.z), { cap: detail.chimney }),
       );
-    part = "";
+    part = "lamps";
     if (Math.abs(x) < 117 && Math.abs(z) < 117) {
       for (let side of [-1, 1]) {
         if (Math.cos(x * z + side) > -0.41) {
@@ -178,12 +205,14 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }) {
         }
       }
     }
+    part = "balcony";
     if (detail.balcony) {
       let e = z + d * 0.5 + 0.53;
       ledge(0xcdb69a, x, h * 0.394, e, 3.82, 0.28, 1.2);
       for (let l = 0; l <= 8; l++) box(dark, x + (l - 4) * 0.45, h * 0.394 + 0.53, e + 0.51, 0.041, 1, 0.041);
       box(dark, x, h * 0.394 + 1.02, e + 0.51, 3.74, 0.057, 0.061);
     }
+    part = "";
   }
   function church({ x, z, h, rise }) {
     for (let i = 0; i < 3; i++)
@@ -339,6 +368,7 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }) {
       side: T.DoubleSide,
       roughness: 1,
     });
+    if (!arena) canopyClearance(g.userData.paint, sight);
     for (const tree of grove) {
       if (tree.t !== t) continue;
       const { x, z, h } = tree;

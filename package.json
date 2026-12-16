@@ -43,6 +43,7 @@
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/cinzel": "^5.3.1",
+    "cannon-es": "0.20.0",
     "lucide": "^1.91.0",
     "three": "^0.180.0"
   },

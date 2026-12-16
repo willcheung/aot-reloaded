@@ -35,7 +35,8 @@ export function attackRadius(e) {
 }
 export function walkStreet(e, dt, woods) {
   // Giants approaching a block corner follow the wider of the two streets.
-  let { pos, vel } = e,
+  const { pos, vel } = e,
+    { x: x0, z: z0 } = pos,
     x = pos.x + vel.x * dt,
     z = pos.z + vel.z * dt,
     margin = woods ? treeClearance(e) : footprint(e);
@@ -46,6 +47,14 @@ export function walkStreet(e, dt, woods) {
   } else if (!blocked(x, pos.z, margin)) pos.x = x;
   else if (!blocked(pos.x, z, margin)) pos.z = z;
   if (Math.hypot(pos.x, pos.z) > 138) pos.setLength(138);
+  // The AI may still be pushing into a wall. Only play the portion of
+  // the stride that traversed the street, including sliding along it.
+  if (dt > 0 && (pos.x !== x || pos.z !== z)) {
+    const v = (e.groundVelocity ??= {});
+    v.x = (pos.x - x0) / dt;
+    v.z = (pos.z - z0) / dt;
+    v.pending = true;
+  } else if (e.groundVelocity) e.groundVelocity.pending = false;
 }
 export function startWind(g, e, point, length) {
   length *= prepare(g, e, point);

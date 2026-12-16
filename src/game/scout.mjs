@@ -1,3 +1,4 @@
+import { sampleFooting } from "../animation/terrain.mjs";
 import { V, pi, clamp, sat, lerp, smooth, decay, deltaAngle } from "../shared.mjs";
 import { advanceFlight, strikeDuration } from "./flight.mjs";
 import { launch, limit } from "../world/ward.mjs";
@@ -209,6 +210,7 @@ function crossFallen(g, p, next) {
   return floor;
 }
 const sceneryEnd = new V();
+const bearing = { support: null };
 function collision(g, p, e, dt, cutting = false) {
   let { pos, vel } = p;
   let x = pos.x + vel.x * dt,
@@ -308,21 +310,31 @@ function collision(g, p, e, dt, cutting = false) {
     y = min(y, max(pos.y, pos.y + vel.y * dt));
     vel.x = vel.z = 0;
   } else support = max(support, floor);
-  p.surface = g.district.surface(x, z, 0.29);
+  const moving = g.district.collapsing?.size;
+  p.surface = g.district.surface(x, z, 0.29, moving ? bearing : null);
   p.floor = max(support, p.surface);
-  let grounded =
+  // A dropping roof can take the support away faster than gravity can
+  // move the scout. Disable the forgiving walking snap on that surface.
+  // While the soles are touching, use speed relative to the moving deck.
+  const deck = moving && p.surface >= support ? bearing.support : null;
+  const sink = deck?.crush ? deck.crush * (deck.rise ? (p.surface - deck.h) / deck.rise : 1) : 0;
+  const grounded =
     y <= p.floor ||
-    (vel.y <= 0 && y <= p.floor + 0.018) ||
-    (p.ground && vel.y <= 0 && old - p.floor < 0.46 && y < p.floor + 0.41);
+    (!sink &&
+      vel.y <= 0 &&
+      (y <= p.floor + 0.018 || (p.ground && old - p.floor < 0.46 && y < p.floor + 0.41)));
   if (grounded) {
-    const slide = !p.ground && p.plunge && startSlide(g, p, -vel.y, new V(x, p.floor, z));
-    if (!slide && vel.y < -8 && !p.ground) absorb(g, -vel.y, x, p.floor, z);
-    vel.y = 0;
+    const speed = max(0, -vel.y - sink);
+    const impact = !p.ground || p.deckSpeed > sink + 8;
+    const slide = impact && p.plunge && startSlide(g, p, speed, new V(x, p.floor, z));
+    if (!slide && speed > 8 && impact) absorb(g, speed, x, p.floor, z);
+    vel.y = -sink || 0;
     y = p.floor;
   } else if (y > flightCeiling) {
     y = flightCeiling;
     vel.y = min(0, vel.y);
   }
+  p.deckSpeed = grounded ? sink : 0;
   p.ground = grounded;
   pos.set(x, y, z);
 }
@@ -351,6 +363,7 @@ export function fly(g, input, dt) {
   cameraHeading(g, input, dt);
   blendTraversal(g.p, dt);
   advanceFlight(g.p, g.e, dt);
+  sampleFooting(g.p, g.district, dt);
 }
 // Free look stays manual until a new line is held without camera input.
 // Keep the bearing after the line breaks so the player can turn from the

@@ -196,7 +196,10 @@ function stepOnto(root, p, bone, target, ankle) {
   const lock = p.steps?.[bone.name];
   if (!bodies?.length && !lock?.previousLift) return;
   const h = root.scale.y * 1.8;
-  const toe = h * 0.045;
+  // On all fours the target sits at the wrist. Probe the whole palm
+  // and knuckles, not just an ankle-sized spot under the joint.
+  const paw = bone.name.startsWith("hand");
+  const toe = h * (paw ? 0.072 : 0.045);
   const margin = toe * 2.47;
   let height = 0;
   for (const b of bodies || []) {
@@ -235,7 +238,11 @@ function stepOnto(root, p, bone, target, ankle) {
     height = Math.max(height, lock.previousLift - h * p.steps.dt * 0.77);
     lock.lift = height;
   }
-  target.y = Math.max(target.y, ankle + height);
+  // Keep the swing above the obstacle instead of scraping a flat arc
+  // across it. Raise the leading paw more when it needs clearance.
+  const swing = Math.max(0, target.y - ankle);
+  const clearance = paw ? smooth(height / (h * 0.089)) * swing : 0;
+  target.y = ankle + height + swing + clearance;
 }
 // Keep the sole level through the loaded half of each step. The support
 // foot travels backwards in model space at the same rate as the root moves
@@ -252,14 +259,27 @@ function plant(m, p) {
     const travel = stepArc(Math.sin(phaseStep), swing) * (1.8 / (m.profile?.cadence ?? 10.1)) * walk;
     const x = rest.x * (m.profile?.stance ?? 1) + travel * stepX * 0.608;
     const z = s * 0.032 * (1 - walk) + travel * (stepZ - (arc * rest.x) / 1.8);
-    a.set(x, rest.y + 0.001 + walk * swing * swing * (m.profile?.lift ?? 0.142), z);
+    // The rear heel lifts first, the ankle swings past the knee, then
+    // the heel leads down. Keep both ends of the motion tangent to the
+    // street. Once loaded, the entire sole stays locked in world space.
+    const sweep = Math.sin(phaseStep);
+    const free = walk * swing * swing;
+    const pitch = free * (0.186 - 0.5 * sweep) * clamp(stepZ, -1, 1);
+    const lift = free * (m.profile?.lift ?? 0.142) * (1 - 0.31 * sweep);
+    // Reserve clearance at the toes when the foot is pointed down and
+    // at the heel when the toes curl up. Long Beast feet need more room.
+    const radius = pitch > 0 ? (m.id === "beast" ? 0.277 : 0.243) : 0.078;
+    const clear = radius * Math.abs(Math.sin(pitch));
+    const arcOut = free * s * (0.025 + 0.019 * Math.abs(stepX));
+    a.set(x + arcOut, rest.y + 0.001 + Math.max(lift, clear), z - 0.043 * free * (1 - sweep) * stepZ);
     root.localToWorld(a);
     const yaw = plantedHeading(root, p, foot, a, s * 0.144 + stepX * walk * 0.221);
     stepOnto(root, p, foot, a, rest.y * root.scale.y);
     pole.set(s * 0.288, 0.08, 1).applyQuaternion(root.quaternion);
     reach(thigh, shin, foot, a, weight, pole);
     flatten(root, foot, yaw, weight);
-    foot.rotateX(swing * swing * walk * (0.162 - 0.116 * Math.sin(phaseStep)) * weight);
+    foot.rotateX(pitch * weight);
+    foot.rotateZ(-s * 0.074 * free * weight);
   }
 }
 function frontPad(m, p, s, hand, load) {

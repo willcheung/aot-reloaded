@@ -1,7 +1,7 @@
 import { Euler, Matrix4, Quaternion } from "three";
 import { V, pi, random, smooth, clamp } from "../shared.mjs";
 import { market } from "../world/market.mjs";
-import { nearby } from "../world/ward.mjs";
+import { nearby, topAt } from "../world/ward.mjs";
 import { houseContact } from "../animation/contact.mjs";
 
 const point = new V(),
@@ -28,12 +28,42 @@ function strike(g, body, item) {
     direction.addScaledVector(n.copy(vel).setY(0).normalize(), 0.73);
     if (direction.lengthSq() < 0.0001) direction.set(1, 0, 0);
     direction.normalize();
-    const rng = random(873 * item.id + 17);
-    const pieces = item.chunks.map((part) => scatter(part, rng, power));
-    g.district.wrecks.set(item, pieces);
-    g.district.loose.push(...pieces);
-    g.emit("timber", hit.start, power, body.e.id, { shop: item.kind, normal: direction.clone() });
+    shatter(g, item, hit, power, body.e.id);
     return;
+  }
+}
+function shatter(g, item, hit, power, id) {
+  const rng = random(873 * item.id + 17);
+  const pieces = item.chunks.map((part) => scatter(part, rng, power));
+  g.district.wrecks.set(item, pieces);
+  g.district.loose.push(...pieces);
+  g.emit("timber", hit.start, power, id, { shop: item.kind, normal: direction.clone() });
+}
+
+// When the ground floor gives way, the foot of the facade kicks out.
+// Only strike an actual post, wheel or board within the advancing ridge.
+// Upper-storey fragments alone cannot topple the entire stall.
+export function spillMarket(g, home, d) {
+  if (d.course !== 0 || !d.spill?.length) return;
+  for (const item of market.stock) {
+    if (g.district.wrecks.has(item)) continue;
+    for (const ridge of d.spill) {
+      const near = (box) =>
+        box.min.y < 1.15 &&
+        box.min.x < ridge.x + ridge.w * 0.5 &&
+        box.max.x > ridge.x - ridge.w * 0.5 &&
+        box.min.z < ridge.z + ridge.d * 0.5 &&
+        box.max.z > ridge.z - ridge.d * 0.5;
+      if (!near(item.box)) continue;
+      const hit = item.chunks.find((chunk) => near(chunk.box));
+      if (!hit) continue;
+      point.set(ridge.x, 0.6, ridge.z);
+      direction.set(ridge.x - home.x, 0, ridge.z - home.z).normalize();
+      vel.copy(direction).multiplyScalar(3);
+      vel.y = -d.crush;
+      shatter(g, item, hit, clamp(d.crush / 16, 0.42, 1.2), "");
+      break;
+    }
   }
 }
 export function crushMarket(g, body) {
@@ -96,11 +126,19 @@ function drop(b, district, dt) {
   // Vertical support of the oriented piece, including long falling poles.
   const { size } = b.part;
   const m = rot.makeRotationFromQuaternion(b.rotation).elements;
-  const floor = Math.abs(m[1]) * size.x + Math.abs(m[5]) * size.y + Math.abs(m[9]) * size.z;
+  const resting = Math.abs(m[1]) * size.x + Math.abs(m[5]) * size.y + Math.abs(m[9]) * size.z;
+  let floor = resting;
   const { x, z } = b.pos,
     r = b.radius;
   nearby(x - r, z - r, x + r, z + r, close, district);
   for (const home of close) {
+    if (home.rubble) {
+      // Resting cargo can lie on the slope. Leaving it wedged between
+      // the rubble and an imaginary flat street keeps it awake forever.
+      if (Math.abs(x - home.x) <= home.w * 0.5 && Math.abs(z - home.z) <= home.d * 0.5)
+        floor = Math.max(floor, resting + topAt(home, x, z));
+      continue;
+    }
     const depth = houseContact(district.block(home), b.pos, r, n);
     if (depth > 0) bounce(b, n, depth);
   }

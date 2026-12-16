@@ -117,6 +117,34 @@ const thigh = new V(),
   response = new V();
 export function limitHips({ pelvis: p, basis, legs, e, age }) {
   if (e.low) return;
+  // A knee can be tucked and the other leg extended with both joints
+  // inside their separate limits. A soft shared limit keeps a trapped
+  // foot from forcing the legs into a split. Apply equal and opposite
+  // impulses at each knee/hip pair, tangent to the femur.
+  const [a, b] = legs;
+  const va = axis.subVectors(a.knee.p, a.leg.p);
+  const vb = gap.subVectors(b.knee.p, b.leg.p);
+  const la = va.length(),
+    lb = vb.length();
+  const cosine = clamp(va.normalize().dot(vb.normalize()), -1, 1);
+  const maxAngle = e.id === "rider" ? 1.75 : 1.94;
+  if (cosine < Math.cos(maxAngle)) {
+    const k = Math.min(0.027, (Math.acos(cosine) - maxAngle) * 0.115) * Math.min(1, age * 8);
+    const turnA = gradient
+      .copy(vb)
+      .addScaledVector(va, -cosine)
+      .normalize()
+      .multiplyScalar((k * la) / (a.knee.w + a.leg.w));
+    const turnB = torque
+      .copy(va)
+      .addScaledVector(vb, -cosine)
+      .normalize()
+      .multiplyScalar((k * lb) / (b.knee.w + b.leg.w));
+    a.knee.p.addScaledVector(turnA, a.knee.w);
+    a.leg.p.addScaledVector(turnA, -a.leg.w);
+    b.knee.p.addScaledVector(turnB, b.knee.w);
+    b.leg.p.addScaledVector(turnB, -b.leg.w);
+  }
   local.copy(p.rotation).multiply(basis);
   undo.copy(local).invert();
   for (const { leg, knee, side } of legs) {

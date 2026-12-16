@@ -3,12 +3,24 @@
 import { Run } from "../simulation.mjs";
 import { V, clamp, lerp, smooth } from "../shared.mjs";
 export const demos = [
-  { name: "Vault", button: "Vault", start: 0, lead: 17 / 120, duration: 3.62, yaw: 1.25 },
-  { name: "Crosscut", button: "Crosscut", start: 1, lead: 110 / 120, duration: 3.41, yaw: 2.16 },
-  { name: "Cyclone", button: "Cyclone", start: 0, lead: 0.12, duration: 3.17, yaw: 1.05 },
+  { name: "Vault", button: "Vault", start: 0, lead: 15 / 120, duration: 3.62, yaw: 1.25 },
+  { name: "Crosscut", button: "Crosscut", start: 1, lead: 111 / 120, duration: 3.41, yaw: 2.16 },
+  { name: "Cyclone", button: "Cyclone", start: 0, lead: 13 / 120, duration: 3.17, yaw: 1.05 },
   { name: "Hard landing", button: "Land", start: 0, lead: 5.59, duration: 3.49, yaw: 1.43 },
   { name: "Knockdown", button: "Fall", start: 0, lead: 5.59, duration: 3.51, yaw: 1.29 },
+  { name: "Roof swing", button: "Swing", start: 0, lead: 0, duration: 2.81, yaw: 1.64 },
 ];
+// Two deliberate catches separated by free flight. Keep this as input
+// on the live controller so the landing tests the real surface and boots.
+function swingInputs(tick) {
+  return {
+    jump: tick === 13,
+    left: tick >= 25 && tick < 75,
+    right: tick >= 137 && tick < 203,
+    x: tick < 25 ? 0 : tick < 75 ? -0.6 : tick < 203 ? 0.72 : 0,
+    z: tick < 218 ? 1 : 0,
+  };
+}
 function begin(index) {
   const clip = demos[index],
     g = new Run({ start: clip.start, mode: index === 2 ? "swarm" : "hunt" });
@@ -28,10 +40,15 @@ export function scoutStudy(stage) {
   const g = sim.g;
   while (sim.frame < frames) {
     const fire = i < 3 && !sim.frame;
-    g.step(1 / 120, {
-      skill: fire ? i + 1 : 0,
-      strike: i === 0 && g.p.ready && g.p.contact >= 0.09,
-    });
+    g.step(
+      1 / 120,
+      i === 5
+        ? swingInputs(sim.frame)
+        : {
+            skill: fire ? i + 1 : 0,
+            strike: i === 0 && g.p.ready && g.p.contact >= 0.09,
+          },
+    );
     if (++sim.frame === warm) g.take();
   }
   return g;
@@ -85,13 +102,20 @@ export function scoutLens(g, stage, cam, key) {
   if (i === 0) yaw += 1.23 * smooth((t - 0.37) / 0.88);
   if (i === 1) yaw += 0.81 * smooth((t - 0.14) / 0.89);
   if (i === 2) yaw += 0.45 * smooth((t - 0.25) / 0.81) - 0.67 * smooth((t - 1.29) / 0.81);
+  // Follow the second catch across the street. Finish looking along
+  // the ridge so the tiles cannot obscure the crouch and boots.
+  if (i === 5) yaw += 0.23 * smooth((t - 0.57) / 0.81) - 2 * smooth((t - 1.12) / 1.46);
   const fall = smooth((t - 0.63) / 1.4);
-  const size = i === 2 ? 3.94 : i < 3 ? 3.57 : 3.28;
+  const size = i === 5 ? 3.92 : i === 2 ? 3.94 : i < 3 ? 3.57 : 3.28;
   const aspect = Math.max(1, 0.82 / cam.aspect);
   const distance = (size * aspect) / stage.zoom;
   const follow = i === 2 ? 0.35 * smooth((t - 1.28) / 0.92) : 0;
   const pitch = clamp(
-    (i < 3 ? 0.17 + follow : lerp(0.13, down ? 0.46 : 0.28, fall)) + stage.pitch,
+    (i === 5
+      ? 0.129 + 0.307 * smooth((t - 1.47) / 0.96)
+      : i < 3
+        ? 0.17 + follow
+        : lerp(0.13, down ? 0.46 : 0.28, fall)) + stage.pitch,
     -0.19,
     1.38,
   );

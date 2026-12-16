@@ -78,7 +78,7 @@ export function viewport(canvas) {
     last = 0,
     still = false;
   let playing = false;
-  const sight = new V();
+  const sight = world.sight;
   function model(id, slot = 0) {
     const key = slot ? id + slot : id;
     if (!castCache[key]) {
@@ -319,9 +319,12 @@ export function viewport(canvas) {
         case "evade":
           flash = 0.128;
           break;
+        case "settle":
         case "impact": {
           const range = cam.position.distanceTo(k.point);
-          camera.shake((Math.min(1, k.number) * (you ? 0.58 : 1.3)) / (1 + range * 0.031));
+          camera.shake(
+            (Math.min(1, k.number) * (k.type === "settle" ? 0.39 : you ? 0.58 : 1.3)) / (1 + range * 0.031),
+          );
           break;
         }
         case "land":

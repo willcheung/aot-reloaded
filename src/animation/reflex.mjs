@@ -65,6 +65,7 @@ export function reflex(body, impulse) {
       arm.elbow.p.distanceTo(arm.wrist.p) +
       arm.palm.p.distanceTo(arm.wrist.p);
     arm.aim = new V();
+    arm.catch = 0;
   }
   for (const a of body.nodes) {
     a.impact = 0;
@@ -130,7 +131,19 @@ function planArm(g, body, arm, t, tone, force) {
   const descending = smooth((0.63 - shoulder.p.y / e.h) / 0.46);
   const activity = reach * (1 - 0.49 * collapse);
   arm.extend = activity * (0.26 + 0.74 * tone) * (1 - 0.42 * collapse);
-  const reaching = inside && t < 0.9 && !collapse && surfaceAhead(g, body, arm);
+  const reaching = t < 0.91 && !collapse && surfaceAhead(g, body, arm);
+  // The second arm first swings out to oppose the turn. When the leading
+  // hand catches, bring the other palm forward to shield the head. An
+  // uphill wall or eave should lead the reach even before first contact.
+  const other = body.arms[side === 1 ? 0 : 1];
+  const delay = (age - Math.min(other.wrist.stamp, other.palm.stamp, other.elbow.stamp)) / body.tempo;
+  const help =
+    !front && !inside && !e.low && s.pitch > -0.45
+      ? Math.max(smooth((delay - 0.096) / 0.34), smooth((t - 0.416) / 0.42) * (reaching ? 0.32 : 0.21)) *
+        smooth((s.pitch + 0.45) / 0.53)
+      : 0;
+  arm.catch += clamp(help - arm.catch, -0.036, 0.057);
+  const assist = arm.catch * (s.heavy ? 0.74 : 0.88);
   const back = max(0, -s.pitch);
   // On the loaded side reach down and out. The other arm swings wide for
   // balance, then crosses the chest. Jaw runs on its forelimbs.
@@ -161,12 +174,32 @@ function planArm(g, body, arm, t, tone, force) {
       .addScaledVector(r, side * (0.55 - 1.4 * fold));
     toFore.y += 0.47 - 0.86 * fold;
   }
+  if (assist > 0) {
+    // Guide the elbow outside the ribs. The hand crosses later, leaving
+    // space between the head and forearm as the shoulder rolls under load.
+    target
+      .copy(s.travel)
+      .multiplyScalar(0.65)
+      .addScaledVector(f, 0.69)
+      .addScaledVector(r, side * 0.69)
+      .addScaledVector(down, 0.12 + 0.36 * descending);
+    to.lerp(target, assist);
+    target
+      .copy(s.travel)
+      .multiplyScalar(0.89)
+      .addScaledVector(f, 0.43)
+      .addScaledVector(r, -side * 0.31)
+      .addScaledVector(down, 0.37 + 0.6 * descending);
+    if (reaching) target.lerp(arm.aim, 0.53);
+    toFore.lerp(target, assist);
+    arm.extend = Math.max(arm.extend, assist * tone * (1 - collapse * 0.65));
+  }
   if (ms > 0 && ms < 0.44) {
     // A flexing elbow absorbs the impact. A planted hand is free to slide.
     to.addScaledVector(f, -0.84 * collapse);
     toFore.addScaledVector(f, 0.82 * collapse);
   }
-  const effort = force * (front ? 1 : 0.82) * (e.low ? 0.46 : e.id === "beast" ? 0.56 : 1);
+  const effort = force * (front ? 1 : 0.82 + 0.28 * assist) * (e.low ? 0.46 : e.id === "beast" ? 0.56 : 1);
   const strength = tone * (1 - 0.79 * collapse);
   drive(shoulder, elbow, ribs, to, activity, effort * 0.011, 2.43, strength);
   drive(elbow, wrist, ribs, toFore, activity, effort * 0.01, 2.39, strength);
@@ -214,7 +247,7 @@ function planLeg(body, leg, t, tone, force) {
     .copy(f)
     .addScaledVector(r, side * 0.14)
     .addScaledVector(down, planted ? 0.44 : 0.88);
-  drive(ankle, toe, pelvis, target, motion * 0.79, 0.013, 1.1, 0.45 + tone * 0.45);
+  drive(ankle, toe, pelvis, target, motion * 0.79, 0.013, 1.1, 0.45 * (1 - body.slump) + tone * 0.45);
 }
 
 // Pairwise spring torque in the moving frame. Change direction, never the

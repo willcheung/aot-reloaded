@@ -59,7 +59,8 @@ export function makeWorld(scene) {
   let stages = [],
     active = -1,
     night = false;
-  const chimneys = [];
+  const chimneys = [],
+    sight = new T.Vector3();
   function stage(arena = false) {
     const id = arena === "forest" ? 2 : arena === "glade" ? 3 : Number(arena);
     if (id === active) return;
@@ -72,7 +73,7 @@ export function makeWorld(scene) {
     if (!stages[id]) {
       const root = new T.Group();
       scene.add(root);
-      const layout = buildCity(root, arena, dusk);
+      const layout = buildCity(root, arena, dusk, sight);
       let pennants = [];
       let textile = new T.MeshStandardMaterial({ color: 0x81171b, side: T.DoubleSide, roughness: 0.94 });
       if (layout.sightLine) textile.clippingPlanes = [layout.sightLine];
@@ -163,5 +164,20 @@ export function makeWorld(scene) {
     }
   }
   stage();
-  return { tick, stage, damage, lighting, sun, chimneys, skyLight, fill, sky, gleam, dusk, key, canopy };
+  return {
+    tick,
+    stage,
+    damage,
+    lighting,
+    sight,
+    sun,
+    chimneys,
+    skyLight,
+    fill,
+    sky,
+    gleam,
+    dusk,
+    key,
+    canopy,
+  };
 }

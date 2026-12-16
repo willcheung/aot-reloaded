@@ -322,7 +322,9 @@ export function dive(m, a, w) {
   m.bones.hips.quaternion.premultiply(diveTurn.setFromAxisAngle(pitchAxis, (above ? 0.36 : 0.02) * dip));
   // A crouching target can sink beneath the first pass before the
   // returning cut. Let the hips follow that change of level.
-  const drop = above ? 0.59 + 0.16 * smooth((-a.height - 0.74) / 0.55) : 0.13;
+  const drop = above
+    ? 0.59 + 0.235 * smooth((-a.height - 0.74) / 0.71)
+    : 0.13 + 0.125 * smooth((-a.height - 0.51) / 0.22);
   return drop * dip;
 }
 

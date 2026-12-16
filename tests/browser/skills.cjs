@@ -186,10 +186,23 @@ async function check(b, width, height, device) {
     await frame();
     await click("#studyLeft");
     await frame();
+    assert.equal(await p.textContent("#studyName"), "Roof swing");
+    assert.equal(await pressed("scoutSwing"), "true");
+    await box("#scoutSwing");
+    await click("#studyLeft");
+    await frame();
     assert.equal(await p.textContent("#studyName"), "Knockdown");
     await click("#studyLeft");
     await frame();
     assert.equal(await p.textContent("#studyName"), "Hard landing");
+    if (touch) await click("#scoutSwing");
+    else if (pad) {
+      await trigger(0);
+      await trigger(0);
+    } else await key.press("7");
+    await frame(6, 50);
+    assert.equal(await p.textContent("#studyName"), "Roof swing");
+    assert.equal(await pressed("scoutSwing"), "true");
     await click("#galleryBack");
     await frame();
     assert.equal((await status()).screen, "menu");
@@ -263,7 +276,7 @@ async function check(b, width, height, device) {
       device,
       width,
       height,
-      "Five replays, pause and restart, Vault, cancel, pause, Crosscut, Cyclone, Clash isolation passed",
+      "Six replays, pause and restart, Vault, cancel, pause, Crosscut, Cyclone, Clash isolation passed",
     );
   } finally {
     await done();

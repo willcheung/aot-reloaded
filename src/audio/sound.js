@@ -330,6 +330,22 @@ export function mix(ctx) {
         tone(212, 47, 0.26, 0.23 * power, "triangle");
         break;
       }
+      case "settle": {
+        // The lower courses take the load after the first crack.
+        const level = Math.min(1, event.number) * (event.gain ?? 1);
+        drum(43, 0.49 * level);
+        noiseSweep(192, 54, 0.72, level * 0.41, 0.84);
+        for (let i = 0; i < 5; i++)
+          noiseSweep(
+            1230 + i * 481,
+            246,
+            0.16,
+            (0.145 * level) / (1 + i * 0.21),
+            1.28,
+            0.027 + i * i * 0.028,
+          );
+        break;
+      }
       case "impact": {
         const level = Math.min(1, event?.number ?? 0.71) * (event?.gain ?? 1);
         const roof = event?.data?.stage || 0;
