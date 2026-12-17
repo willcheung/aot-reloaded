@@ -202,15 +202,23 @@ function displayMenu() {
         ? "Tap Forge to draw your own creation or choose one of four forms. Use Skill to cast it."
         : "Press R to draw your own creation, or 1–4 to choose a form. Use Space to cast it.",
   };
+  // Lead with the entire first pass. The same two actions work for
+  // every Titan and neither requires a special or a change of target.
+  const pad = inputs?.usingPad();
+  const grapple = pad ? "RT" : touch ? "Hook" : "Space";
+  const strike = pad ? "press X" : touch ? "tap Strike" : "click";
+  const firstCut = prefs.grappleAssist
+    ? "Aim at a Titan, hold " + grapple + " and " + strike + " on blue."
+    : "Hold " + grapple + " on scenery and " + strike + " on blue.";
   $("description").textContent = clash
     ? notes[ent.id]
     : swarm
       ? mode.night
         ? "Protect the bell against three faster waves. The boss takes an extra hit at night."
-        : "Defend the bell against three waves of Titans. Choose an upgrade between waves."
+        : "Defend the bell for three waves. " + firstCut
       : mode.night
         ? "Defeat all seven before the clock runs out. Each Titan needs an extra strike at night."
-        : "Hunt all seven Titans. Hit a leg to bring one down or break its guard with an arm hit. Strike the nape on blue.";
+        : "Hunt all seven Titans. " + firstCut;
   $("dayTime").querySelector("span").textContent = mode.night ? "Nightfall" : "Daylight";
   $("dayTime")
     .querySelector("use")
@@ -221,7 +229,7 @@ function displayMenu() {
   if (inGlade())
     $("description").textContent = mode.night
       ? "Hunt seven Titans by moonlight. Use the trees for cover and finish before time runs out."
-      : "Grapple the giant trees and hunt all seven Titans. A trunk can stop the Beast’s boulder.";
+      : "Hunt seven Titans in the forest. " + firstCut;
   if (trial) {
     const best = bestTrial();
     $("selection").textContent = lengthMetres + " m";
@@ -500,7 +508,7 @@ function guide() {
     ? "Close the gap and chain three punches. Use " +
       a.move.toLowerCase() +
       " when your special is ready. Guard softens a hit. A well-timed dash avoids it."
-    : "Strike on blue. Hit a leg to topple, the arm to break guard or the face to daze. Only the nape loses HP.";
+    : "Strike on blue, parry on gold, dodge on red. Break a limb, then cut the nape for a bonus.";
   let list = touch
     ? clash
       ? [
@@ -538,7 +546,7 @@ function guide() {
           ],
           ["Left click / J", "Strike"],
           ["W A S D", "Run and steer in flight"],
-          ["Q / E", "Hook left or right. One swing per press"],
+          ["Q / E", "Left hook / right hook, one swing per press"],
           ["C", "Jump or wall kick. Hold to rise"],
           ["X", "Dive and hold to slide on landing"],
           ["Shift", "Dash in the direction you steer"],
@@ -580,7 +588,7 @@ function guide() {
             prefs.grappleAssist ? "Hold to grapple a Titan or scenery" : "Hold to grapple an exact surface",
           ],
           ["X", "Strike"],
-          ["LB / RB", "Hook left or right. One swing per press"],
+          ["LB / RB", "Left hook / right hook, one swing per press"],
           ["B", "Dash"],
           ["A", "Jump, hold to rise, tap near a wall to rebound"],
           ["R3", "Dive and hold to slide on landing"],
@@ -590,10 +598,7 @@ function guide() {
     if (forge) list.splice(3, 0, ["LB / RB", "Cycle creations"], ["Y", "Open Forge and draw"]);
   }
   if (mode.mode === "swarm") {
-    $("tip").textContent = "Defend the bell. Strike on blue, parry on gold, dodge on red.";
-    list.splice(
-      2,
-      0,
+    list.push(
       inputs.usingPad()
         ? ["D-pad ← →", "Switch target"]
         : touch
@@ -613,11 +618,11 @@ function guide() {
         : swarm
           ? "T"
           : "T / wheel";
-    list.splice(2, 0, [
+    list.splice(3, 0, [
       key,
       touch && !inputs.usingPad() ? "Tap under HP to switch body part" : "Switch body part",
     ]);
-    if (!swarm && !inputs.usingPad() && !touch) list.splice(3, 0, ["R", "Return to nape"]);
+    if (!swarm && !inputs.usingPad() && !touch) list.splice(4, 0, ["R", "Return to nape"]);
   }
   if (mode.mode === "trial") {
     const pad = inputs.usingPad();
@@ -641,7 +646,7 @@ function guide() {
       const label = pad ? move.pad + " · " : touch ? "" : i + 1 + " · ";
       list.push([label + move.name, move.detail + "  ·  " + move.gas + " gas"]);
     }
-    $("tip").textContent += " Tap a move to reel in or cancel.";
+    $("tip").textContent += " Tap a special again to cancel.";
   }
   if (!clash && touch && !inputs.usingPad())
     list.push(["Swipe", run?.p.free ? "Aim the camera" : "Look around until you release"]);
@@ -661,7 +666,7 @@ function guide() {
     : "Gold ring for a Titan, cyan diamond for scenery. Release to coast. Press again for a new line. Dodge on red.";
   if (mode.mode === "swarm")
     $("tip2").textContent =
-      "Two ✦ cuts per wave repair 8 bell and earn 475 points. Shift at 12 charges. ✦ counts twice.";
+      "Two ✦ cuts per wave restore 8 bell HP and earn 475 pts. Shift at 12 charges. ✦ counts twice.";
   if (mode.mode === "trial")
     $("tip2").textContent =
       "Beat 30 seconds for bronze, 22 for silver and 18 for gold. Nightfall has smaller rings and its own record.";
@@ -855,6 +860,14 @@ function page(next) {
           "  ·  " +
           run.topples +
           (run.topples === 1 ? " knockdown" : " knockdowns"),
+      );
+    if (run.followUps)
+      lines.push(
+        run.followUps +
+          (run.followUps === 1 ? " follow-up" : " follow-ups") +
+          "  ·  +" +
+          run.followPoints +
+          " points",
       );
     if (run.counters)
       lines.push(

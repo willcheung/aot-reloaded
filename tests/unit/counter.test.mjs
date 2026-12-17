@@ -1,10 +1,35 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Run } from "../../src/simulation.mjs";
-import { counterWindow, startWind, releaseAt } from "../../src/game/rival.mjs";
+import { counterWindow, startWind, releaseAt, clearedSwipe } from "../../src/game/rival.mjs";
 import { fastestThreat } from "../../src/game/swarm.mjs";
 import { poseGiant } from "../../src/characters/giant.mjs";
 const dt = 1 / 120;
+
+test("Dodge advice respects a cleared swipe without hiding a return into its path", () => {
+  for (const mode of ["hunt", "swarm"]) {
+    const g = new Run({ mode, intro: true });
+    g.p.free = true;
+    const p = g.p;
+    let checked = 0;
+    for (let step = 0; step < 4 * 120 && !p.ready; step++) {
+      g.step(dt, { hook: step >= 100 });
+      const e = fastestThreat(g);
+      if (!e?.wind || e.resolved || e !== g.e) continue;
+      const remaining = releaseAt(e) - e.attackTime;
+      if (remaining < 0.15 || remaining > 0.34) continue;
+      assert.ok(clearedSwipe(p, e, remaining), mode);
+      assert.ok(!clearedSwipe({ ...p, vel: e.dir.clone().multiplyScalar(55) }, e, remaining));
+      assert.ok(!clearedSwipe({ ...p, hooked: null }, e, remaining));
+      if (!e.normal) assert.ok(!clearedSwipe({ ...p, pos: p.pos.clone().setY(3) }, e, remaining));
+      checked++;
+    }
+    assert.ok(checked > 8 && p.ready);
+    for (let step = 0; step < 180 && !g.hits; step++) g.step(dt, { hook: true, strike: step === 35 });
+    assert.equal(p.health, 100);
+    assert.equal(g.hits, 1);
+  }
+});
 
 for (const start of [0, 5]) {
   test(

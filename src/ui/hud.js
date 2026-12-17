@@ -1,7 +1,8 @@
+import { timeLeft } from "../game/openings.mjs";
 import { canRefuel } from "../game/supply.mjs";
 import { sat } from "../shared.mjs";
 import { roster } from "../characters/blueprints.mjs";
-import { releaseAt, counterWindow } from "../game/rival.mjs";
+import { releaseAt, counterWindow, clearedSwipe } from "../game/rival.mjs";
 import { parts, guidedPoint, integrity, strength, downed } from "../game/zones.mjs";
 import { sweepTime } from "../game/nape.mjs";
 import { fastestThreat } from "../game/swarm.mjs";
@@ -77,10 +78,13 @@ function mark(g, cam, ready = g.p.ready) {
     p.zone ||
     downed(e) ||
     ((p.dist > 10 || e?.covered) && Math.abs(p.angle) > 1.41 && p.cable !== "roof");
+  // The target name also lives in the corner. Give the blades and the
+  // first part of the reaction the centre of the screen to themselves.
+  const cutting = !g.trial && (!!p.pass || g.time - e.cuts?.at(-1)?.time < 0.4);
   let target = $("track");
-  target.hidden = !!g.trial || outside || e.hp <= 0 || !visible;
+  target.hidden = !!g.trial || cutting || outside || e.hp <= 0 || !visible;
   let arrow = $("trailMarker");
-  arrow.hidden = !outside || e?.hp <= 0;
+  arrow.hidden = cutting || !outside || e?.hp <= 0;
   if (!target.hidden) {
     target.style.transform =
       "translate(" + ((1 + point.x) * innerWidth) / 2 + "px," + ((1 - point.y) * innerHeight) / 2 + "px)";
@@ -92,7 +96,10 @@ function mark(g, cam, ready = g.p.ready) {
     const edge = innerWidth < 540 ? 0.44 : 0.64;
     target.classList.toggle("west", guarded && (point.x > edge || (point.x > -edge && e.guard?.side < 0)));
     target.classList.toggle("limb", !!p.zone);
-    write("meters", p.zone ? parts[p.zone] : e.covered ? "Guarded" : ready ? "" : Math.round(p.dist) + " m");
+    write(
+      "meters",
+      p.zone ? (ready ? "" : parts[p.zone]) : e.covered ? "Guarded" : ready ? "" : Math.round(p.dist) + " m",
+    );
   } else if (!arrow.hidden) {
     let k = point.z > 1 ? -1 : 1;
     let phi = Math.atan2(point.x * k, point.y * k);
@@ -174,6 +181,7 @@ export function HUD() {
     for (const id of ["contacts", "radar", "defense", "tCycle"]) $(id).hidden = !g.swarm;
     $("touch").hidden = !touch;
     $("scope").hidden = !!g.you;
+    $("followUp").hidden = true;
     $("partSelect").hidden = !!g.you || !!g.trial;
     document.body.classList.remove("down");
     $("arena").hidden = !g.you;
@@ -332,10 +340,9 @@ export function HUD() {
             ]
           : [
               [pad ? "RT" : "Space", "Grapple"],
-              [pad ? "LB" : "Q", "Left hook"],
-              [pad ? "RB" : "E", "Right hook"],
-              [pad ? "X" : "J", "Strike"],
-              [pad ? "B" : "Shift", "Dash"],
+              [pad ? "X" : "Click", "Strike"],
+              [pad ? "Stick" : "WASD", "Move"],
+              [pad ? "B" : "Shift", "Dodge"],
             ],
       );
       if (you?.id === "war") {
@@ -343,7 +350,6 @@ export function HUD() {
         $("forgeOpen").querySelector("kbd").textContent = pad ? "Y" : "R";
         $("actionKeys").innerHTML += keys([[pad ? "LB RB" : "Q E", "Cycle"]]);
       }
-      if (g.swarm) $("actionKeys").innerHTML += keys([[pad ? "← →" : "R", "Target"]]);
     }
     $("shortcuts").hidden = !hints;
     for (let k of events) {
@@ -362,7 +368,11 @@ export function HUD() {
                 : k.id === "perfect"
                   ? "Perfect cut"
                   : "Nape strike",
-          you ? k.number + " damage" : "+" + k.number + " pts",
+          you
+            ? k.number + " damage"
+            : k.data?.follow
+              ? "+" + (k.number - k.data.follow.points) + " cut  ·  +" + k.data.follow.points + " follow-up"
+              : "+" + k.number + " pts",
           final ? (g.swarm?.alive ? 0.91 : 1.71) : 0.74,
         );
       } else if (k.type === "wound")
@@ -438,7 +448,8 @@ export function HUD() {
     const danger =
       threat?.hp > 0 &&
       (rear || (threat.wind > 0 && !threat.resolved) || (shot && !Number.isFinite(shot.stop)));
-    let keepDodge = false;
+    let keepDodge = false,
+      warnDodge = false;
     $("danger").hidden = !danger;
     if (danger) {
       const duration = rear ? 0.97 : shot ? shot.duration : releaseAt(threat);
@@ -450,6 +461,7 @@ export function HUD() {
         (you
           ? !you.dodge && !you.stun && !you.attackTime && !you.light && you.stamina >= 16
           : (!p.ready || remaining + p.contact < 0.084) &&
+            (rear || shot || !clearedSwipe(p, threat, remaining)) &&
             !p.pass &&
             !g.freeze &&
             p.invuln < remaining &&
@@ -459,10 +471,11 @@ export function HUD() {
       // A blue opening can begin just a few milliseconds before contact.
       // Keep the prior evade cue for windows under ~210 ms in focus time.
       // This only affects prompts. A buffered strike can still connect.
-      keepDodge = dodge && p.ready && !counter && !armed;
-      $("danger").classList.toggle("urgent", dodge && !counter && !armed);
+      warnDodge = dodge && !counter && !armed;
+      keepDodge = warnDodge && p.ready;
+      $("danger").classList.toggle("urgent", warnDodge);
       $("danger").classList.toggle("gold", !!(counter || armed));
-      const parry = touch ? "Strike to parry" : pad ? "X  ·  Parry" : "Click or J  ·  Parry";
+      const parry = touch ? "Strike to parry" : pad ? "X  ·  Parry" : "Click  ·  Parry";
       const warning = dodge
         ? touch
           ? "Dash now"
@@ -550,6 +563,13 @@ export function HUD() {
         "targetDistance",
         e.hp ? (e.normal ? "" : e.hp + " / " + e.maxHp + " HP  ·  ") + Math.round(p.dist) + " M" : "",
       );
+      const left = timeLeft(g);
+      $("followUp").hidden = !left;
+      if (left) {
+        write("followFrom", g.opening.part);
+        write("followTime", (Math.ceil(left * 10) / 10).toFixed(1) + "s");
+        bar("followBar", left / g.opening.duration);
+      }
       $("partSelect").hidden = !e.hp;
       $("partSelect").classList.toggle("targeted", !!p.zone);
       $("partSelect").classList.toggle("opening", !!e.openTime || downed(e));
@@ -601,7 +621,7 @@ export function HUD() {
                   : "Tracking",
       );
       mark(g, cam, p.ready && !keepDodge);
-      if (p.pass?.move || counter || armed || keepDodge) {
+      if (p.pass || counter || armed || warnDodge) {
         cue = "";
       } else if (lock && !p.pass && !p.stun) {
         cue = "Recovering  ·  Switch part";
@@ -626,8 +646,7 @@ export function HUD() {
             : moves[p.queue.index].name + "  ·  Reeling in";
       } else if (p.ready) {
         color = "on";
-        cue =
-          (touch ? "Strike" : pad ? "X  ·  Strike" : "Click or J  ·  Strike") + (p.precision ? "  ✦" : "");
+        cue = (touch ? "Strike" : pad ? "X  ·  Strike" : "Click  ·  Strike") + (p.precision ? "  ✦" : "");
       } else if (!p.gas) {
         cue = "Out of gas";
         color = "hot";
@@ -651,17 +670,24 @@ export function HUD() {
         cue = "";
       } else if (!p.grip && !p.stun && e.hp > 0 && hints && !p.swing) {
         if (p.cable === "titan") {
-          if (!g.hits && p.dist < 22) cue = p.zone ? "Wait for blue" : "Wait for the nape";
+          if (!g.hits && !g.partHits) cue = "Wait for blue";
         } else if (!p.cable && g.total > 0.38) {
           const trigger = touch ? "Hook" : pad ? "RT" : "Space";
+          const first = g.hits + g.partHits < 2;
           if (line === "release") cue = "Release " + trigger + " to hook again";
           else if (!p.grappleAssist) {
             if (shot === "surface") cue = trigger + "  ·  Swing";
             else if (!g.hits) cue = g.forest ? "Aim at a trunk" : "Aim at a roof or wall";
           } else if (shot === "titan") {
-            if (!p.free || !g.hits) cue = "Hold " + trigger + (touch ? "" : " to grapple");
+            if (!p.free || first) cue = "Hold " + trigger + (touch ? "" : " to grapple");
           } else if (!p.free) cue = "Close in on the Titan";
-          else if (!g.hits) cue = shot === "surface" ? trigger + "  ·  Swing" : "Aim at a Titan or anchor";
+          else if (first)
+            cue =
+              g.hits || g.partHits
+                ? "Aim at a Titan"
+                : shot === "surface"
+                  ? trigger + "  ·  Swing"
+                  : "Aim at a Titan or anchor";
         }
       }
       $("tStrike").classList.toggle("ready", p.ready && !keepDodge);

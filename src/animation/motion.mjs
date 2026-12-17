@@ -2,7 +2,8 @@ import { transferWeight } from "./drive.mjs";
 import { follow } from "./limbs.mjs";
 import { articulateArms, setElbow, setKnees } from "./anatomy.mjs";
 import { clashPose } from "./clash-motion.mjs";
-import { recoil, releaseArm, recover } from "./recovery.mjs";
+import { absorb, counterbalance } from "./reaction.mjs";
+import { recover } from "./recovery.mjs";
 import { carryIvory } from "./ivory.mjs";
 import { stances, releaseOpening } from "./stances.mjs";
 import { solvePose, strikePose, coverNape } from "./reach.mjs";
@@ -224,10 +225,9 @@ export function titanPose(m, t, p = {}) {
     );
   }
   transferWeight(m, p);
-  recoil(m, p);
+  absorb(m, p);
   solvePose(m, p);
   if (id === "war") carryIvory(m, p, t);
-  if (p.flinch?.kind === "arm") releaseArm(m, p.flinch);
   if (p.opening) releaseOpening(m, p, t);
   // Saved releases already contain the anatomical rotation. Resolve the
   // fresh targets before blending, otherwise an interrupted action gets
@@ -246,6 +246,7 @@ export function titanPose(m, t, p = {}) {
     hips.position.lerp(origin, k);
     for (const b of from) follow(m.bones[b.name], b, k);
   }
+  counterbalance(m, p);
   if (p.rise) recover(m, p.rise);
   if (beast) curlFingers(m.sides[1], wind, smash, show);
 }

@@ -10,7 +10,9 @@ import { V } from "../../src/shared.mjs";
 // the leg hits and deliberately lets the nape window expire.
 // Exercise exact physics ticks as well as the millisecond deltas received
 // from a render clock, starting after the menu hold in the gameplay clip.
-for (const cadence of [0, 30, 60, 120])
+// A fractional frame can expose a tight gap between the recovering
+// shoulder and the eaves even when a 60 Hz pass has room to spare.
+for (const cadence of [0, 20, 30, 60, 75, 120, 144])
   for (const aspect of [16 / 9, 390 / 844]) {
     const hz = cadence || 60;
     let closest = Infinity,

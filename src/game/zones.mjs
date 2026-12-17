@@ -105,7 +105,11 @@ export function locatePart(p, e) {
   }
   if (zone === 5) {
     axis.set(0, 0, 1).transformDirection(m.bones.head.matrixWorld).setY(0).normalize();
-    target.set(0, q.head * m.scale * 0.67, q.head * m.scale * 0.92).applyMatrix4(m.bones.head.matrixWorld);
+    // Aim across the eye line, clear of the projecting bridge and jaw.
+    // The Beast's whole mask sits half a head radius ahead of its skull.
+    const brow = (q.joints[0] - q.top) * 0.49 - q.head * 0.37;
+    const forward = e.id === "beast" ? 1.64 : 1.12;
+    target.set(0, brow * m.scale, q.head * m.scale * forward).applyMatrix4(m.bones.head.matrixWorld);
     return;
   }
   const sign = sideOf(zone),
@@ -114,14 +118,38 @@ export function locatePart(p, e) {
   const guard = blocksWith(e, zone) ? e.pose.cover || 0 : 0;
   const a = leg ? limb.shin : limb.fore,
     b = leg ? limb.foot : limb.hand;
-  target
-    .setFromMatrixPosition(a.matrixWorld)
-    .lerp(tmp.setFromMatrixPosition(b.matrixWorld), leg ? 0.235 : 0.27 + 0.55 * guard);
+  target.setFromMatrixPosition(a.matrixWorld);
   // The exposed side of a forearm changes as the hand moves to the neck.
   // Keep a lateral component so the normal never flips through the body.
   const yaw = e.yaw + sign * (leg ? 0.62 : 0.97 + guard * 1.68);
   axis.set(Math.sin(yaw), 0, Math.cos(yaw));
-  target.addScaledVector(axis, radius * (leg ? q.leg[3] : q.arm[3]));
+  // A tucked shin can point almost straight back from the attacker.
+  // Move towards the exposed kneecap as the ankle disappears behind it.
+  tmp.setFromMatrixPosition(b.matrixWorld).sub(target);
+  if (!leg && e.normal) {
+    // A flung-out arm can line up with the approach. Come in alongside
+    // the forearm instead of trying to cut lengthwise through the hand.
+    const lateral =
+      (sign * (tmp.x * Math.cos(e.yaw) - tmp.z * Math.sin(e.yaw))) / Math.max(0.01, tmp.length());
+    const approach = e.yaw + sign * lerp(1.24, 0, smooth((lateral - 0.33) / 0.31));
+    axis.set(Math.sin(approach), 0, Math.cos(approach));
+  }
+  const tucked = leg ? smooth((-axis.dot(tmp) / Math.max(0.01, tmp.length()) - 0.39) / 0.48) : 0;
+  target.addScaledVector(tmp, leg ? 0.235 - 0.176 * tucked : 0.27 + 0.55 * guard);
+  const calf = q.leg[3] + Math.min(q.leg[3] * 0.05, (q.leg[5] - q.leg[3]) * 0.55) * (1 - tucked);
+  target.addScaledVector(axis, radius * (leg ? calf : q.arm[3]));
+  if (!leg && guard < 1) {
+    // On the forearm the fullest muscle lies outside the straight
+    // elbow-wrist line. Use the same section as the posed figure. Blend
+    // back to the wrist when it folds behind a guarded neck.
+    const projection = e.normal ? axis.dot(tmp) / Math.max(0.01, tmp.length()) : 0;
+    const center = tmp
+      .set(sign * (q.arm[4] - q.arm[2]) * 0.83, (q.joints[7] - q.joints[8]) * 0.27, 1.4)
+      .multiplyScalar(m.scale)
+      .applyMatrix4(a.matrixWorld);
+    center.addScaledVector(axis, q.arm[5] * radius * (1 + 0.46 * projection ** 2) - 0.045);
+    target.lerp(center, 1 - smooth(guard));
+  }
 }
 
 // Reel into the outside of the selected limb. If the cable is currently
@@ -220,14 +248,27 @@ export function reelPart(g, p, e, input, dt) {
 // At shin height the usual high-speed nape exit can run straight into
 // the next house. Find a clear tangent for the release, with room for
 // the camera behind it. This sets momentum only, never a new position.
-export function partExit(g, pass) {
-  const { pos, vel } = g.p;
+export function partExit(g, pass, pos, vel) {
   const height = pass.zone && pass.zone <= 2 ? 12.2 : 10.3;
   const speed = pass.zone ? 17.9 : 19.4;
   let best = -1,
     heading = -pass.heading;
+  // A flailing hand can fold back across the exit. Keep the selected
+  // side and trade some sideways travel for a wider berth around it.
+  let turn = 1;
+  if (g.e.normal && (pass.zone === 3 || pass.zone === 4)) {
+    const hand = pass.zone === 3 ? g.e.palm : g.e.handL;
+    const { x, z } = pass.axis;
+    for (const joint of [hand, g.e.face]) {
+      tmp.subVectors(joint, pos);
+      const side = (z * tmp.x - x * tmp.z) * pass.dir;
+      const near = smooth((4.8 - tmp.length()) / 1.65);
+      turn -= 0.85 * near * smooth((tmp.dot(pass.axis) + 1.85) / 0.99) * smooth(side / 1.04);
+    }
+    turn = Math.max(0.15, turn);
+  }
   for (const offset of [1.11, -1.11, 0.64, -0.64, 0.13]) {
-    const angle = -pass.heading + offset * pass.dir;
+    const angle = -pass.heading + offset * pass.dir * (offset > 0 ? turn : 1);
     const dx = Math.sin(angle),
       dz = Math.cos(angle);
     let span = 0;
@@ -245,5 +286,5 @@ export function partExit(g, pass) {
     if (span === 14) break;
   }
   const rate = Math.min(speed, Math.max(7.6, best * 2.14));
-  vel.set(Math.sin(heading) * rate, height, Math.cos(heading) * rate);
+  return vel.set(Math.sin(heading) * rate, height, Math.cos(heading) * rate);
 }

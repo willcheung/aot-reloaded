@@ -105,14 +105,26 @@
   </div>
   <button id="galleryBack"><svg><use href="#back"/></svg>Back</button>
  </header>
+ <div id="cutViews" role="group" aria-label="Perfect cut target and camera" hidden>
+  <button id="cutArm" title="Arm strike">Arm</button>
+  <button id="cutLeg" title="Two passes to topple the Titan">Leg</button>
+  <button id="cutNape" title="Nape strike">Nape</button>
+  <button id="cutWide" title="Toggle wide view (W)">Wide view</button>
+ </div>
  <button id="studyLeft" title="Previous Titan" aria-label="Previous Titan"><svg class="flip"><use href="#chevron"/></svg></button>
  <button id="studyRight" title="Next Titan" aria-label="Next Titan"><svg><use href="#chevron"/></svg></button>
  <div id="viewerControls">
   <div id="viewerHints">Drag to rotate · Scroll to zoom</div>
+  <div id="replayTime" hidden>
+   <span id="replayClock"></span>
+   <input id="poseScrub" type="range" min="0" step="1" aria-label="Scout replay time" title="Drag to pause and scrub. Use comma and period to step."/>
+   <span id="replayEnd"></span>
+  </div>
   <div id="fallControls" role="group" aria-label="Fall replay" hidden>
    <button id="scoutFace" title="Inspect Mikasa’s face (C)" hidden>Face</button>
    <button id="scoutBody" title="Inspect Mikasa’s full uniform (C)" hidden>Full body</button>
    <button id="scoutSwing" title="Replay a roof swing (7)" hidden>Swing</button>
+   <button id="scoutCut" title="Grapple the arm and strike on the star (8)" hidden>Perfect cut</button>
    <button id="rooftops" title="Rooftops (C to cycle)">Rooftops</button>
    <button id="bellTower" title="Bell tower (C to cycle)">Tower</button>
    <button id="avenue" title="Avenue (C to cycle)">Avenue</button>
@@ -146,6 +158,7 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5M8 20H3v-5"/><path d="M12 8l4 4-4 4-4-4z" fill="currentColor"/></svg>
     <span id="partLabel">Nape</span><span id="partBars"></span><span class="nextPart">›</span>
    </button>
+   <div id="followUp" hidden><span id="followFrom"></span> → Nape <b id="followTime"></b><i id="followBar"></i></div>
   </div>
   <canvas id="radar" aria-label="District map. Gold is the bell, red marks Titans, blue is the scout, cyan is the spare." width="340" height="340" hidden></canvas>
   <div id="supplyMarker" hidden><i></i><span id="gasDistance"></span></div>

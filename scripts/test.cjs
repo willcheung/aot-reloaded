@@ -41,6 +41,7 @@ const suites = {
     ["studio/swarm-portraits.cjs"],
     ["tests/browser/gamepad.cjs"],
     ["tests/browser/body-parts.cjs"],
+    ["tests/browser/blade-surface.cjs"],
     ["tests/browser/impacts.cjs"],
     ["tests/browser/skills.cjs"],
   ],

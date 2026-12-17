@@ -9,7 +9,12 @@ import { releaseAt } from "../../src/game/rival.mjs";
 import { sweepTime } from "../../src/game/nape.mjs";
 import { approachInput, huntInput } from "../helpers/hunt-input.mjs";
 const swarm = process.argv.includes("--swarm");
-for (let aspect of [16 / 9, 390 / 844]) {
+const unguarded = process.argv.includes("--no-dodge");
+// At 45 Hz, a Jaw-first run without dodges ends with a Colossal
+// knockback beside a chimney. At 30 Hz it reaches the opposite gable.
+const rates = unguarded && !swarm ? [30, 45] : [30];
+const views = rates.flatMap((rate) => [16 / 9, 390 / 844].map((aspect) => ({ rate, aspect })));
+for (const { rate, aspect } of views) {
   let headClip = 0,
     crop = 0,
     near = 0,
@@ -26,6 +31,7 @@ for (let aspect of [16 / 9, 390 / 844]) {
   for (let start = 0; start < roster.length; start++)
     for (let night of [true, false])
       for (let dir of [0, -1, 1]) {
+        if (rate === 45 && (roster[start].id !== "jaw" || night || dir !== 0)) continue;
         const g = new Run({ start, night, mode: swarm ? "swarm" : "hunt" }),
           p = g.p;
         let cam = new PerspectiveCamera(60, aspect, 0.065, 800),
@@ -56,14 +62,14 @@ for (let aspect of [16 / 9, 390 / 844]) {
           if (g.stones.some((s) => s.age > s.duration - 0.2) && !p.ready && p.cd === 0) dodge = true;
           const approach = swarm && approachInput(g, dir);
           g.step(
-            1 / 30,
+            1 / rate,
             swarm
               ? {
                   ...approach,
                   strike: p.ready && (p.precision || p.contact > 0.113),
-                  dash: (dodge || approach.dash) && !process.argv.includes("--no-dodge"),
+                  dash: (dodge || approach.dash) && !unguarded,
                 }
-              : huntInput(g, dir, !process.argv.includes("--no-dodge")),
+              : huntInput(g, dir, !unguarded),
           );
           rig.update(g);
           let anchor = p.pos.clone().add(new V(0, 1, 0));
@@ -134,6 +140,7 @@ for (let aspect of [16 / 9, 390 / 844]) {
         total += frames;
       }
   console.log({
+    rate,
     aspect,
     total,
     failed,
@@ -149,8 +156,7 @@ for (let aspect of [16 / 9, 390 / 844]) {
     peak,
     example,
   });
-  if (!process.argv.includes("--no-dodge"))
-    assert.equal(failed, 0, "a scripted flank route could not finish");
+  if (!unguarded) assert.equal(failed, 0, "a scripted flank route could not finish");
   assert.equal(crop + off + near + roof, 0, "clipping or missed strike-window framing");
   assert.ok(peak < 0.54, "sudden camera rotation");
 }

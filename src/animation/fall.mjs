@@ -912,6 +912,7 @@ export function startFall(g, e, impulse) {
     return e.fall;
   }
   const body = rigBody(e, impulse);
+  e.pose.impacts = null;
   if (e.id === "beast") body.grasp = { wind: e.wind, smash: e.smash, show: e.pose.show };
   e.fall = body;
   e.wind = e.smash = e.hit = 0;

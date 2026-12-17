@@ -27,6 +27,14 @@ Use `GAME_URL` to run the web check against a deployed site. Set `SHOTS` to choo
 GAME_URL=https://aot-reloaded.vibecodingdad.com/ npm run test:web
 ```
 
+## Reproduce a blade pass
+
+Run `node --test tests/unit/{pass,reactions,strikes,openings,cut-replay}.test.mjs` to check contact speed, blade clearance, local recoil, damage, scoring and replay timing. The [pass tests](../tests/unit/pass.test.mjs) exercise both directions on all seven bosses. The [camera tests](../tests/camera/parts-camera.mjs) check visibility as a Titan falls and gets up around walls, trees and roofs.
+
+Run `node tests/browser/blade-surface.cjs` for a second check against the textured meshes. It tests both directions on six body parts for all seven bosses and nine Swarm builds. In each pass it checks hand clearance during the reach, then intersects the finite blade segments with the posed triangles and measures how far the flash is from the skin. On the Swarm arm passes it tracks the scout past the returning fist for another 27 ticks.
+
+For a visual check, follow the [movement study](design/console-study.md#blade-passes) in Inspect. Pause during a strike. Switch the camera back and forth, then seek past the hit and back to it. The two poses and cuts should stay aligned, and seeking should stay silent. To check actual play, run `npm run build && node tests/browser/body-parts.cjs && node tests/browser/skills.cjs`.
+
 ## Optional local editions
 
 To make an offline copy with your own default soundtrack, place an AAC recording you can use at `local/openings.m4a`. Run `npm run build:personal` and `npm run test:personal`. The result is `offline/personal.html`. Keep that file private. The public web build and standard offline build use the bundled score. Git ignores both `local/` and `offline/`.

@@ -4,6 +4,10 @@
 
 ## First flight
 
+**For your first cut**, start Swarm, aim for the nearest Titan, hold **Space** and **click on blue**. Release and hold again to grapple the next target. On touch, hold **Hook** and tap **Strike**. On a controller, hold **RT** and press **X**. The scout handles the turns and rolls. All three specials are optional.
+
+### Your first hunt
+
 1. Choose **Scout hunt → Elderwood** and leave Attack selected. Aim for the gold ring on the Titan and hold **Space** to reel in. Steer with **A** or **D**. Let the camera follow or move the mouse to look around.
 2. Swing past the shoulder. Click or press **J** when the nape cue turns **blue**. A star marks the best scoring moment. Watch the hand reaching behind the neck. Dodge the backhand with **Shift** or press **T** to target that arm and strike it on blue.
 3. Try a counter in **Scout hunt → Vesper Ward → Beast**. Stay on the starting roof. Wait for the boulder to leave his hand, then click or press **J** on **gold**. Break the stone for 150 points. Press **2** to follow with Crosscut.
@@ -102,6 +106,8 @@ Press **T** or roll the wheel in Scout hunt. The label below the HP bars names t
 | Left or right arm | 1, or 2 on Armored and Colossal | Interrupt the arm and buy time for a follow-up. A covering arm takes just one hit. From the nape, **T** selects that arm first. |
 | Face | 1 | Briefly daze the Titan and interrupt its attack. |
 | Nape | 1 HP per connected cut | Only these cuts reduce HP. Get behind the target and wait for a clear path. A covering hand blocks the cut. |
+
+**Earn a follow-up.** Disable an arm, a leg or the face, then hit the same Titan’s nape before the gold timer runs out. A clean hit earns another **150 points**, or **300** on a perfect cut. Getting hit, striking a guard or switching Titans costs you the bonus. The marks stay on the moving body, so you can spot the leg you hit on the way back around.
 
 You can attack the nape during a fall if it’s accessible. Watch the blue cue and steer around cover. A wall or tree in the way can spoil the pass. The numbered moves aim for the nape. Breaking the guard with Cyclone also works when a backhand is coming.
 
@@ -206,7 +212,9 @@ Choose **Inspect → Mikasa** on the title screen or press **I**, then **6**. Sw
 
 Press **1** for Vault, **2** for Crosscut or **3** for Cyclone. Compare a hard landing (**4**) with a knockout from the same hit (**5**). Choose **Swing** (**7**) to see the first line release, the second one turn the scout back across the street and her boots take the slope of the roof. During a replay, **L** toggles half speed and **R** restarts the action. **C** returns to the close-up.
 
-On a gamepad, RT toggles the Mikasa tab. Press the left stick to switch portrait views. A cycles through the six replays, X pauses and View toggles half speed. During a move, pressing the left stick restarts it.
+Press **8** for **Perfect cut**. Choose **Arm**, **Leg** or **Nape** with the buttons or **T**. Press **W** for **Wide view**. Watch the same pass from both angles by pausing at contact before switching. On the leg replay, look for the difference between the first hit and the second one that drops the Titan. In any Mikasa replay, drag the timeline to seek. Comma and period step back and forward by one simulation tick (1/120 second).
+
+On a gamepad, RT toggles the Mikasa tab. Press the left stick to switch portrait views. A cycles through the seven replays, X pauses and View toggles half speed. During a move, pressing the left stick restarts it. In **Perfect cut**, LT changes the target and pressing the right stick switches the camera.
 
 In the Titan viewer, switch between **Bosses** and **Swarm** with **S**. Drag to rotate, scroll or pinch to zoom, and press **Space** to pause or resume. Use the arrows to change Titans. Browsing the swarm leaves your boss selection intact.
 

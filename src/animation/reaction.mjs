@@ -1,0 +1,177 @@
+// One clock per contact. Sample the same curves for gameplay sockets and
+// rendering. The order of the peaks matters more than the size of a flinch.
+import { Euler, Quaternion } from "three";
+import { V, smooth, clamp } from "../shared.mjs";
+import { regionOf, sideOf } from "../game/zones.mjs";
+
+export function respond(e, cut, broken = false) {
+  const { zone, force, sweep } = cut;
+  const kind = regionOf(zone);
+  const across = sweep.x * Math.cos(e.yaw) - sweep.z * Math.sin(e.yaw);
+  const side = zone && zone !== 5 ? sideOf(zone) : Math.sign(across) || cut.dir || 1;
+  const mass = e.id === "colossal" ? 1.33 : e.id === "armored" ? 1.11 : e.normal || e.low ? 0.89 : 1;
+  const power = ((0.63 + 0.37 * force) * (broken ? 1 : kind === "nape" ? 0.95 : 0.8)) / mass;
+  if (e.fall) {
+    // A second cut on a fallen neck transfers momentum into the existing
+    // chain. Keep all the contacts, including any supporting rooftop.
+    const b = e.fall;
+    b.still = false;
+    b.sleep = 0;
+    const impulse = sweep
+      .clone()
+      .multiplyScalar(3.15 * power)
+      .addScaledVector(cut.outward, -1.68 * power);
+    b.neck.v.add(impulse);
+    b.head.v.addScaledVector(impulse, 0.65);
+    b.chest.v.addScaledVector(impulse, 0.22);
+    return;
+  }
+  const list = (e.pose.impacts ??= []);
+  const duration = (broken ? (kind === "face" ? 1.56 : 1.36) : kind === "nape" ? 0.83 : 0.76) * mass;
+  // Successive hits can overlap. Let the first reaction finish, or bleed
+  // it off gently when a second blow arrives during the initial impulse.
+  for (const a of list) a.release ??= a.age;
+  list.push({ kind, side, power, duration, mass, across, age: 0 });
+}
+
+export function advanceReactions(p, dt) {
+  const list = p.impacts;
+  if (!list) return;
+  for (let i = list.length - 1; i >= 0; --i) {
+    const a = list[i];
+    a.age += dt;
+    if (a.age >= a.duration || a.age - a.release >= 0.24) list.splice(i, 1);
+  }
+  if (!list.length) p.impacts = null;
+}
+
+function pulse(t, start, peak, end) {
+  return smooth((t - start) / (peak - start)) * (1 - smooth((t - peak) / (end - peak)));
+}
+function force(a) {
+  return a.power * (a.release === undefined ? 1 : 1 - smooth((a.age - a.release) / 0.24));
+}
+
+// Apply the load before IK so that a planted foot stays on the actual
+// surface. Hips drift off the cut knee, the ribs tilt back over it.
+export function absorb(m, p) {
+  if (!p.impacts) return;
+  const { hips, spine, chest, neck, head } = m.bones;
+  for (const a of p.impacts) {
+    const { kind, side: s, across } = a;
+    const k = force(a) * (m.id === "jaw" ? 0.63 : 1);
+    const t = a.age / a.mass;
+    const end = a.duration / a.mass;
+    const impact = k * pulse(t, 0, 0.078, 0.34);
+    const weight = k * pulse(t, 0.032, 0.19, 0.54);
+    const lag = k * pulse(t, 0.087, 0.254, 0.6);
+    const recover = k * pulse(t, 0.18, 0.44, end);
+    if (kind === "leg") {
+      hips.position.y -= 0.054 * impact + 0.131 * weight + 0.061 * recover;
+      hips.position.x -= s * (0.086 * weight + 0.03 * recover);
+      hips.rotation.z -= s * (0.117 * impact + 0.054 * weight);
+      spine.rotation.x += 0.221 * weight + 0.069 * recover;
+      chest.rotation.z -= s * (0.17 * lag - 0.08 * recover);
+      chest.rotation.y += s * 0.129 * lag;
+      neck.rotation.z += s * 0.173 * lag;
+      head.rotation.x += 0.139 * lag - 0.096 * recover;
+    } else if (kind === "arm") {
+      chest.rotation.y += s * (0.306 * weight - 0.09 * recover);
+      chest.rotation.x -= 0.115 * weight;
+      spine.rotation.z += s * (0.135 * weight - 0.111 * recover);
+      spine.rotation.x += 0.14 * recover;
+      neck.rotation.y -= s * 0.302 * lag;
+      head.rotation.z -= s * (0.147 * lag - 0.064 * recover);
+      hips.position.y -= 0.046 * lag;
+    } else if (kind === "face") {
+      head.rotation.x -= 0.365 * impact - 0.234 * lag;
+      head.rotation.z -= s * (0.133 * impact - 0.07 * recover);
+      neck.rotation.y += s * (0.412 * impact + 0.105 * weight);
+      neck.rotation.x += 0.234 * recover;
+      chest.rotation.x -= 0.223 * weight;
+      chest.rotation.y += across * 0.22 * weight;
+      spine.rotation.x += 0.293 * recover;
+      hips.position.y -= 0.066 * lag;
+    } else {
+      // A surviving nape cut lands from behind. The head goes forward,
+      // the sternum follows, then the shoulders pull back to guard.
+      neck.rotation.x += 0.253 * impact - 0.144 * lag;
+      head.rotation.z -= across * 0.23 * impact;
+      head.rotation.x += 0.13 * weight - 0.137 * recover;
+      chest.rotation.y += across * (0.23 * weight - 0.11 * recover);
+      chest.rotation.x += 0.182 * weight;
+      spine.rotation.x += 0.121 * lag - 0.081 * recover;
+      spine.rotation.z -= across * 0.111 * lag;
+      hips.position.y -= 0.058 * lag;
+    }
+  }
+}
+
+export function heelLift(p, s) {
+  let lift = 0;
+  if (p.impacts)
+    for (const a of p.impacts)
+      if (a.kind === "leg" && a.side === s) lift += force(a) * pulse(a.age / a.mass, 0, 0.134, 0.45);
+  return lift;
+}
+
+const q = new Quaternion(),
+  rotation = new Euler(0, 0, 0, "YXZ");
+const axis = new V(),
+  down = new V(0, -1, 0),
+  direction = new V();
+
+// Bend at the hinge in the rig's own rest frame. The roll belongs to
+// the radius. Do not twist the wrist or stretch either bone to hit a pose.
+function bend(limb, pitch, yaw, flare, flex) {
+  const { arm, fore, humerus, radius, s } = limb;
+  arm.quaternion.premultiply(q.setFromEuler(rotation.set(pitch, yaw, s * flare)));
+  q.copy(humerus.undo).multiply(fore.quaternion).multiply(radius.align);
+  const angle = down.angleTo(direction.copy(down).applyQuaternion(q));
+  axis.set(1, 0, 0).applyQuaternion(humerus.align);
+  const delta = clamp(flex, Math.min(0, 0.04 - angle), Math.max(0, 2.41 - angle));
+  fore.quaternion.premultiply(q.setFromAxisAngle(axis, -delta));
+}
+
+// Sample after the interrupted strike has been blended out. Otherwise a
+// cancelled swing masks the fast forearm beat. Leave supports and grips
+// with their contact solvers.
+export function counterbalance(m, p) {
+  if (!p.impacts || m.id === "jaw") return;
+  for (const a of p.impacts) {
+    const t = a.age / a.mass,
+      k = force(a),
+      end = a.duration / a.mass;
+    const hand = k * pulse(t, 0, 0.071, 0.32);
+    const pull = k * pulse(t, 0.021, 0.135, 0.52);
+    const catchUp = k * pulse(t, 0.078, 0.257, 0.64);
+    const settle = k * pulse(t, 0.198, 0.426, end);
+    for (const limb of m.sides) {
+      const { s } = limb;
+      if (s === 1 && (m.id === "war" || m.id === "beast")) continue;
+      const free =
+        (1 - (p.cover && p.guardSide === s ? p.cover : 0)) * (1 - Math.max(p.wind || 0, p.smash || 0));
+      if (free <= 0) continue;
+      const near = a.side === s;
+      let pitch, yaw, flare, flex;
+      if (a.kind === "arm" && near) {
+        pitch = 0.33 * pull - 0.41 * settle;
+        yaw = s * (0.17 * hand - 0.12 * settle);
+        flare = 0.48 * pull + 0.112 * settle;
+        flex = 0.73 * hand + 0.43 * settle;
+      } else if (a.kind === "face") {
+        pitch = 0.19 * pull - (near ? 0.85 : 0.45) * settle;
+        yaw = -s * 0.22 * settle;
+        flare = 0.26 * catchUp;
+        flex = (near ? 1.03 : 0.57) * settle;
+      } else {
+        const f = near ? 0.72 : 1;
+        pitch = (near ? 0.36 : -0.54) * catchUp + (near ? -0.22 : 0.16) * settle;
+        yaw = s * 0.1 * pull;
+        flare = (a.kind === "leg" ? 0.7 : 0.5) * catchUp * f;
+        flex = 0.21 * settle - 0.148 * catchUp;
+      }
+      bend(limb, free * pitch, free * yaw, free * flare, free * flex);
+    }
+  }
+}

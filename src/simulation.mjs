@@ -1,5 +1,8 @@
 // World units are metres. Fixed substeps keep presses, contacts and the
 // time-slowing strike window consistent over different rendering frame rates.
+import { takeFollowUp } from "./game/openings.mjs";
+import { respond } from "./animation/reaction.mjs";
+import { registerCut, bladeStop, bladeTime } from "./game/blade.mjs";
 import { stepBell, breachTime } from "./world/gantry.mjs";
 import { placeCanister, refuel } from "./game/supply.mjs";
 import { cancelApproach } from "./game/skills.mjs";
@@ -120,6 +123,8 @@ export class Run {
     this.next = 0;
     this.hits = 0;
     this.partHits = this.topples = 0;
+    this.opening = null;
+    this.followUps = this.followPoints = 0;
     this.swings = 0;
     this.arrival = mode === "clash" && intro ? 0 : -1;
     if (mode === "clash") setupClash(this);
@@ -129,6 +134,15 @@ export class Run {
     if (!this.you) placeCanister(this);
   }
   emit(type, point, number = 0, id = "", data = null) {
+    if (
+      this.opening &&
+      (type === "guard" ||
+        type === "missedMove" ||
+        type === "hurt" ||
+        type === "deflect" ||
+        type === "resist")
+    )
+      this.opening = null;
     this.events.push({ type, point: point?.clone(), number, id, time: this.total, data });
     if (this.events.length > 100) this.events.shift();
   }
@@ -176,10 +190,12 @@ export class Run {
           ? -0.38
           : 0;
   }
-  damageTarget(e, impulse, approachSpeed = 0) {
+  damageTarget(e, impulse, approachSpeed = 0, cut = null) {
     if (!e.hp) return;
     e.hp--;
-    e.hit = 1;
+    if (cut) {
+      if (e.hp || e.fall) respond(e, cut);
+    } else e.hit = 1;
     this.hits++;
     this.combo++;
     this.bestCombo = Math.max(this.bestCombo, this.combo);
@@ -201,20 +217,27 @@ export class Run {
     guardNape(this, e);
     if (e.dropSpeed == null && e.hp && !e.fall) e.pos.y = 0;
   }
-  critical(perfect, speed) {
+  critical(perfect, speed, pass = this.p.pass) {
     const e = this.e;
     if (!e.hp || stopCut(this, e)) return false;
-    this.damageTarget(e, null, speed);
+    const cut = registerCut(this, e.nape, 0, speed, pass);
+    const follow = takeFollowUp(this, perfect);
+    this.damageTarget(e, null, speed, cut);
     if (perfect) this.precise++;
     let gain = 200 + Math.floor(Math.min(speed, 40) * 4) + (perfect ? 175 : 0) + Math.min(this.combo, 9) * 25;
-    this.freeze = 0.064;
+    bladeStop(this, e.hp ? 8 : 12);
     if (!e.hp) {
       this.next = 2.27;
       gain += 350;
-      this.freeze = 0.093;
     }
+    if (follow) gain += follow.points;
     this.score += gain;
-    this.emit(e.hp ? "hit" : "break", e.nape, gain, perfect ? "perfect" : e.id, { blade: true, speed });
+    this.emit(e.hp ? "hit" : "break", e.nape, gain, perfect ? "perfect" : e.id, {
+      blade: true,
+      speed,
+      cut,
+      follow,
+    });
     if (this.swarm) rewardCut(this, perfect);
     return true;
   }
@@ -305,10 +328,10 @@ export class Run {
         continue;
       }
       let slow = this.mode !== "clash" && this.p.ready && this.p.focus < 0.41 && !this.p.swing;
-      let scale = slow ? 0.39 : 1,
-        q = slice * scale;
+      const motion = bladeTime(this, slice);
+      const q = slow ? motion * 0.39 : motion;
       this.time += q;
-      this.elapsed += slice;
+      this.elapsed += motion;
       const worldStep = this.swarm?.shift ? q * 0.24 : q;
       this.district.clock += worldStep;
       advanceFalls(this, worldStep);

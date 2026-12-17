@@ -5,6 +5,7 @@ import { V, clamp, decay, deltaAngle, lerp, pi, sat, smooth } from "../shared.mj
 
 const pulse = (u) => Math.sin(pi * sat(u));
 export const strikeDuration = 0.158;
+export const followTime = { delay: 0.037, turn: 0.615, settle: 1.15 };
 export function firstContactFraction(a) {
   return a.move !== "crosscut" ? 1 : a.double ? 2 / 7 : 2 / 3;
 }
@@ -70,6 +71,8 @@ export function resetFlight(p) {
     weight: 0,
     run: 0,
     brace: 0,
+    prep: 0,
+    prepRate: 0,
     wind: [new V(), new V(), new V()],
     action: null,
     outgoing: null,
@@ -109,6 +112,8 @@ function advanceStroke(f, p, e, dt) {
       duration: pass?.duration ?? (p.counter ? Math.max(0.112, p.counter.remaining) : strikeDuration),
       dir: (pass?.dir ?? f.hand) * (pass?.second ? -1 : 1),
       double: !!pass?.double,
+      paired: !!pass?.paired,
+      reach: pass?.reach || 0,
       low: !!pass && (pass.direct ? !!pass.low : !!e.low),
       locked: !!pass,
       heading: pass?.heading ?? pi - e.yaw,
@@ -119,6 +124,10 @@ function advanceStroke(f, p, e, dt) {
   }
   f.swung = p.swing;
   if (a && pass && a.locked) {
+    if (pass.duration && a.duration !== pass.duration) {
+      a.duration = pass.duration;
+      a.end = a.duration + release(a);
+    }
     a.age = pass.age;
     a.heading += deltaAngle(a.heading, pass.heading ?? pi - e.yaw);
     if (a.low && a.move === "crosscut") a.height = clamp(e.nape.y - p.pos.y, -1.4, -0.42);
@@ -131,9 +140,7 @@ export function strokeWeight(a) {
   if (!a) return 0;
   const enter = a.move === "strike" ? 0.129 : a.move === "crosscut" ? 0.173 : 0.149;
   const cancel = a.cancel == null ? 1 : 1 - smooth((a.age - a.cancel) / 0.14);
-  return (
-    cancel * smooth(a.age / enter) * (1 - smooth((a.age - a.duration - 0.027) / (a.end - a.duration - 0.027)))
-  );
+  return cancel * smooth(a.age / enter) * (1 - smooth((a.age - a.duration - 0.027) / (release(a) - 0.027)));
 }
 export function firstContact(a) {
   return a.duration * firstContactFraction(a);
@@ -154,7 +161,7 @@ function response(f, angle, speed, target, rate, dt) {
   f[speed] = (f[speed] - rate * slope * dt) * drag;
 }
 function lineResponse(f, attached, dt) {
-  response(f, "pull", "pullRate", attached ? 1 : 0, attached ? 29 : 19, dt);
+  response(f, "pull", "pullRate", attached ? 1 : 0, attached ? 29 : 17.8, dt);
   f.sleeve = lerp(f.sleeve, f.pull, decay(20, dt));
   f.glove = lerp(f.glove, f.sleeve, decay(17, dt));
 }
@@ -200,17 +207,17 @@ function suspension(f, p, e, dt) {
   // toward the new tangent, while the feet finish the old arc.
   // The scout tucks into a tighter arc near a moving target.
   // Keep the wider recovery for travel through open streets.
-  const capture = smooth(f.lineAge / 0.075) * (p.cable === "titan" ? 0.065 : 1);
-  response(f, "coil", "coilRate", brake * capture, 24, dt);
-  response(f, "torque", "torqueRate", shear * capture, 22, dt);
+  const capture = smooth(f.lineAge / 0.075) * (p.cable === "titan" ? 0.52 : 1);
+  response(f, "coil", "coilRate", brake * capture, point ? 24 : 15, dt);
+  response(f, "torque", "torqueRate", shear * capture, point ? 22 : 14, dt);
   f.trail = lerp(f.trail, f.coil, decay(11, dt));
   f.unwind = lerp(f.unwind, f.torque, decay(8.6, dt));
   const glide = !p.ground && !p.cable && !p.pass ? smooth((p.vel.length() - 11) / 25) : 0;
   response(f, "stretch", "stretchRate", glide, 19, dt);
-  response(f, "tension", "tensionRate", load, 28, dt);
+  response(f, "tension", "tensionRate", load, point ? 28 : 20, dt);
   response(f, "hang", "hangRate", Math.max(0, rise) * (0.55 + 0.45 * load), 26, dt);
   response(f, "incline", "inclineRate", rise, 19, dt);
-  response(f, "sidePull", "sideRate", across * (0.46 + 0.54 * load), 26, dt);
+  response(f, "sidePull", "sideRate", across * (0.46 + 0.54 * load), point ? 26 : 18, dt);
   // Lag the boots and elbows through a direction change. Shoulder recoil
   // follows the change in belt load, so a slack release barely registers.
   response(f, "recoil", "recoilRate", f.tension - load, 22, dt);
@@ -226,6 +233,8 @@ export function advanceFlight(p, e, dt) {
   if (atPart && a?.locked) {
     const point = atPart.contact;
     a.age = a.duration;
+    a.exit = atPart.follow;
+    if (a.exit) a.end = a.duration + followTime.delay + followTime.turn * followTime.settle;
     a.height = point.y - p.pos.y;
     a.heading += deltaAngle(a.heading, Math.atan2(point.x - p.pos.x, p.pos.z - point.z));
   }
@@ -259,6 +268,10 @@ export function advanceFlight(p, e, dt) {
     const time = strokeTime(a);
     const lock = smooth((time + 0.24) / 0.17) * (1 - smooth((time - 0.07) / 0.19));
     face += lock * deltaAngle(face, a.heading);
+    if (a.exit) {
+      const lead = smooth((time - 0.052) / 0.27) * (1 - smooth((time - 0.38) / 0.25));
+      face += lead * deltaAngle(face, Math.atan2(v.x, -v.z));
+    }
   }
   // Keep the pelvis moving through reversals. A short lead on the head
   // and different response times for the trailing leg and arms give the
@@ -327,5 +340,5 @@ export function advanceFlight(p, e, dt) {
   // Load the back shoulder before committing to the pass. Maintain
   // that side for the first frames after letting go of the cable.
   const close = onLine ? smooth((10.5 - p.dist) / 5.5) : 0;
-  f.prep = lerp(f.prep || 0, close * p.dir, decay(onLine ? 12 : a?.locked ? 4 : 10, dt));
+  response(f, "prep", "prepRate", close * p.dir, onLine ? 27 : a?.locked ? 12 : 20, dt);
 }

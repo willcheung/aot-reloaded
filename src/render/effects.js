@@ -1,3 +1,6 @@
+import { through } from "./spline.js";
+import { exhaust } from "./exhaust.js";
+import { bladeImpact } from "./blade-impact.js";
 import { strokeTime } from "../game/flight.mjs";
 import { bolt } from "./bolt.js";
 import { manifestations } from "./hardening.js";
@@ -95,60 +98,17 @@ function line(scene) {
     shine.draw(0.48);
   };
 }
-// The two marks follow the moving neck, so a second pass crosses the
-// first even when a staggering target takes a step in between.
-function strokeMarks(scene) {
-  const n = 28;
-  const strokes = [1, -1].map((sign) => ({
-    sign,
-    light: ribbon(scene, n, 0xffedaf, 0),
-    glow: ribbon(scene, n, 0xff9c49, 0),
-  }));
+function gustTrails(scene) {
   const gusts = [0, 1, 2].map(() => ribbon(scene, 56, 0x7deadd, 0.6));
   let vortex = null;
   return {
     clear() {
       vortex = null;
-      for (const s of strokes) s.target = null;
     },
     event(g, k) {
-      if (k.type === "arc") {
-        const s = strokes[k.number === 1 ? 0 : 1];
-        s.start = g.time;
-        s.target = g.e;
-      }
       if (k.type === "gust") vortex = { t: g.time, target: g.e, center: k.point, dir: g.p.dir };
     },
     draw(t) {
-      for (const s of strokes) {
-        const e = s.target,
-          age = t - s.start;
-        if (!e || age > 0.81) {
-          s.light.draw(0);
-          s.glow.draw(0);
-          s.target = null;
-          continue;
-        }
-        const k = 1 - smooth(age / 0.81),
-          c = e.nape;
-        const x = cos(e.yaw),
-          z = -sin(e.yaw);
-        for (let i = 0; i < n; i++) {
-          const u = i / (n - 1),
-            h = (u * 2 - 1) * min(1.18 + age * 2, 1.94);
-          const w = sin(u * pi) * (0.086 + 0.046 * k);
-          const px = c.x - x * s.sign * h + z * 0.35,
-            pz = c.z - z * s.sign * h - x * 0.35;
-          const py = c.y - h * 0.86;
-          for (let j = 0; j < 2; j++) {
-            const off = (j ? 1 : -1) * w;
-            s.light.pts.setXYZ(2 * i + j, px, py + off, pz);
-            s.glow.pts.setXYZ(2 * i + j, px, py + off * 3.6, pz);
-          }
-        }
-        s.glow.draw(0.36 * k);
-        s.light.draw(1.3 * k);
-      }
       const age = vortex ? t - vortex.t : 2;
       for (const [j, trail] of gusts.entries()) {
         if (age > 1.02) {
@@ -174,36 +134,20 @@ function strokeMarks(scene) {
     },
   };
 }
-// A short track through the measured positions, with continuous tangents
-// even when a render frame covers several simulation ticks.
-function through(out, hist, i, field, t) {
-  const a = hist[max(i - 1, 0)],
-    b = hist[i],
-    c = hist[i + 1],
-    d = hist[min(hist.length - 1, i + 2)];
-  const span = b.t - c.t;
-  const s = 1 - t,
-    left = (t * s * s * span) / max(0.001, a.t - c.t),
-    right = (s * t * t * span) / max(0.001, b.t - d.t);
-  return out
-    .lerpVectors(b[field], c[field], t * t * (3 - 2 * t))
-    .addScaledVector(c[field], left)
-    .addScaledVector(a[field], -left)
-    .addScaledVector(d[field], -right)
-    .addScaledVector(b[field], right);
-}
-function trail(scene, isSlash, blade = false) {
+function trail(scene, blade = false) {
   const n = blade ? 36 : 24,
-    len = blade ? 0.122 : isSlash ? 0.143 : 0.354;
-  const strip = ribbon(scene, n, isSlash ? 0xffe3a7 : 0xeff4ff, 1, true, blade);
+    len = blade ? 0.122 : 0.143;
+  const strip = ribbon(scene, n, 0xffe3a7, 1, true, blade);
   const hist = [];
   return (pt, other, t, weight, tint) => {
-    if (isSlash) strip.mesh.material.uniforms.rgb.value.setHex(tint || 0xffe3a7);
+    strip.mesh.material.uniforms.rgb.value.setHex(tint || 0xffe3a7);
     if (!pt) {
       hist.length = 0;
       strip.draw(0);
       return;
     }
+    if (hist.length && (t < hist[0].t || t - hist[0].t > 0.17 || pt.distanceToSquared(hist[0].pt) > 81))
+      hist.length = 0;
     if (!hist.length || t > hist[0].t + 0.004)
       hist.unshift({ pt: pt.clone(), other: other?.clone(), t, w: weight });
     if (hist.length > 60) hist.pop();
@@ -221,27 +165,13 @@ function trail(scene, isSlash, blade = false) {
         k = sat((h.t - age) / max(0.001, h.t - r.t));
       let pos = blade ? through(zero, hist, j, "pt", k) : zero.lerpVectors(h.pt, r.pt, k),
         w = lerp(h.w, r.w, k);
-      if (isSlash) {
-        if (blade) through(right, hist, j, "other", k);
-        else right.lerpVectors(h.other, r.other, k);
-        right.sub(pos).multiplyScalar((blade ? 0.46 : 0.65) * w);
-        strip.pts.setXYZ(2 * i, pos.x + right.x, pos.y + right.y, pos.z + right.z);
-        strip.pts.setXYZ(2 * i + 1, pos.x - right.x * 0.22, pos.y - right.y * 0.22, pos.z - right.z * 0.22);
-      } else {
-        right.subVectors(h.pt, r.pt).cross(dir.copy(eye).sub(pos)).normalize();
-        const clear = smooth((pos.distanceTo(eye) - 0.56) / 2.19);
-        let width = (0.021 + u * 0.172) * w * clear * (0.9 + 0.133 * sin(u * 42 + t * 21));
-        for (let sign of [-1, 1]) {
-          strip.pts.setXYZ(
-            2 * i + (sign + 1) / 2,
-            pos.x + right.x * width * sign,
-            pos.y + right.y * width * sign + u * u * 0.43,
-            pos.z + right.z * width * sign,
-          );
-        }
-      }
+      if (blade) through(right, hist, j, "other", k);
+      else right.lerpVectors(h.other, r.other, k);
+      right.sub(pos).multiplyScalar((blade ? 0.46 : 0.65) * w);
+      strip.pts.setXYZ(2 * i, pos.x + right.x, pos.y + right.y, pos.z + right.z);
+      strip.pts.setXYZ(2 * i + 1, pos.x - right.x * 0.22, pos.y - right.y * 0.22, pos.z - right.z * 0.22);
     }
-    strip.draw(blade ? 1.02 : isSlash ? 1.45 : 0.29);
+    strip.draw(blade ? 1.02 : 1.45);
   };
 }
 function sprites(scene, capacity, glow) {
@@ -340,14 +270,15 @@ export function effects(host) {
   scene.visible = false;
   const lightning = bolt(scene);
   const streaks = [line(scene), line(scene)],
-    vapor = [trail(scene, false), trail(scene, false)],
-    slash = [trail(scene, true, true), trail(scene, true, true)];
+    wake = exhaust(scene),
+    slash = [trail(scene, true), trail(scene, true)];
   const sparks = sprites(scene, 320, true),
     smoke = sprites(scene, 240, false);
   const forge = manifestations(scene),
     rings = Array.from({ length: 22 }, () => halo(scene));
-  const spin = trail(scene, true);
-  const strokes = strokeMarks(scene);
+  const spin = trail(scene);
+  const gust = gustTrails(scene),
+    contact = bladeImpact(scene);
   let glint = new T.PointLight(0xffa232, 0, 16, 1.3);
   scene.add(glint);
   const glitter = pile(
@@ -363,7 +294,6 @@ export function effects(host) {
   let stone = pile(scene, field.geo, field.material, 5, true);
   let pieces = [],
     waves = [],
-    lastJet = -1,
     lastPuff = -1,
     decay = 0,
     last = 0;
@@ -381,38 +311,12 @@ export function effects(host) {
     }
     if (pieces.length > 490) pieces.splice(0, pieces.length - 490);
   }
-  function jetRing(p, t, scale) {
-    const origin = p.pos.clone().addScaledVector(UP, 0.92);
-    const forward = p.vel.clone();
-    if (forward.lengthSq() < 1) forward.set(sin(p.yaw), 0.08, -cos(p.yaw));
-    forward.normalize();
-    const side = forward
-      .clone()
-      .cross(Math.abs(forward.y) > 0.91 ? right.set(0, 0, 1) : UP)
-      .normalize();
-    const up = new V().crossVectors(side, forward);
-    for (let i = 0; i < 26; i++) {
-      const a = (tau * (i + rng() * 0.48)) / 26;
-      const out = side.clone().multiplyScalar(cos(a)).addScaledVector(up, sin(a));
-      const loc = origin.clone().addScaledVector(out, 0.31).addScaledVector(forward, -0.24);
-      const v = out.multiplyScalar((6 + 2.6 * rng()) * scale).addScaledVector(forward, -1 - rng());
-      pieces.push({ loc, v, t, life: 0.23 + rng() * 0.19, w: (0.52 + rng() * 0.4) * scale, kind: "vapor" });
-    }
-  }
   function event(g, k) {
     const { point: pt, type, number } = k,
       t = g.time;
-    if (type === "sling") jetRing(g.p, t, 1.21);
-    if (
-      !g.you &&
-      (type === "dash" || type === "grapple" || type === "roof" || type === "jet") &&
-      (type === "dash" || t - lastJet > 0.38)
-    ) {
-      lastJet = t;
-      jetRing(g.p, t, type === "dash" ? 1.09 : 0.77);
-    }
+    wake.event(g, type);
     if (!pt) return;
-    strokes.event(g, k);
+    gust.event(g, k);
     if (type === "gust") {
       waves.push({ p: pt, t, r: number, type: "gust" });
       for (const unit of g.swarm?.units ?? [g.e])
@@ -474,12 +378,11 @@ export function effects(host) {
       spawn(pt, t, 34, "rock", 2.17);
       waves.push({ p: pt, t, r: 26, type: "shift" });
     }
-    if (type === "topple" || type === "daze" || type === "wound" || type === "arm") {
-      spawn(pt, t, type === "wound" ? 18 : 38, "spark", 1.1);
-      spawn(pt, t, 12, "dust", 0.93);
-      glint.position.copy(pt);
-      decay = 0.76;
-      waves.push({ p: pt, t, r: type === "topple" ? 3.51 : 2.16, type: "cut" });
+    if (k.data?.cut) {
+      contact.event(g, k);
+      glint.position.copy(pt).addScaledVector(k.data.cut.outward, 0.71);
+      decay = type === "break" ? 0.94 : 0.59;
+      return;
     }
     if (type === "break" || type === "hit" || type === "block" || type === "hurt") {
       let big = g.you ? 2.19 : 1;
@@ -501,21 +404,22 @@ export function effects(host) {
   }
   function clear() {
     forge.clear();
-    strokes.clear();
+    gust.clear();
+    contact.clear();
     spin(null);
     scene.visible = false;
     for (let i = 0; i < 2; i++) {
-      vapor[i](null);
       slash[i](null);
     }
     waves = [];
     pieces = [];
-    lastJet = lastPuff = -1;
+    wake.reset();
+    lastPuff = -1;
     last = 0;
     decay = 0;
     glint.intensity = 0;
   }
-  function draw(g, cam, hero, closeUp = false) {
+  function draw(g, cam, hero, closeUp = false, reduced = false) {
     scene.visible = true;
     eye.copy(cam.position);
     let { time: t, p, e, you } = g,
@@ -527,7 +431,9 @@ export function effects(host) {
     for (let a of rings) a.visible = false;
     lightning(g, sparks);
     forge.draw(t, sparks);
-    strokes.draw(t);
+    gust.draw(t);
+    contact.draw(g, cam, reduced);
+    wake.draw(g, cam, hero, reduced, sparks);
     const kicker =
       g.swarm?.captain?.id === "female"
         ? g.swarm.captain
@@ -566,27 +472,6 @@ export function effects(host) {
         const q = smooth((b?.line?.age ?? p.hookTime) / 0.132);
         streaks[i](side.port.getWorldPosition(position), b, q, t);
         if (b && q > 0.94) sparks.add(b, p.cable === "roof" ? 0.5 : 0.41, 2.11, 1.31, 0.6, 0.93);
-        let weight =
-          sat(p.vel.length() * 0.042) * p.air * (p.cable || p.boost || p.jet ? 1 : p.glide ? 0.44 : 0);
-        weight *= p.pass?.move || p.glide ? 0.35 : 0.79;
-        vapor[i](side.vent.getWorldPosition(position), null, t, weight);
-        if (weight > 0.06) {
-          sparks.add(position, 0.36, 0.31, 0.66, 1.61, weight * 1.21);
-          if (puff) {
-            const v = p.vel.clone().multiplyScalar(-0.11);
-            v.x += rng() - 0.5;
-            v.y += rng();
-            v.z += rng() - 0.5;
-            pieces.push({
-              loc: position.clone(),
-              v,
-              t,
-              life: 0.38 + rng() * 0.18,
-              w: weight * (0.42 + rng() * 0.27),
-              kind: "vapor",
-            });
-          }
-        }
         const a = p.flightState?.action;
         const move = a?.move;
         const spin = move === "vault" || move === "cyclone";
@@ -595,8 +480,12 @@ export function effects(host) {
         const throughHit =
           a && move !== "vault" ? smooth((time + 0.137) / 0.125) * (1 - smooth((time - 0.009) / 0.155)) : 0;
         const lead = a?.dir * (a?.double && a.age > a.duration * 0.5 ? -1 : 1);
-        const heat = max(spinHeat * 0.69, throughHit * (lead === side.s ? 1 : 0.31));
-        if (heat && dt > 0) {
+        const secondary =
+          a?.locked && move === "strike"
+            ? 0.62 * smooth((time + 0.055) / 0.12) * (1 - smooth((time - 0.069) / 0.145))
+            : 0;
+        const heat = max(spinHeat * 0.69, lead === side.s ? throughHit : max(throughHit * 0.31, secondary));
+        if (heat) {
           const pt = side.tip.getWorldPosition(position);
           const frost = move !== "crosscut";
           sparks.add(pt, 0.31, frost ? 0.26 : 1.94, 1.1, frost ? 1.77 : 0.46, heat);
@@ -605,11 +494,18 @@ export function effects(host) {
           side.tip.getWorldPosition(position),
           side.blade.getWorldPosition(other),
           t,
-          heat * (move === "vault" ? 0.47 : move === "cyclone" ? 0.76 : 0.91),
+          heat * (reduced ? 0.48 : 1) * (move === "vault" ? 0.47 : move === "cyclone" ? 0.76 : 0.91),
           move === "vault" ? 0x83dfff : move === "cyclone" ? 0x76f2d9 : 0xffe3a7,
         );
       }
-      if (!g.swarm?.shift && e?.hp && p.dist < 36) {
+      if (
+        !closeUp &&
+        !g.swarm?.shift &&
+        e?.hp &&
+        p.dist < 36 &&
+        !p.pass &&
+        !(t - e.cuts?.at(-1)?.time < 0.38)
+      ) {
         const focus = p.zone ? p.zonePoint : e.nape;
         if (p.ready) {
           sparks.add(focus, e.h * 0.118, 0.21, 1.34, 2.01, 0.55 + 0.11 * sin(t * 9));
@@ -622,13 +518,12 @@ export function effects(host) {
     } else {
       for (let i = 0; i < 2; i++) {
         streaks[i](null, null);
-        vapor[i](null);
         slash[i](null);
       }
     }
     for (const ent of g.swarm?.units || (you ? [e, you] : e ? [e] : [])) {
       let { id, wind } = ent;
-      if (ent.hp > 0 && wind > 0.01 && !ent.resolved) {
+      if (!closeUp && ent.hp > 0 && wind > 0.01 && !ent.resolved) {
         let ring = rings[n++],
           center = id === "war" ? footprintOf(ent) : id === "beast" ? ent.target : ent.pos;
         let r = attackRadius(ent);
@@ -685,25 +580,17 @@ export function effects(host) {
       }
       position.copy(b.loc).addScaledVector(b.v, age * (1 - u * 0.32));
       let k = b.w * (1 - u);
-      if (b.kind === "dust" || b.kind === "vapor") {
-        const vapor = b.kind === "vapor";
+      if (b.kind === "dust") {
         position.y += age * 1.51;
-        const gray = vapor ? 1.17 : b.w < 0.65 ? 0.84 : 0.56;
+        const gray = b.w < 0.65 ? 0.84 : 0.56;
         const delta = other.subVectors(position, eye);
         const ahead = delta.dot(sight);
         const off = delta.addScaledVector(sight, -ahead).length();
         const clear = smooth((off - 0.23) / (0.61 + b.w * 0.31));
         const behind = smooth((ahead - span + 0.31) / (closeUp ? 1.67 : 1.03));
         const cover = you ? 1 : smooth((ahead - 0.31) / 1.54) * (0.08 + 0.92 * max(clear, behind));
-        const radius = (vapor ? 1.08 + u * 3.34 : 1.2 + u * 4.5) * b.w;
-        smoke.add(
-          position,
-          radius,
-          gray,
-          gray + (vapor ? 0.088 : 0),
-          gray + (vapor ? 0.21 : 0.021),
-          cover * (vapor ? (g.trial ? 0.32 : 0.63) : 0.49) * (1 - u) ** 1.61,
-        );
+        const radius = (1.2 + u * 4.5) * b.w;
+        smoke.add(position, radius, gray, gray, gray + 0.021, cover * 0.49 * (1 - u) ** 1.61);
       } else {
         position.y -= 13.8 * age * age;
         if (position.y < 0) continue;

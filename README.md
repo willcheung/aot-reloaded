@@ -8,15 +8,13 @@ Play as Mikasa Ackerman. Defend the bell in Vesper Ward, hunt seven Titans or ra
 
 ## Your first flight
 
-Choose **Scout hunt → Elderwood → Daylight** for an untimed run. Pick a portrait to choose your first opponent.
+Aim at the nearest Titan in **Swarm**. When the ring turns gold, **hold Space** to grapple. **Click when the nape turns blue.** Release Space, aim at the next Titan and hold again.
 
-1. Aim at a Titan until the ring turns gold, then hold **Space**. Steer past a shoulder with **A** or **D**. Release to coast and save gas. There’s one spare per run. Follow the gas marker, land beside the canister and press **B** to refill.
-2. Click or press **J** when the nape cue turns **blue**. Aim for the star for a perfect cut. Stay hooked to make another pass.
-3. If a hand covers the nape, press **T** to target that arm. Break the guard, then swing back behind the neck. Only nape hits take away health.
+**WASD** steers. **Shift** dodges a red warning. Try the optional moves when you want a different approach. **1** vaults behind a Titan, **2** cuts twice and **3** breaks a guard.
+
+**Try a leg combo.** Start **Scout hunt** against Attack. Press **T** once to select the leg, hold Space and click on blue twice, once per pass. When the knee gives way, the target returns to the nape. Click on the next blue opening for bonus points.
 
 **Try a roof swing.** In Vesper Ward, tap **C** to jump and hold **E** for one right-hand swing. Let go early to keep your momentum. Press **Q** to catch a roof on the left. Holding a key never fires a second line.
-
-**Try a combo.** Press **1** to Vault over a Titan. As the scout turns upside down, press **2** to queue Crosscut. Save **3** for Cyclone when several Titans crowd the bell.
 
 | [Scout hunt in Elderwood](docs/playing.md#scout-hunt) | [Flight trial at night](docs/playing.md#flight-trial) |
 | --- | --- |
@@ -31,7 +29,7 @@ Choose **Scout hunt → Elderwood → Daylight** for an untimed run. Pick a port
 | [Titan clash](docs/playing.md#titan-clash) | Choose your Titan and opponent from 42 possible matchups. | Pick War Hammer, press **R** and draw a shape in the [Forge](docs/playing.md#make-a-custom-war-hammer-creation). Equip it and press **Space** to cast it. |
 | [Flight trial](docs/playing.md#flight-trial) | Fly through 20 gates. Beat your own ghost or go for gold in 18 seconds. | Hold **Space** and **W**, then tap **J** as a gate turns gold. Steer through the feathers for extra speed. |
 
-**Watch the physics.** On the title screen, press **I** then **5** to drop a Titan onto the rooftops. Use the arrows to compare Attack, Armored and Colossal. Press **6** then **7** to follow Mikasa through two grapples and a rooftop landing. **L** toggles half speed. Pause with **Space** and drag to orbit. [More viewer controls](docs/playing.md#inspect-the-characters)
+**Watch a perfect cut.** On the title screen, press **I**, **6**, then **8**. Choose **Leg** and turn on **Wide view** to see the knee fold on the second hit. Pause with **Space** and step with **,** and **.** to see the blades pass. For a rooftop collapse, open **Inspect** and press **5**. [Viewer controls](docs/playing.md#inspect-the-characters)
 
 ## Controls at a glance
 

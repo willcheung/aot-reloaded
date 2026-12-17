@@ -102,7 +102,9 @@ export function readAnchors(e) {
   e.handL.setFromMatrixPosition(m.sides[0].hand.matrixWorld);
   e.pivot.setFromMatrixPosition(neck.matrixWorld);
   const thick = m.profile.body[5] * m.scale;
-  e.nape.set(0, -0.039, -thick * 1.23).applyMatrix4(neck.matrixWorld);
+  // The crouching Jaw has a thick mane above the skull. Keep the
+  // contact on the back of the neck so the scout clears the ridge.
+  e.nape.set(0, -0.039, -thick * (e.low ? 1.63 : 1.23)).applyMatrix4(neck.matrixWorld);
   for (let i = 0; i < 2; i++) {
     const sign = i === 0 ? 1 : -1;
     e.collar[i].set(0, 0.021, 0.044).applyMatrix4(m.sides[1 - i].arm.matrixWorld);

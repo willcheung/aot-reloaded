@@ -1,3 +1,4 @@
+import { advanceReactions } from "./reaction.mjs";
 import { gripAtRest } from "./grip.mjs";
 import { Quaternion } from "three";
 import { V, smooth, lerp } from "../shared.mjs";
@@ -76,41 +77,13 @@ export function standUp(g, body) {
 
 export function advanceInjury(e, dt) {
   const { pose } = e;
-  for (const key of ["flinch", "rise"]) {
-    const state = pose[key];
-    if (state && (state.age += dt) >= state.duration) pose[key] = null;
-  }
+  advanceReactions(pose, dt);
+  if (pose.rise && (pose.rise.age += dt) >= pose.rise.duration) pose.rise = null;
   if (e.openTime) e.openTime = Math.max(0, e.openTime - dt);
   if (e.refractory)
     for (let i = 1; i < e.refractory.length; i++) e.refractory[i] = Math.max(0, e.refractory[i] - dt);
 }
 
-// Buckle into the injured side before the planted-foot solver runs.
-export function recoil(m, p) {
-  const a = p.flinch;
-  if (!a) return;
-  const { hips, spine, chest, neck, head } = m.bones;
-  const u = a.age / a.duration;
-  const load = smooth(u / 0.21) * (1 - smooth((u - 0.32) / 0.68));
-  const lag = smooth((u - 0.058) / 0.24) * (1 - smooth((u - 0.39) / 0.61));
-  if (a.kind === "leg") {
-    hips.position.y -= load * (m.id === "jaw" ? 0.094 : 0.166);
-    hips.position.x += a.side * load * 0.067;
-    hips.rotation.z -= a.side * load * 0.14;
-    spine.rotation.x += lag * 0.14;
-    chest.rotation.z -= a.side * lag * 0.12;
-  } else if (a.kind === "face") {
-    head.rotation.x -= 0.39 * load;
-    neck.rotation.y += 0.42 * load * a.side;
-    chest.rotation.x -= 0.24 * load;
-    spine.rotation.x += 0.43 * lag;
-    head.rotation.x += 0.42 * lag;
-  } else {
-    chest.rotation.y += a.side * load * 0.26;
-    spine.rotation.z += a.side * lag * 0.14;
-    neck.rotation.y -= a.side * load * 0.25;
-  }
-}
 const target = new V(),
   pole = new V();
 const brace = new Quaternion(),
@@ -135,17 +108,6 @@ function groundLimbs(m, u) {
     );
   }
   if (gap > 0) hips.position.y += gap / m.root.scale.y;
-}
-
-export function releaseArm(m, state) {
-  const { age, duration, side } = state;
-  const k = smooth(age / 0.35) * (1 - smooth((age / duration - 0.44) / 0.56));
-  const { arm, fore, hand } = m.sides[side > 0 ? 1 : 0];
-  arm.quaternion
-    .multiply(brace.setFromAxisAngle(rollAxis, side * 0.43 * k))
-    .multiply(brace.setFromAxisAngle(elbowAxis, -0.52 * k));
-  fore.quaternion.premultiply(brace.setFromAxisAngle(elbowAxis, -0.48 * k));
-  hand.quaternion.multiply(brace.setFromAxisAngle(elbowAxis, 0.19 * k));
 }
 
 // Roll over a bracing palm, bring one knee underneath, then extend the

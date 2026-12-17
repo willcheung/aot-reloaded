@@ -9,6 +9,7 @@ import { cameraRig } from "./camera.mjs";
 import { effects } from "./effects.js";
 import * as T from "three";
 import { V, smooth, pi } from "../shared.mjs";
+import { skinCuts } from "./cuts.js";
 import { lens, targetLight } from "./lens.js";
 import { haze } from "./weather.js";
 import { makeWorld } from "./sky.js";
@@ -94,6 +95,7 @@ export function viewport(canvas, playSound) {
       const original = m.mesh.material;
       m.mesh.material = original.clone();
       m.mesh.material.onBeforeCompile = original.onBeforeCompile;
+      m.cuts = skinCuts(m.mesh.material, m.profile.normal);
       m.rim = targetLight(m.mesh.material, sight);
       m.mesh.material.alphaHash = true;
       scene.add(m.root);
@@ -107,6 +109,7 @@ export function viewport(canvas, playSound) {
       m.root.visible = false;
       m.fallen = null;
       hands(m, null);
+      m.cuts();
       m.mesh.material.opacity = 1;
       m.mesh.castShadow = true;
     }
@@ -193,6 +196,7 @@ export function viewport(canvas, playSound) {
     hands(m, a.fall, a.pose.rise);
     const visibility = keep ? 1 : 1 - smooth((a.dead - fadeAt) / (clearAt - fadeAt));
     m.mesh.material.opacity = visibility;
+    m.cuts?.(a.cuts, t);
     m.mesh.castShadow = visibility > 0.41;
     // Display the exact skeleton used for contacts, including the
     // follow-through saved on a parry. Only the high-detail rig has
@@ -220,6 +224,14 @@ export function viewport(canvas, playSound) {
     world.damage(g.district);
     world.lighting(g.night);
     flash = hurt = last = 0;
+  }
+  function poseScout(g) {
+    const { p, time } = g;
+    hero.root.visible = true;
+    hero.fallen = null;
+    hero.root.position.copy(p.pos);
+    hero.root.rotation.set(0, pi - p.yaw, 0);
+    scoutPose(hero, time, pilotMotion(p));
   }
   function frame(g, events = [], reduced = still, studyView = null) {
     const { p, e, you, time: t } = g;
@@ -264,11 +276,7 @@ export function viewport(canvas, playSound) {
         titanPose(actor, t, { ...you.pose, emerge: 1 - smooth((g.arrival - 0.62) / 1.14) });
       }
     } else {
-      hero.root.visible = true;
-      hero.fallen = null;
-      hero.root.position.copy(p.pos);
-      hero.root.rotation.set(0, pi - p.yaw, 0);
-      scoutPose(hero, t, pilotMotion(p));
+      poseScout(g);
     }
     flash *= Math.exp(-dt * 9.41);
     hurt *= Math.exp(-dt * 3.99);
@@ -366,7 +374,7 @@ export function viewport(canvas, playSound) {
       g.swarm ? g : null,
       g.forest,
     );
-    fx.draw(g, cam, hero, !!inspection);
+    fx.draw(g, cam, hero, !!inspection, still);
     if (!you && !inspection && !g.down && !shift && !g.swarm?.failure) {
       sight.copy(p.pos);
       sight.y += 0.99 - p.slide * 0.34;
@@ -438,16 +446,29 @@ export function viewport(canvas, playSound) {
       return [];
     }
     if (stage.scout) {
-      const g = scoutStudy(stage);
-      if (g !== demo) {
+      const seeking = stage.seeking;
+      stage.seeking = false;
+      function prepare(g) {
+        if (g === demo) return;
         launchGame(g, reduced);
         demo = g;
         fallView = grouping = false;
         last = g.total;
       }
-      const events = g.take().filter((k) => k.type !== "lost");
+      function visibleEvents(g) {
+        return g.take().filter((k) => k.type !== "lost" && (!seeking || g.total - k.time < 0.036));
+      }
+      function sample(g) {
+        prepare(g);
+        if (!g.down) poseScout(g);
+        for (const k of visibleEvents(g)) fx.event(g, k);
+        fx.draw(g, cam, hero, true, reduced);
+      }
+      const g = scoutStudy(stage, seeking ? sample : null);
+      prepare(g);
+      const events = visibleEvents(g);
       frame(g, events, reduced, stage);
-      return events;
+      return seeking ? null : events;
     }
     if (demo) {
       demo = null;

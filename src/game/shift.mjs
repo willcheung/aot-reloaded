@@ -54,6 +54,7 @@ function landing(g) {
 export function startShift(g) {
   if (!canShift(g)) return false;
   const { p, e, swarm: s } = g;
+  g.opening = null;
   const pos = landing(g);
   const yaw = Math.atan2(e.pos.x - pos.x, e.pos.z - pos.z);
   s.shift = {

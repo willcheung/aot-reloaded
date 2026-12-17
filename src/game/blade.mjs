@@ -1,0 +1,112 @@
+// Blade contacts are resolved by the simulation, including at frame rates
+// where a render can skip the exact instant of contact. Keep a small history
+// in each Titan's undeformed mesh coordinates, never on a shared material.
+import { Matrix4 } from "three";
+import { V, clamp, pi } from "../shared.mjs";
+import { sideOf } from "./zones.mjs";
+
+export const maxCuts = 8;
+const up = new V(0, 1, 0);
+
+// Keep the original hit-stop budget, but hold the pose for just one
+// 60 Hz frame. Spend the rest easing from quarter speed to full speed.
+// smoothstep has mean 1/2, so the recovery gives back 3/8 of its length.
+export function bladeStop(g, ticks) {
+  g.freeze = 2 / 120;
+  g.bladePause = { age: 0, duration: ((ticks - 2) / 120) * (8 / 3) };
+}
+export function bladeTime(g, dt) {
+  const hold = g.bladePause;
+  if (!hold) return dt;
+  // Integral of 1-smoothstep, clamped where the recovery ends. Integrate
+  // the interval, including the final fractional step at high refresh.
+  const area = (t) => {
+    const k = Math.min(t / hold.duration, 1);
+    return k - k * k * k * (1 - 0.5 * k);
+  };
+  const before = area(hold.age);
+  hold.age += dt;
+  if (hold.age >= hold.duration) g.bladePause = null;
+  return dt - 0.75 * hold.duration * (area(hold.age) - before);
+}
+
+export function contactFrame(m, zone) {
+  const { scale, profile: q, bones } = m;
+  if (!zone) return { joint: bones.neck, radius: q.body[5] * scale, normal: new V(0, 0, -1) };
+  if (zone === 5) return { joint: bones.head, radius: q.head * scale, normal: new V(0, 0, 1) };
+  const side = m.sides[sideOf(zone) > 0 ? 1 : 0];
+  // The exposed section is just below the knee or elbow. Both widen
+  // between the hinge and the belly of the muscle.
+  const leg = zone <= 2;
+  const widths = leg ? q.leg : q.arm;
+  return {
+    joint: leg ? side.shin : side.fore,
+    tip: leg ? side.foot : side.hand,
+    radius: (widths[3] * 0.34 + widths[5] * 0.66) * scale,
+  };
+}
+
+export function registerCut(g, point, zone, speed, pass) {
+  const { p, e } = g;
+  const { joint, tip, radius, normal } = contactFrame(e.model, zone);
+  const inverse = new Matrix4().copy(joint.matrixWorld).invert();
+  const center = point.clone().applyMatrix4(inverse).add(joint.userData.ref);
+  const axis = tip ? joint.userData.ref.clone().sub(tip.userData.ref).normalize() : up;
+  const radial = normal ?? center.clone().sub(joint.userData.ref).projectOnPlane(axis);
+  // A contact directly along a foreshortened limb has no radial basis.
+  if (radial.lengthSq() < 1e-6) radial.set(0, 0, 1).projectOnPlane(axis);
+  radial.normalize();
+  const along = axis.clone().cross(radial).normalize();
+  const sign = (pass?.dir ?? p.dir) * (pass?.connected || pass?.second ? -1 : 1);
+  const heading = pass?.heading ?? pi - e.yaw;
+  // Tangent of the wrist sweep in matchContact. Find the corresponding
+  // diagonal on the exposed surface, even on a rolled or prone body.
+  const swing = new V(-0.88 * sign, pass?.low ? -0.4 : -0.93, 0).applyAxisAngle(up, pi - heading);
+  const local = swing.clone().transformDirection(inverse);
+  const side = local.dot(along) < 0 ? -1 : 1;
+  const slant = clamp(Math.abs(local.dot(axis)), 0.31, zone === 5 ? 0.46 : 0.78);
+  const edge = along
+    .multiplyScalar(side)
+    .addScaledVector(axis, (local.dot(axis) > 0 ? 1 : -1) * slant)
+    .normalize();
+  // On a two-blade pass the lower wrist traces the opposite diagonal.
+  // Both marks have one contact, one recoil and one damage event.
+  const second = pass?.paired
+    ? axis
+        .clone()
+        .multiplyScalar(2 * axis.dot(edge))
+        .sub(edge)
+    : null;
+  const cuts = (e.cuts ??= []);
+  const previous = cuts.findLast((c) => c.zone === zone);
+  const cut = {
+    zone,
+    bone: joint.name,
+    time: g.time,
+    center,
+    normal: radial,
+    edge,
+    second,
+    radius,
+    sweep: edge.clone().transformDirection(joint.matrixWorld),
+    outward: radial.clone().transformDirection(joint.matrixWorld),
+    extent: radius * e.model.root.scale.x,
+    // Distinguish another cut from the same angle on a thick limb.
+    offset: previous ? (previous.offset === 0 ? 0.37 : previous.offset > 0 ? -0.36 : 0) : 0,
+    hard: e.id === "war" || e.id === "armored" || (e.id === "jaw" && zone === 5),
+    move: pass?.move || "strike",
+    dir: sign,
+    force: clamp(speed / 34, 0.28, 1),
+  };
+  if (second) {
+    const displacement = edge
+      .clone()
+      .cross(radial)
+      .multiplyScalar(cut.offset)
+      .addScaledVector(axis, -clamp(0.155 / cut.extent, 0.08, 0.25));
+    cut.secondOffset = second.clone().cross(radial).dot(displacement);
+  }
+  if (cuts.length === maxCuts) cuts.shift();
+  cuts.push(cut);
+  return cut;
+}

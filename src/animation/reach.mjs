@@ -1,3 +1,4 @@
+import { heelLift } from "./reaction.mjs";
 import { follow, reachArc } from "./limbs.mjs";
 import { Quaternion } from "three";
 import { turnPalm } from "./boulder.mjs";
@@ -264,14 +265,19 @@ function plant(m, p) {
     // street. Once loaded, the entire sole stays locked in world space.
     const sweep = Math.sin(phaseStep);
     const free = walk * swing * swing;
-    const pitch = free * (0.186 - 0.5 * sweep) * clamp(stepZ, -1, 1);
-    const lift = free * (m.profile?.lift ?? 0.142) * (1 - 0.31 * sweep);
+    const recoil = heelLift(p, s);
+    const pitch = 0.35 * recoil + free * (0.186 - 0.5 * sweep) * clamp(stepZ, -1, 1);
+    const lift = 0.128 * recoil + free * (m.profile?.lift ?? 0.142) * (1 - 0.31 * sweep);
     // Reserve clearance at the toes when the foot is pointed down and
     // at the heel when the toes curl up. Long Beast feet need more room.
     const radius = pitch > 0 ? (m.id === "beast" ? 0.277 : 0.243) : 0.078;
     const clear = radius * Math.abs(Math.sin(pitch));
     const arcOut = free * s * (0.025 + 0.019 * Math.abs(stepX));
-    a.set(x + arcOut, rest.y + 0.001 + Math.max(lift, clear), z - 0.043 * free * (1 - sweep) * stepZ);
+    a.set(
+      x + arcOut,
+      rest.y + 0.001 + Math.max(lift, clear),
+      z - 0.091 * recoil - 0.043 * free * (1 - sweep) * stepZ,
+    );
     root.localToWorld(a);
     const yaw = plantedHeading(root, p, foot, a, s * 0.144 + stepX * walk * 0.221);
     stepOnto(root, p, foot, a, rest.y * root.scale.y);

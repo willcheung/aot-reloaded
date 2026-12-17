@@ -1,3 +1,4 @@
+import { pounceTime, pounceHeight } from "./pounce.mjs";
 import { skirtFalls } from "../world/traffic.mjs";
 import { footprint, treeClearance, waypoint } from "../world/streets.mjs";
 import { pi, clamp, sat, lerp, decay, deltaAngle } from "../shared.mjs";
@@ -11,7 +12,7 @@ import { stoneFrame, stonePose, releasePhase } from "../animation/boulder.mjs";
 import { advanceGuard, inSweep, sweepTime } from "./nape.mjs";
 export const impactTime = releasePhase;
 const jumpMove = (e) => e.low || e.id === "armored";
-const actionLength = (e) => (e.id === "colossal" ? 1.42 : jumpMove(e) ? 0.83 : 0.77);
+const actionLength = (e) => (e.id === "colossal" ? 1.42 : jumpMove(e) ? pounceTime : 0.77);
 export const releaseAt = (e) => e.attackLength + actionLength(e) * (jumpMove(e) ? 0.55 : impactTime);
 const { sin, cos, abs, atan2, max, min } = Math;
 export function attackRadius(e) {
@@ -88,15 +89,7 @@ export function act(g, e, dt, fire, duel = false) {
       // brakes at a fixed radius. Leave room for the planted shoulder.
       e.vel.copy(e.dir).multiplyScalar(min(max(0, distance - 1.25) * 6, power));
     } else e.vel.multiplyScalar(Math.exp(-6 * dt));
-    if (e.low) {
-      // Aim at the chest height captured during the wind-up. The claws are
-      // already about half a body length off the floor at full extension.
-      let lift = duel ? clamp(e.target.y - e.h * 0.528, 2.4, 15.6) : clamp(e.target.y - e.h * 0.34, 3.71, 14);
-      const arc = sin(pi * e.smash);
-      // Ease through the compression of the paws only at takeoff and
-      // touchdown. Preserve the height and timing at full extension.
-      e.pos.y = arc * lift * (1 - Math.max(0, 1 - arc / 0.34) ** 2);
-    }
+    if (e.low) e.pos.y = pounceHeight(e, 0, duel);
   }
   if (e.attackTime >= releaseAt(e) && !e.resolved) {
     e.resolved = true;
@@ -144,6 +137,19 @@ export function checkStones(g, dt, hit) {
       g.stones.splice(i, 1);
     }
   }
+}
+// A charged swipe has a fixed heading. Once the line carries the
+// scout behind it, keep the wind-up bar but don't call for a dodge.
+// Stay outside the entire rear edge of the hit arc until release,
+// allowing extra room for the orbit to turn back in.
+export function clearedSwipe(p, e, remaining) {
+  if (p.cable !== "titan" || p.hooked !== e || (!e.normal && e.id !== "attack")) return false;
+  const forward = (p.pos.x - e.pos.x) * e.dir.x + (p.pos.z - e.pos.z) * e.dir.z;
+  const drift = p.vel.dot(e.dir) * remaining;
+  const margin = 0.15 * attackRadius(e) + 0.45;
+  if (forward + Math.max(0, drift) >= -margin) return false;
+  // Attack can still catch a low scout behind its feet.
+  return e.normal || p.pos.y + Math.min(0, p.vel.y * remaining) - 11.5 * remaining ** 2 > 4.5;
 }
 // Gold is reserved for an attack that can actually connect at the scout's
 // current location. A bell siege, a heavy blow or an attack from outside
@@ -300,7 +306,18 @@ function impact(g, e) {
   let kick = p.pos.clone().sub(point).setY(0).normalize().multiplyScalar(28);
   dodgeOrDamage(g, steam ? 43 : e.low ? 23 : 30, kick, e);
 }
+// During a close pass the bearing can cross the ±pi seam in a single
+// tick. Let a committed turn run out instead of snapping head and nape
+// from one shoulder to the other, including during an attack wind-up.
+function followScout(e, yaw, rate, dt, passing) {
+  if (passing && abs(deltaAngle(e.yaw, yaw)) > 1.9) {
+    e.yaw += e.turn * rate * dt;
+    e.turn *= Math.exp(-2.1 * dt);
+  } else turnTo(e, yaw, rate, dt);
+}
+
 export function oppose(g, dt, e = g.e) {
+  const passing = g.e === e && g.p.pass && !g.p.pass.move && !g.p.pass.direct;
   const { p, time } = g;
   if (e.hp <= 0) return;
   const { pos, id, h } = e;
@@ -328,7 +345,7 @@ export function oppose(g, dt, e = g.e) {
         ? 0.14 + pressure * 0.25
         : (e.low ? 1.6 : 0.89) * (1 + pressure * 0.38);
     if (g.e === e && p.ready) rate = 0;
-    turnTo(e, yaw, rate, dt);
+    followScout(e, yaw, rate, dt, passing);
     let dash = id === "armored" || e.low;
     let ranged = id === "war" || id === "beast";
     let reach = ranged ? 76 : dash ? 18 : id === "colossal" ? 30 : attackRadius(e) + 0.4;
@@ -342,7 +359,7 @@ export function oppose(g, dt, e = g.e) {
   } else if (e.attackTime) {
     e.turn *= Math.exp(-4 * dt);
     if (e.wind < 0.78) {
-      turnTo(e, yaw, 0.38, dt);
+      followScout(e, yaw, 0.38, dt, passing);
       if (id === "war" || id === "beast" || e.low || id === "armored") {
         e.target.lerp(target, decay(id === "beast" ? 6 : 3.5, dt));
         e.dir.copy(e.target).sub(e.pos).setY(0).normalize();
@@ -351,7 +368,7 @@ export function oppose(g, dt, e = g.e) {
     act(g, e, dt, (att) => impact(g, att));
   } else {
     e.turn *= Math.exp(-6 * dt);
-    if (e.guard && !e.stun && !e.guard.locked) turnTo(e, yaw, e.low ? 0.49 : 0.31, dt);
+    if (e.guard && !e.stun && !e.guard.locked) followScout(e, yaw, e.low ? 0.49 : 0.31, dt, passing);
     e.vel.multiplyScalar(Math.exp(-5 * dt));
   }
   skirtFalls(g, e);

@@ -38,16 +38,16 @@ async function check(b, width, height, device) {
     }
   };
   async function checkControls(usingPad = pad) {
-    // Regression: a combined “Q E Roof” hint hid which hand each key controls.
+    // Keep the starter strip focused. Optional hooks stay in the guide.
     if (touch) {
       assert.equal(await p.textContent("#tRoof"), "Swing");
     } else {
       const labels = await p.locator("#shortcuts span").allTextContents();
       assert.deepEqual(
-        labels.slice(0, 3),
+        labels,
         usingPad
-          ? ["RT Grapple", "LB Left hook", "RB Right hook"]
-          : ["Space Grapple", "Q Left hook", "E Right hook"],
+          ? ["RT Grapple", "X Strike", "Stick Move", "B Dodge"]
+          : ["Space Grapple", "Click Strike", "WASD Move", "Shift Dodge"],
       );
     }
     const errors = await p.evaluate(() => {
@@ -186,6 +186,76 @@ async function check(b, width, height, device) {
     await frame();
     await click("#studyLeft");
     await frame();
+    assert.equal(await p.textContent("#studyName"), "Perfect cut");
+    assert.equal(await pressed("scoutCut"), "true");
+    await box("#scoutCut");
+    await box("#poseScrub");
+    const timeline = p.locator("#poseScrub");
+    if (touch) {
+      await click("#poseScrub");
+      await frame();
+      const at = +(await timeline.inputValue());
+      assert.ok(at > 140 && at < 295);
+      await frame(3);
+      assert.equal(+(await timeline.inputValue()), at);
+    } else if (!pad) {
+      await timeline.focus();
+      for (const [code, tick] of [
+        ["Home", 0],
+        ["Period", 1],
+        ["ArrowRight", 2],
+        ["End", 434],
+        ["Comma", 433],
+      ]) {
+        await key.press(code);
+        await frame();
+        assert.equal(+(await timeline.inputValue()), tick);
+        assert.equal(await p.getAttribute("#holdPose", "aria-label"), "Play animation");
+      }
+      await key.press("8");
+      await frame(2);
+      assert.ok(+(await timeline.inputValue()) < 8);
+      assert.equal(await p.getAttribute("#holdPose", "aria-label"), "Pause animation");
+    }
+    assert.equal(await pressed("cutArm"), "true");
+    for (const id of ["cutLeg", "cutNape"]) {
+      if (pad) await trigger(6);
+      else if (touch) await click("#" + id);
+      else await key.press("t");
+      await frame();
+      assert.equal(await pressed(id), "true");
+    }
+    await click("#holdPose");
+    await frame();
+    const stop = await timeline.inputValue();
+    if (pad) await trigger(11);
+    else if (touch) await click("#cutWide");
+    else await key.press("w");
+    await frame(4);
+    assert.equal(await timeline.inputValue(), stop);
+    assert.equal(await pressed("cutWide"), "true");
+    const overlap = await p.evaluate(() => {
+      const items = [
+        ...document.querySelectorAll("#gallery button, #studyName, #studyIndex, #replayTime"),
+      ].filter((n) => n.offsetWidth);
+      return items.flatMap((node, i) => {
+        const a = node.getBoundingClientRect();
+        return items
+          .slice(i + 1)
+          .filter((other) => {
+            const b = other.getBoundingClientRect();
+            return (
+              Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+              Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+            );
+          })
+          .map((other) => node.id + " overlaps " + other.id);
+      });
+    });
+    assert.deepEqual(overlap, []);
+    await click("#studyLeft");
+    await frame();
+    assert.equal(await p.locator("#cutViews").isVisible(), false);
     assert.equal(await p.textContent("#studyName"), "Roof swing");
     assert.equal(await pressed("scoutSwing"), "true");
     await box("#scoutSwing");
@@ -209,6 +279,7 @@ async function check(b, width, height, device) {
     await click("#learn");
     const guide = await p.locator("#bindings").innerText();
     for (const label of labels) assert.ok(guide.toLowerCase().includes(label));
+    if (!touch) assert.match(guide, /left hook \/ right hook/i);
     assert.ok(await p.locator(".window").evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
     await click("#resume");
     await click("#hunt");
@@ -276,15 +347,50 @@ async function check(b, width, height, device) {
       device,
       width,
       height,
-      "Six replays, pause and restart, Vault, cancel, pause, Crosscut, Cyclone, Clash isolation passed",
+      "Seven replays, pause and restart, Vault, cancel, pause, Crosscut, Cyclone, Clash isolation passed",
     );
   } finally {
     await done();
   }
 }
+// Play the default camera from a fresh profile. The two starter actions
+// must work without touching the stick, a special or the guide.
+async function firstCut(browser, mode) {
+  const { page, click, frame, done, status, waitOpening } = await play(browser, { width: 1120, height: 686 });
+  const key = page.keyboard;
+  try {
+    if (mode === "hunt") await click("#hunt");
+    assert.match(await page.textContent("#description"), /hold Space and click on blue/i);
+    await click("#start");
+    await frame(52);
+    assert.equal((await status()).cue, "Hold Space to grapple");
+    await key.down("Space");
+    await frame(3);
+    assert.equal((await status()).cue, "Wait for blue");
+    assert.equal(await waitOpening(1000 / 60), true, mode + " showed a competing dodge");
+    assert.match((await status()).cue, /Click.*Strike/);
+    await frame(18); // 300 ms to react to the blue cue.
+    await page.mouse.click(560, 343);
+    await frame(22);
+    const end = await status();
+    assert.ok(end.score > 0 && end.health === "100");
+    if (mode === "swarm") {
+      await frame(46);
+      assert.ok((await status()).on);
+      assert.match((await status()).cue, /Release Space/);
+    }
+    await key.up("Space");
+    console.log("FIRST CUT", mode, "Space and left click", end.score, "points");
+  } finally {
+    await done();
+  }
+}
+
 (async () => {
   const b = await launch();
   try {
+    await firstCut(b, "swarm");
+    await firstCut(b, "hunt");
     await check(b, 1280, 720, "keys");
     await check(b, 320, 568, "touch");
     await check(b, 844, 390, "touch");

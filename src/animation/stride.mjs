@@ -106,9 +106,7 @@ export function strideContacts(e, dt) {
   const state = (pose.steps ??= {});
   state.dt = dt;
   const release =
-    e.attackTime || pose.punch || e.sprint || pose.cover || pose.flinch || e.walk < 0.065
-      ? Math.exp(-dt * 10)
-      : 0;
+    e.attackTime || pose.punch || e.sprint || pose.cover || e.walk < 0.065 ? Math.exp(-dt * 10) : 0;
   const cosine = Math.cos(e.phase),
     sine = Math.sin(e.phase);
   for (const { s, foot, toes, hand } of model.sides) {

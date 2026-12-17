@@ -1,3 +1,4 @@
+import { followThrough } from "./airborne.mjs";
 import { V, lerp, smooth } from "../shared.mjs";
 import { armPose, joint, legs, makeSpin, propPoint } from "./articulation.mjs";
 import { firstContact, strokeTime, strokeWeight } from "../game/flight.mjs";
@@ -284,6 +285,23 @@ function cut(m, a, dt, d, w, backhand) {
         0.04 + 0.27 * hip,
         0.06,
       );
+      if (a.paired) {
+        const fold = pulse(dt, -0.11, -0.008, 0.016, 0.158);
+        const slash = ramp(dt, -0.083, 0.105);
+        const spread = ramp(dt, 0.01, 0.1);
+        armPose(
+          limb,
+          w * fold,
+          2.17 - 1.37 * slash - 0.94 * (1 - ramp(dt, -0.103, -0.024)),
+          0.82 - 0.73 * extend + 0.47 * spread,
+          1.12 - 0.57 * extend,
+          -0.2 - 1.05 * slash + 0.48 * spread,
+          -0.56 + 0.4 * slash,
+          0.83 - 0.67 * extend,
+          -0.4 + 0.72 * ramp(dt, -0.074, 0.018),
+          0.12,
+        );
+      }
     }
   }
 }
@@ -310,8 +328,8 @@ function play(m, a) {
 export function choreograph(m, p) {
   const f = p.flightState;
   if (!f) return 0;
-  const out = play(m, f.outgoing);
-  const action = play(m, f.action);
+  const out = Math.max(play(m, f.outgoing), followThrough(m, f, f.outgoing));
+  const action = Math.max(play(m, f.action), followThrough(m, f, f.action));
   return out * (1 - action) + action;
 }
 
@@ -347,17 +365,23 @@ export function matchContact(m, p) {
   if (!w) return;
   const back = a.double && a.age > a.duration * 0.5;
   const d = a.dir * (back ? -1 : 1);
+  traceBlade(m, p, a, d, dt, w, false);
+  if (a.paired) traceBlade(m, p, a, -d, dt, w, true);
+}
+function traceBlade(m, p, a, d, dt, w, trailing) {
   const side = m.sides[d === 1 ? 1 : 0],
     { arm } = side;
   const crawler = a.low && a.move === "crosscut";
   const advance = sin(dt * 19);
-  const depth = crawler ? 0.51 : a.move === "crosscut" ? 0.97 : 1.04;
+  const depth = crawler ? 0.51 : a.move === "crosscut" ? 0.97 : 1.04 + a.reach;
   goal
     .set(-d * advance * 0.88, a.height - advance * (a.low ? 0.4 : 0.93), depth - 0.53 * advance * advance)
     .applyAxisAngle(up, pi - a.heading)
     .add(p.pos);
+  // Run the off blade below the first so its edge misses the leading wrist.
+  if (trailing) goal.y -= 0.166;
   arm.getWorldPosition(shoulder);
-  propPoint(side, marker, crawler ? 0.85 : a.low ? 0.81 : 0.455);
+  propPoint(side, marker, crawler ? 0.85 : a.low ? 0.81 : (trailing ? 0.475 : 0.455) + a.reach);
   direction.subVectors(marker, shoulder).normalize();
   arc.setFromUnitVectors(direction, goal.sub(shoulder).normalize());
   // No singular flip if an obstacle has forced the pass off its course.

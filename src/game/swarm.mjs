@@ -1,3 +1,5 @@
+import { titanReach } from "./grapple.mjs";
+import { clearShot } from "../world/anchors.mjs";
 import { breakLine } from "./traversal.mjs";
 import { resetBalance } from "../animation/acrobatics.mjs";
 import { resetMoves, transferCut } from "./skills.mjs";
@@ -172,6 +174,7 @@ export function toBell(e) {
 }
 export function select(g, e) {
   const { p } = g;
+  if (g.e !== e) g.opening = null;
   g.e = e;
   p.zone = 0;
   p.ready = p.precision = false;
@@ -183,7 +186,13 @@ function priority(g, e) {
   const travel = g.p.pos.distanceTo(e.nape);
   if (!e.normal || e.hunter) return 13 + travel * 0.46;
   const eta = Math.max(0, toBell(e) - e.h * 0.245) / e.pace;
-  return eta + travel * 0.18 - (e.sieging ? 3 : 0) - e.impact * 0.19;
+  // Releasing at speed can put the bell between us and the old
+  // nearest threat. Prefer a reachable approach before sending the
+  // reticle across a roof. This never fires or extends a hook.
+  const gear = g.p.pos.clone();
+  gear.y += 1.05;
+  const delay = travel > titanReach + e.h * 0.09 || !clearShot(g.district, gear, e.pivot) ? 3.7 : 0;
+  return eta + travel * 0.18 + delay - (e.sieging ? 3 : 0) - e.impact * 0.19;
 }
 function nextThreat(g) {
   let best,

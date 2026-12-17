@@ -1,3 +1,6 @@
+import { openFollowUp } from "../game/openings.mjs";
+import { respond } from "./reaction.mjs";
+import { registerCut, bladeStop } from "../game/blade.mjs";
 import { V, clamp } from "../shared.mjs";
 import { blocksWith, integrity, parts, regionOf, sideOf } from "../game/zones.mjs";
 import { cancel } from "../characters/giant.mjs";
@@ -16,6 +19,7 @@ export function hitPart(g, pass) {
     p.zone = 0;
     return;
   }
+  const cut = registerCut(g, point, zone, pass.speed, pass);
   const kind = regionOf(zone);
   const side = sideOf(zone);
   const remaining = integrity(e, zone) - 1;
@@ -23,12 +27,13 @@ export function hitPart(g, pass) {
   const strikes = (e.wounds ??= new Uint8Array(parts.length));
   const locks = (e.refractory ??= new Float32Array(parts.length));
   strikes[zone] = remaining ? strikes[zone] + 1 : 0;
-  g.freeze = remaining ? 0.038 : 0.063;
+  bladeStop(g, remaining ? 5 : 8);
   g.partHits++;
   // Both knees lock on a topple. Remember which one was actually hit.
   if (e.normal) e.injuryZone = zone;
   if (!remaining) {
     p.zone = 0;
+    openFollowUp(g, zone);
     locks[zone] = kind === "face" ? 7.4 : 5.2;
   }
   if (!remaining && kind === "leg") {
@@ -49,15 +54,14 @@ export function hitPart(g, pass) {
     weak.leg.v.y -= 3.3 * force;
     locks[1] = locks[2] = 6.8;
     e.vel.set(0, 0, 0);
-    e.pose.flinch = null;
     e.loft = 0;
     e.dropSpeed = null;
     e.sieging = false;
     cancel(e, 1);
     e.pose.release = null;
     g.topples++;
-    g.emit("topple", point, zone, parts[zone]);
-    return;
+    g.emit("topple", point, zone, parts[zone], { cut });
+    return true;
   }
   if (!remaining) {
     const hold = kind === "arm" ? (caught ? 2.43 : 1.55) : 1.94;
@@ -68,7 +72,8 @@ export function hitPart(g, pass) {
     // Losing the use of a guarding arm leaves one follow-up unprotected.
     if (kind === "arm" && !e.guard) e.openTime = hold + 1.52;
   }
-  e.pose.flinch = { kind, side, age: 0, duration: remaining ? 0.62 : kind === "arm" ? 1.43 : 1.64 };
-  g.emit(remaining ? "wound" : kind === "arm" ? "arm" : "daze", point, remaining, parts[zone]);
+  respond(e, cut, !remaining);
+  g.emit(remaining ? "wound" : kind === "arm" ? "arm" : "daze", point, remaining, parts[zone], { cut });
   if (caught) g.emit("disarm", point, zone, e.id);
+  return true;
 }

@@ -1,3 +1,4 @@
+import { neckLead } from "./pounce.mjs";
 import { sampleFooting } from "../animation/terrain.mjs";
 import { V, pi, clamp, sat, lerp, smooth, decay, deltaAngle } from "../shared.mjs";
 import { advanceFlight, strikeDuration } from "./flight.mjs";
@@ -18,11 +19,13 @@ import {
   takeOff,
   trimFlight,
 } from "./traversal.mjs";
+import { contactFrame } from "./blade.mjs";
 import { pinLine, reelPin, swing } from "./swing.mjs";
 import { gateReel } from "./trial.mjs";
 import { livingLegs } from "../animation/stride-contact.mjs";
 import { sweepScenery } from "../world/scenery.mjs";
-import { guidedPoint, locatePart, reelPart, downed, partExit, proneOpening, clearLane } from "./zones.mjs";
+import { guidedPoint, locatePart, reelPart, downed, proneOpening, clearLane } from "./zones.mjs";
+import { strikeArc, releasePose } from "./pass.mjs";
 import { hitPart } from "../animation/injury.mjs";
 import { stopCut } from "./nape.mjs";
 const { sin, cos, abs, atan2, max, min } = Math;
@@ -95,6 +98,9 @@ function survey(p, e, district) {
       !(e.refractory?.[p.zone] > 0) &&
       p.dist < (p.ready ? 4.51 : 4.06) &&
       (front > 0.04 || (!p.zone && e.nape.y > e.pivot.y && p.pos.y > point.y - 1)) &&
+      // A rising neck can skim a wall. The open ray excludes its
+      // endpoint, but the blade still needs room at the contact itself.
+      (p.zone || district.surface(point.x, point.z, 0.085) < point.y) &&
       clearLane(district, eye.set(p.pos.x, p.pos.y + 0.92, p.pos.z), point);
     p.precision = p.ready && p.dist < 2.83 && (front > p.dist * 0.64 || !p.zone);
     return;
@@ -144,7 +150,7 @@ function hook(g, p, e, input, dt) {
   // Rise on the way in. Near the anchor use the swing's momentum to clear the shoulder.
   let target = e.nape.y - 0.94 + sin(min(1, p.hookTime / 1.32) * pi) * 2.43;
   target += (1 - rear) * near * (e.low ? 2.88 : 1.48);
-  if (e.low) target += rear * 1.69;
+  if (e.low) target += rear * 1.69 + near * neckLead(e, 0.155);
   if (r > 13) target = max(target, min(18.5, 4.2 + (r - 11) * 1.41));
   let safe = target;
   if (g.forest) g.district.skirt(pos, vel, p.dir);
@@ -424,18 +430,8 @@ function steer(g, input, dt) {
   if (p.pass) {
     const pass = p.pass;
     pass.age += dt;
-    // Finish the approach before committing damage. The release velocity is
-    // tangent to the cut, carrying the player clear of the collapsing giant.
-    let t = sat(pass.age / (pass.duration || strikeDuration)),
-      k = 1 - (1 - t) ** 1.74;
     const point = guidedPoint(p, e);
-    const axis = pass.direct ? pass.axis : facing(e.yaw).negate();
-    let aim = point.clone().addScaledVector(axis, 1.04);
-    aim.y += pass.low || (e.low && !pass.direct) ? 0.51 : -0.84;
-    const intended = aim.y;
-    if (!g.forest) aim.y = max(aim.y, g.district.surface(aim.x, aim.z, 0.33) + 0.64);
-    let target = pass.start.clone().lerp(aim, k);
-    target.y += 0.25 * sin(t * pi);
+    const { target, aim, intended, done } = strikeArc(g, pass, point, dt);
     vel
       .copy(target)
       .sub(pos)
@@ -444,7 +440,7 @@ function steer(g, input, dt) {
     collision(g, p, e, dt, true);
     p.yaw += deltaAngle(p.yaw, atan2(point.x - pos.x, pos.z - point.z)) * decay(21, dt);
     p.air = p.ground ? 0 : 1;
-    if (t === 1) {
+    if (done) {
       const obstructed =
         pass.direct && (Math.abs(intended - pos.y) > 0.21 || Math.hypot(pos.x - aim.x, pos.z - aim.z) > 0.2);
       if (pos.distanceTo(aim) > 1.24 || obstructed) {
@@ -458,17 +454,13 @@ function steer(g, input, dt) {
         g.emit("guard");
         return;
       }
-      if (pass.direct) {
-        pass.contact = point.clone();
-        p.finishedPass = pass;
-        partExit(g, pass);
-      } else {
-        vel.copy(facing(e.yaw - pi * 0.647 * pass.dir)).multiplyScalar(23.2);
-        vel.y = 10.3;
-      }
+      pass.contact = point.clone();
+      p.finishedPass = pass;
+      if (!pass.zone) p.glide = 0.36;
+      vel.copy(pass.exit);
       p.pass = null;
-      if (pass.zone) hitPart(g, pass);
-      else g.critical(pass.crit, pass.speed);
+      const landed = pass.zone ? hitPart(g, pass) : g.critical(pass.crit, pass.speed, pass);
+      if (landed) pass.follow = releasePose(g, pass);
     }
     return;
   }
@@ -615,6 +607,15 @@ function steer(g, input, dt) {
         const turn = Math.abs(deltaAngle(p.flightState.yaw, p.pass.heading));
         p.pass.duration = strikeDuration + 0.134 * smooth((turn - 0.87) / 1.72);
       }
+      // On broad surfaces reach with a little more of the blade.
+      if (!downed(e) && (p.zone || !e.low)) {
+        const width = contactFrame(e.model, p.zone).radius * e.model.root.scale.x;
+        p.pass.reach = 0.16 * smooth((width - 0.85) / 0.68);
+        // Raised shoulders and long, swinging arms can cross the off
+        // hand's windup even on a narrow neck. Use the end of the blade.
+        if (e.normal && (!p.zone || p.zone >= 3)) p.pass.reach = 0.19;
+      }
+      p.pass.paired = crit && !(p.pass.direct ? p.pass.low : e.low);
     } else if (p.zone && e.refractory?.[p.zone] > 0) g.emit("resist", p.zonePoint, p.zone);
     else if (p.dist < 8 && e.hp > 0 && (p.zone || !stopCut(g, e))) g.emit("guard");
   }

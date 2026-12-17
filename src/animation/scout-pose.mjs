@@ -1,3 +1,4 @@
+import { readyBlade } from "./airborne.mjs";
 import { conformFeet } from "./terrain.mjs";
 import { Quaternion } from "three";
 import { articulateArms, setKnees } from "./anatomy.mjs";
@@ -371,6 +372,7 @@ export function scoutPose(m, t, p = {}) {
     lean = p.lean ?? 0;
   stride(m, t, p, f);
   if (air > 0.0001) flight(m, t, f, air);
+  if (f) readyBlade(m, f, air);
   const action = choreograph(m, p);
   const dip = dive(m, f?.action, action);
   const yaw = f ? deltaAngle(f.yaw, p.yaw) : 0;

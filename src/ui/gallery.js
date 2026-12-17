@@ -1,6 +1,6 @@
 import { V, clamp, lerp, pi, smooth, decay } from "../shared.mjs";
 import { cast, roster } from "../characters/blueprints.mjs";
-import { demos } from "../animation/scout-study.mjs";
+import { demos, cutTakes, takeFor } from "../animation/scout-study.mjs";
 import { streetTitans } from "../characters/swarm-cast.mjs";
 import { groupTilt } from "../characters/procession.js";
 import { gripCenter } from "../animation/ivory.mjs";
@@ -128,8 +128,20 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
       $(key).hidden = !stage.scout;
       $(key).setAttribute("aria-pressed", stage.rest === (i ? "body" : "face"));
     }
-    $("scoutSwing").hidden = !stage.scout;
-    $("scoutSwing").setAttribute("aria-pressed", !!stage.scout && stage.demo === 5 && !stage.rest);
+    for (const [id, demo] of [
+      ["scoutSwing", 5],
+      ["scoutCut", 6],
+    ]) {
+      $(id).hidden = !stage.scout;
+      $(id).setAttribute("aria-pressed", !!stage.scout && stage.demo === demo && !stage.rest);
+    }
+    $("replayTime").hidden = !stage.scout || !!stage.rest;
+    $("cutViews").hidden = !showingCut();
+    if (showingCut()) {
+      for (const [i, shot] of cutTakes.entries())
+        $("cut" + shot.label).setAttribute("aria-pressed", i === (stage.take ?? 0));
+      $("cutWide").setAttribute("aria-pressed", !!stage.wide);
+    }
     $("halfSpeed").hidden = $("replayFall").hidden = !!stage.rest;
     $("studyGrip").hidden = !hasGrip();
     $("studyGrip").setAttribute("aria-pressed", !!stage.grip);
@@ -242,6 +254,62 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
     if (stage.scout) return portrait(stage.rest === "face" ? "body" : "face");
     replay((site + 1) % sites.length);
   }
+  const showingCut = () => stage.scout && stage.demo === 6 && !stage.rest;
+  function switchShot(take) {
+    if (!showingCut()) return;
+    stage.take = take;
+    stage.yaw = stage.pitch = 0;
+    stage.zoom = 1;
+    replay();
+    highlight();
+  }
+  function toggleWide() {
+    if (!showingCut()) return;
+    stage.wide = !stage.wide;
+    stage.yaw = stage.pitch = 0;
+    stage.zoom = 1;
+    highlight();
+    onChange();
+  }
+  for (const [i, shot] of cutTakes.entries())
+    $("cut" + shot.label).addEventListener("click", () => switchShot(i));
+  $("cutWide").addEventListener("click", toggleWide);
+  const scrub = $("poseScrub");
+  function seek(frame) {
+    if (!stage.scout || stage.rest) return;
+    const end = Math.ceil(takeFor(stage).duration * 120) - 1;
+    stage.clock = clamp(frame, 0, end) / 120;
+    stage.seeking = true;
+    play(false);
+  }
+  // On portrait screens the collection controls sit above the image.
+  // Leave room for them and the controls under the character's boots.
+  function frameSize() {
+    if (!showingCut() || !stage.wide) return;
+    const safe = stage.safe;
+    if (safe?.width === innerWidth && safe.height === innerHeight) return;
+    const bound = innerWidth <= innerHeight ? "cutViews" : "lineups";
+    const top = $(bound).getBoundingClientRect().bottom / innerHeight;
+    const bottom = $("viewerControls").getBoundingClientRect().top / innerHeight;
+    stage.safe = {
+      width: innerWidth,
+      height: innerHeight,
+      span: Math.max(0.36, bottom - top),
+      center: (top + bottom) * 0.5,
+    };
+  }
+  function timeBar() {
+    frameSize();
+    const duration = takeFor(stage).duration;
+    const now = stage.clock % duration;
+    scrub.max = Math.ceil(duration * 120) - 1;
+    scrub.value = Math.floor(now * 120 + 1e-7);
+    scrub.setAttribute("aria-valuetext", now.toFixed(2) + " seconds");
+    $("replayClock").textContent = now.toFixed(2);
+    $("replayEnd").textContent = duration.toFixed(2);
+  }
+  scrub.addEventListener("input", () => seek(+scrub.value));
+  $("scoutCut").addEventListener("click", () => demonstrate(6));
   $("scoutSwing").addEventListener("click", () => demonstrate(5));
   $("scoutFace").addEventListener("click", () => portrait("face"));
   $("scoutBody").addEventListener("click", () => portrait("body"));
@@ -309,7 +377,7 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
     pad({ axes, tap, dt }) {
       if (tap(1) || tap(3)) return exit();
       if (tap(7)) return stage.scout ? collection(swarm) : demonstrate();
-      if (tap(11)) collection();
+      if (tap(11)) showingCut() ? toggleWide() : collection();
       if (tap(4) || tap(14)) cycle(-1);
       if (tap(5) || tap(15)) cycle(1);
       const views = stage.scout
@@ -321,6 +389,9 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
       if (tap(0) || tap(13)) switchMode(views[(at + 1) % views.length]);
       if (tap(12)) switchMode(views[(at + views.length - 1) % views.length]);
       if (tap(10)) stage.grip ? gripView() : stage.scout && !stage.rest ? replay() : cycleView();
+      if (showingCut()) {
+        if (tap(6)) switchShot(((stage.take ?? 0) + 1) % cutTakes.length);
+      }
       if (tap(8)) halfSpeed();
       if (tap(2) || tap(9)) play(paused);
       stage.yaw -= dt * (axes[0] || 0) * 2.72;
@@ -330,6 +401,7 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
     tick(dt) {
       if (stage.scout) {
         if (!paused) stage.clock += dt * (slow ? 0.5 : 1);
+        if (!stage.rest) timeBar();
         return stage;
       }
       if (!paused) {
@@ -352,6 +424,7 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
     },
     key(ev) {
       const code = ev.code;
+      if (ev.target === scrub && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(code)) return;
       const keys = {
         Escape: exit,
         KeyI: exit,
@@ -372,6 +445,17 @@ export function gallery({ select, exit, touch, onChange, imprint }) {
         },
         Digit7: () => {
           if (!ev.repeat && stage.scout) demonstrate(5);
+        },
+        Digit8: () => {
+          if (!ev.repeat && stage.scout) demonstrate(6);
+        },
+        Comma: () => seek(+scrub.value - 1),
+        Period: () => seek(+scrub.value + 1),
+        KeyW: () => {
+          if (!ev.repeat) toggleWide();
+        },
+        KeyT: () => {
+          if (!ev.repeat && showingCut()) switchShot(((stage.take ?? 0) + 1) % cutTakes.length);
         },
         KeyC: cycleView,
         KeyR: () => replay(),
