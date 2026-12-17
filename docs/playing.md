@@ -107,7 +107,7 @@ Press **T** or roll the wheel in Scout hunt. The label below the HP bars names t
 | Face | 1 | Briefly daze the Titan and interrupt its attack. |
 | Nape | 1 HP per connected cut | Only these cuts reduce HP. Get behind the target and wait for a clear path. A covering hand blocks the cut. |
 
-**Try a leg combo against Attack.** Tap **T** once, hold **Space** and click on each blue opening. Cut the same knee twice, then go for the nape. Hitting a loaded leg can delay the windup. Once the swing starts, be ready to dodge.
+**[Try a leg combo against Attack](https://aot-reloaded.vibecodingdad.com/#leg-combo).** The link selects a daylight hunt in Vesper Ward and keeps your settings. Use Grapple assist for this route. Tap **T** once, hold **Space** and click on each blue opening. Cut the same knee twice, then go for the nape. Hitting a loaded leg can delay the windup. Once the swing starts, be ready to dodge.
 
 **Earn a follow-up.** Disable an arm, a leg or the face, then hit the same Titan’s nape before the gold timer runs out. A clean hit earns another **150 points**, or **300** on a perfect cut. Getting hit, striking a guard or switching Titans costs you the bonus. The marks stay on the moving body, so you can spot the leg you hit on the way back around.
 

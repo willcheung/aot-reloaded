@@ -65,6 +65,7 @@ async function check(browser, base, mobile) {
       "All seven portraits must be painted when the menu opens",
     );
     await page.screenshot({ path: join(dir, mobile ? "web-phone.jpg" : "web-desktop.jpg") });
+    assert.equal(await page.getAttribute("#swarm", "aria-pressed"), "true");
     await click("#settings");
     assert.equal(await page.textContent("#songName"), "Bells of Vesper");
     assert.ok(await page.isHidden("#nextOpening"));
@@ -73,13 +74,26 @@ async function check(browser, base, mobile) {
     await click("#invertY");
     assert.match(await page.textContent("#lookSpeed"), /125%/);
     assert.equal(await page.getAttribute("#invertY", "aria-pressed"), "true");
+    // Simulate opening the walkthrough link with saved settings. The fragment
+    // is a menu preset, never a shortcut past the user's Start gesture.
+    await page.goto(new URL("#leg-combo", base).href);
     await page.reload();
     await page.waitForSelector("body[data-ready][data-screen=menu]", { state: "attached", timeout: 45000 });
+    assert.equal(await page.getAttribute("#hunt", "aria-pressed"), "true");
+    assert.equal(await page.getAttribute("#ward", "aria-pressed"), "true");
+    assert.equal(await page.textContent("#selection"), "Attack Titan");
+    assert.match(
+      await page.textContent("#description"),
+      mobile ? /Tap Nape.*Hook.*Strike/ : /Tap T.*Space.*click/,
+    );
+    await page.screenshot({ path: join(dir, mobile ? "combo-phone.jpg" : "combo-desktop.jpg") });
+    await click("#elderwood");
+    assert.doesNotMatch(await page.textContent("#description"), /leg/i);
+    await click("#ward");
     await click("#settings");
     assert.match(await page.textContent("#lookSpeed"), /125%/);
     assert.equal(await page.getAttribute("#invertY", "aria-pressed"), "true");
     await click("#resume");
-    await click("#hunt");
     await click("#start");
     await page.waitForSelector("body[data-screen=play]", { state: "attached" });
     await page.waitForFunction(() => window.stems.length >= 2, null, { timeout: 15000 });
@@ -91,8 +105,17 @@ async function check(browser, base, mobile) {
       await page.waitForFunction(() => document.querySelector("#lock").textContent === "Grappled");
       await page.keyboard.up("Space");
       await page.keyboard.press("p");
-      await page.waitForSelector("body[data-screen=panel]", { state: "attached" });
-    }
+    } else await click("#pauseGame");
+    await page.waitForSelector("body[data-screen=panel]", { state: "attached" });
+    // Precision players should see an explanation when they reopen the
+    // link, with the switch still in the state they chose.
+    await click("#grappleAssist");
+    assert.equal(await page.getAttribute("#grappleAssist", "aria-checked"), "false");
+    await page.reload();
+    await page.waitForSelector("body[data-ready][data-screen=menu]", { state: "attached", timeout: 45000 });
+    assert.match(await page.textContent("#description"), /turn on Grapple assist/i);
+    await click("#swarm");
+    assert.match(await page.textContent("#description"), /scenery/);
     const count = (ext) => [...requests].filter((path) => ext.test(path)).length;
     assert.equal(count(/\.(webp|png)$/), 19);
     assert.equal(count(/\.mp3$/), 2);
@@ -101,7 +124,7 @@ async function check(browser, base, mobile) {
     console.log(
       "WEB",
       mobile ? "phone" : "desktop",
-      "menu, saved camera settings, fonts, 19 textures, stereo score and hunt passed",
+      "menu, leg combo link, saved camera settings, fonts, 19 textures, stereo score and hunt passed",
     );
   } finally {
     await ctx.close();

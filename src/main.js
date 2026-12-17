@@ -22,7 +22,10 @@ const canvas = $("game"),
 const supportsTouch = navigator.maxTouchPoints > 0 || matchMedia("(pointer:coarse)").matches;
 let touch = supportsTouch && !matchMedia("(pointer:fine)").matches;
 const gameUI = HUD();
-const mode = { start: 0, rival: 3, night: false, mode: "swarm", forest: false };
+// The walkthrough opens a normal daylight hunt. Only preselect the menu on
+// load, without changing saved controls or starting a run from a link.
+const legCombo = location.hash === "#leg-combo";
+const mode = { start: 0, rival: 3, night: false, mode: legCombo ? "hunt" : "swarm", forest: false };
 const prefs = {
   quality: touch ? 1 : 0,
   reduced: matchMedia("(prefers-reduced-motion:reduce)").matches,
@@ -230,6 +233,12 @@ function displayMenu() {
     $("description").textContent = mode.night
       ? "Hunt seven Titans by moonlight. Use the trees for cover and finish before time runs out."
       : "Hunt seven Titans in the forest. " + firstCut;
+  if (legCombo && mode.mode === "hunt" && ent.id === "attack" && !mode.forest && !mode.night) {
+    const select = pad ? "D-pad right" : touch ? "Nape" : "T";
+    $("description").textContent = prefs.grappleAssist
+      ? `Tap ${select} for the leg. Hold ${grapple} and ${strike} on blue. Two leg hits, then the nape.`
+      : "For the leg combo, turn on Grapple assist in Pause. Your hook currently catches scenery only.";
+  }
   if (trial) {
     const best = bestTrial();
     $("selection").textContent = lengthMetres + " m";

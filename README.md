@@ -12,7 +12,7 @@ Aim at the nearest Titan in **Swarm**. When the ring turns gold, **hold Space** 
 
 **WASD** steers. **Shift** dodges a red warning. Try the optional moves when you want a different approach. **1** vaults behind a Titan, **2** cuts twice and **3** breaks a guard.
 
-**Try a leg combo.** Start **Scout hunt** against Attack. Press **T** once to select the leg, hold Space and click on blue twice, once per pass. When the knee gives way, the target returns to the nape. Click on the next blue opening for bonus points.
+**[Try a leg combo](https://aot-reloaded.vibecodingdad.com/#leg-combo).** Choose **Begin hunt** with Attack selected. Press **T** once to select the leg, hold Space and click on blue twice, once per pass. When the knee gives way, the target returns to the nape. Click on the next blue opening for bonus points.
 
 **Try a roof swing.** In Vesper Ward, tap **C** to jump and hold **E** for one right-hand swing. Let go early to keep your momentum. Press **Q** to catch a roof on the left. Holding a key never fires a second line.
 
