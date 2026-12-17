@@ -303,7 +303,7 @@ test("a cancelled approach spends no special gas, and locked moves respect coold
   assert.ok(p.dash && !p.queue);
   g = new Run();
   p = g.p;
-  p.gas = 9;
+  p.gas = 2.9;
   g.step(dt, { skill: 3 });
   assert.equal(p.queue, null);
   assert.ok(!p.cable);

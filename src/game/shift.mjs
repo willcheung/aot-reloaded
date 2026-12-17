@@ -131,8 +131,6 @@ export function advanceShift(g, dt) {
     p.grip = 0.09;
     p.reload = 0.18;
     p.stun = 0;
-    p.gas = 100;
-    p.tired = false;
     p.invuln = 1.06;
     p.dist = p.pos.distanceTo(g.e.nape);
   }

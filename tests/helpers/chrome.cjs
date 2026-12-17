@@ -191,6 +191,8 @@ async function play(
               if (line === "release") return "release";
               if (line === "open") {
                 if (document.querySelector("#reticle").dataset.hook === "titan") return "shoot";
+                const cue = document.querySelector("#cue:not([hidden])");
+                if (cue?.textContent.includes("Dive into range")) return "dive";
                 if (!moving) return "move";
                 if (i === 12) return "coast";
               }
@@ -210,6 +212,10 @@ async function play(
       } else if (result === "move") {
         await controls.move(true);
         moving = true;
+      } else if (result === "dive") {
+        await controls.dive?.(true);
+        await frame(Math.ceil(320 / step), step);
+        await controls.dive?.(false);
       } else if (result === "coast") {
         await frame(5, step);
       } else if (result === "shoot") {
@@ -221,6 +227,7 @@ async function play(
   };
   const keys = {
     hook: (on) => page.keyboard[on ? "down" : "up"]("Space"),
+    dive: (on) => page.keyboard[on ? "down" : "up"]("x"),
     async move(on) {
       for (const key of ["w", "c"]) await page.keyboard[on ? "down" : "up"](key);
     },

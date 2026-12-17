@@ -34,7 +34,7 @@ test("Sightline • a roof pass carries momentum through the ridge, a second lin
   let used = false;
   for (let i = 0; i < 155; i++) {
     g.step(dt, { pin: true });
-    used ||= p.gas < 98;
+    used ||= p.gas < 99.8;
     if (i === 59) assert.equal(p.pin, p.sight);
   }
   assert.ok(used);
@@ -94,14 +94,14 @@ test("Free flight • rooftop grace preserves a free jump, prolonged thrust cons
   assert.ok(p.vel.y > 10);
   assert.ok(g.events.some((k) => k.type === "jump"));
   for (let i = 0; i < 112; i++) g.step(dt, { rise: true });
-  assert.ok(p.jet && p.vel.y > 13 && p.gas < 90);
+  assert.ok(p.jet && p.vel.y > 13 && p.gas < 99);
   assert.ok(g.events.some((k) => k.type === "jet"));
-  p.gas = 0.05;
+  p.gas = 0.01;
   g.step(dt, { rise: true });
-  assert.equal(p.tired, true);
+  assert.equal(p.gas, 0);
   assert.equal(p.jet, false);
   for (let i = 0; i < 16; i++) g.step(dt, {});
-  assert.ok(p.gas > 1);
+  assert.equal(p.gas, 0);
   assert.equal(p.jet, false);
 });
 test("Free flight • sustained lift at the ceiling uses gas continuously and ignites just once", () => {
@@ -118,8 +118,9 @@ test("Free flight • sustained lift at the ceiling uses gas continuously and ig
     }
     assert.ok(p.pos.y > 67.98 && Math.abs(p.vel.y) < 0.01);
     assert.equal(g.events.filter((k) => k.type === "jet").length, 1);
-    for (let i = 0; i < 2.1 * hz; i++) g.step(1 / hz, { rise: true });
-    assert.ok(p.tired && p.vel.y < 0 && !p.jet);
+    for (let i = 0; i < 14.5 * hz; i++) g.step(1 / hz, { rise: true });
+    assert.ok(p.gas === 0 && p.vel.y < 0 && !p.jet);
+    assert.equal(g.events.filter((x) => x.type === "empty").length, 1);
   }
 });
 test("Free flight • a wall plant redirects only the impact component of velocity", () => {
@@ -129,7 +130,6 @@ test("Free flight • a wall plant redirects only the impact component of veloci
   p.ground = false;
   p.vel.set(4, -3, 14);
   p.gas = 0;
-  p.tired = true;
   g.step(dt, { jump: true });
   assert.ok(p.kick && p.vel.z < -15 && p.vel.y > 13);
   assert.ok(Math.abs(p.vel.x - 4) < 0.05);

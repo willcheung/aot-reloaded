@@ -9,7 +9,7 @@ import { releaseAt } from "../../src/game/rival.mjs";
 // new trigger press, and distant or screened enemies need a running start.
 export function approachInput(g, x = 0) {
   const { p, e } = g;
-  if (!e?.hp || g.next || p.stun || p.tired || g.swarm?.shift) return {};
+  if (!e?.hp || g.next || p.stun || !p.gas || g.swarm?.shift) return {};
   if (p.hooked === e || p.pass || p.queue || p.assist) return { hook: true, x };
   if (p.grip || p.hookDown) return {};
   const point = p.zone ? p.zonePoint : e.pivot;

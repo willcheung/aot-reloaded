@@ -1,6 +1,34 @@
 import * as T from "three";
 import { clamp } from "../shared.mjs";
 
+// Where moving foliage or the swinging bell crosses the boom, feather
+// only the foreground in the scout's sight line. The shadow
+// pass still sees each intact piece. A zero sight vector disables this
+// during inspection and the dedicated shot of the collapsing bell.
+export function foregroundClearance(material, sight, clearance = 0.92) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.scoutSight = { value: sight };
+    shader.uniforms.scoutClearance = { value: clearance };
+    shader.fragmentShader =
+      "uniform vec3 scoutSight; uniform float scoutClearance;\n" +
+      shader.fragmentShader.replace(
+        "#include <alphatest_fragment>",
+        `#include <alphatest_fragment>
+       float reach = -scoutSight.z;
+       if (reach > 0. && vViewPosition.z < reach) {
+         float z = vViewPosition.z;
+         float t = z/reach;
+         vec3 separation = vViewPosition + t*scoutSight;
+         float r = length(separation.xy * vec2(1.,.69));
+         float aperture = 1.-smoothstep(.52+.35*t,1.14+1.3*t,r);
+         float nearCover = 1.-smoothstep(scoutClearance,scoutClearance+2.92,z);
+         float cut = max(nearCover,aperture)*(1.-smoothstep(.95,1.,t));
+         float pattern = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+         if (cut>pattern) discard;
+       }`,
+      );
+  };
+}
 // Reuse the existing skin pass. A negative alpha in the floating-point
 // scene buffer identifies only the visible, depth-tested target pixels.
 // The direct renderer uses the same soft rim without writing that mask.

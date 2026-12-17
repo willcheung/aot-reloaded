@@ -44,6 +44,7 @@ function make(stage) {
     z,
     impulse,
     site: stage.site,
+    tower: wall ? tower : null,
     revision: stage.revision,
     tick: -leadTicks - 1,
     district: new District(),
@@ -105,7 +106,7 @@ export function frameFall(g, stage, cam, key) {
   const dropped = 1 - smooth((center.y / h - 0.13) / 0.39);
   center.y = Math.max(h * 0.079, center.y);
   if (site === 2) center.x *= e.low ? 0.93 : 0.62;
-  const yaw = stage.yaw + (site === 2 ? 0.29 : site === 1 ? (e.h > 36 ? 0.51 : -0.17) : 0);
+  const yaw = stage.yaw + (site === 2 ? 0.29 : site === 1 ? (e.h > 36 ? 0.51 : 0.24) : 0);
   const pitch = clamp(
     (site === 2 ? 0.42 + dropped * 0.479 : 0.239 + dropped * 0.28) + stage.pitch + (e.low ? 0.118 : 0),
     -0.27,
@@ -130,6 +131,18 @@ export function frameFall(g, stage, cam, key) {
     // still takes precedence after the automatic composition is chosen.
     const need = ((rightEdge - leftEdge) * 0.58) / (tan * cam.aspect) + h * 0.12;
     distance += blend * Math.max(0, need - distance);
+  }
+  // Show both the strike and the crown while the pressure travels down
+  // the tower. Ease back to the Titan as the last masonry lands in frame.
+  if (g.tower) {
+    const t = g.tower;
+    const reveal = 1 - smooth((g.clock - 1.7) / 2.32);
+    const top = t.h + t.rise + 1.7;
+    const height = Math.max(h * 1.33, top * 1.39);
+    const target = new V((g.x + t.x) / 2, top * 0.435, t.z);
+    center.lerp(target, reveal * clamp((top - h * 0.96) / 15, 0, 1));
+    const span = ((t.x - g.x + t.w * 0.58 + h * 0.4) * 1.23) / cam.aspect;
+    distance += reveal * Math.max(0, Math.max(height, span) / (2 * tan) - distance);
   }
   distance /= stage.zoom;
   // Move the orbit up when a nearer roof intervenes, rather than looking

@@ -45,7 +45,7 @@ function chipStep(s, district) {
   nearby(s.pos.x - s.r, s.pos.z - s.r, s.pos.x + s.r, s.pos.z + s.r, houses, district);
   for (const home of houses) bounce(norm, houseContact(district.block(home), s.pos, s.r, norm));
 }
-export function debris(scene) {
+export function debris(scene, onBellImpact) {
   const shadows = contactShadows(scene);
   const fractures = breakage(scene);
   const haze = mist(scene, maxDust + 96);
@@ -93,7 +93,7 @@ export function debris(scene) {
         if (stage === 2) pos.y += rand() * home.rise * 0.57;
       } else pos.addScaledVector(n, 0.17 + rand() * 0.43);
       const long = material === "beam" || shop || tree || (upper && i % 7 === 0),
-        red = material === "tile" || (upper && stage === 2 && i % 3 > 0 && !long);
+        red = material === "tile" || (upper && !home.tower && stage === 2 && i % 3 > 0 && !long);
       const size = (0.071 + rand() ** 2 * 0.38) * (home ? 1.14 : 0.55);
       const scale = new V(
         long ? size * 6 : red ? size * 1.73 : size,
@@ -171,6 +171,8 @@ export function debris(scene) {
     }
     let bursts = 0;
     fractures(world, (at, material, speed) => {
+      // The particle budget must never swallow a physical contact sound.
+      if (material === "bell") onBellImpact?.(at, speed);
       if (++bursts > (quiet ? 2 : 4)) return;
       spawn(
         {

@@ -1,4 +1,6 @@
 import * as T from "three";
+import { towerArt } from "./tower-art.js";
+import { stoneColors } from "../world/tower.mjs";
 import { Fractures, pieceLimit } from "../world/fracture.mjs";
 import { roofs } from "../world/ward.mjs";
 import { textures } from "./assets.js";
@@ -93,6 +95,11 @@ export function breakage(scene) {
       beam: batch([beam, beam.userData.paint]),
     };
   }
+  function addTowerBatches() {
+    const fallback = new T.MeshStandardMaterial({ roughness: 0.88 });
+    for (const [kind, geometry] of Object.entries(towerArt()))
+      batches[kind] = batch([geometry, geometry.userData.paint || fallback]);
+  }
   function draw(p) {
     const mesh = batches[p.kind] || batches.tile;
     const i = mesh.count++,
@@ -126,10 +133,11 @@ export function breakage(scene) {
         if (damage.detachedAt == null || district.clock - damage.detachedAt > 0.32) continue;
         field ??= new Fractures();
         field.split(district, original, damage, prev);
-        const [r, g, b, f] = roofs.get(original).tint;
         for (const p of field.pieces) {
           if (p.color) continue;
-          if (p.kind === "tile") {
+          if (original.tower) tint.set(stoneColors[p.kind]);
+          else if (p.kind === "tile") {
+            const [r, g, b, f] = roofs.get(original).tint;
             tint.setRGB(r, g, b).multiplyScalar(f);
             if (original.type === 3 && Math.sin(original.x * original.z) > 0.13)
               tint.multiply(new T.Color(0.32, 0.55, 0.76));
@@ -143,6 +151,7 @@ export function breakage(scene) {
     last = district.clock;
     if (!field) return;
     if (!batches) init();
+    if (!batches.bell && field.pieces.some((p) => stoneColors[p.kind])) addTowerBatches();
     field.advance(elapsed, g.falls, burst);
     for (const mesh of Object.values(batches)) mesh.count = 0;
     for (const p of field.pieces) draw(p);

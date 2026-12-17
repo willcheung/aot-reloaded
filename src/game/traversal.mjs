@@ -2,6 +2,34 @@ import { V, clamp, decay, lerp, smooth } from "../shared.mjs";
 
 const { min, max, sin, cos, hypot } = Math;
 export const flightCeiling = 68;
+// One equipped tank and a single spare on the ground. Costs are in points on the 100-point gauge.
+// Long forest crossings have the biggest reserve. The time trial only has
+// to cover one 20-gate lap. Discrete bursts cost the same in every mode.
+export const dashGas = 0.5;
+const ignitionGas = 0.5;
+export function spendGas(g, cost) {
+  const p = g.p;
+  if (cost <= 0 || p.gas <= 0) return;
+  p.gas = max(0, p.gas - cost);
+  if (p.gas < 1e-8) {
+    p.gas = 0;
+    breakLine(p);
+    p.jet = false;
+    p.assist = 0;
+    p.queue = p.relay = null;
+    g.emit("empty");
+  }
+}
+
+export function runGear(g, dt) {
+  const p = g.p;
+  const line = !p.cable || p.dash ? 0 : p.cable === "roof" ? 8 : 9.35;
+  if (!line && !p.jet) return;
+  const reserve = g.trial ? 310 : g.forest ? 2400 : g.swarm ? 900 : 1200;
+  const flow = (line + (p.jet ? 17 : 0)) * (1 - 0.25 * (g.swarm?.ranks[1] || 0));
+  spendGas(g, (100 * dt * flow) / reserve);
+}
+
 const walls = [
   [1, 0],
   [-1, 0],
@@ -64,9 +92,9 @@ function leap(g, p, input) {
   } else if (p.ground || p.edge) {
     vel.y = p.skate ? 12.5 : 10.6;
     g.emit("jump", pos);
-  } else if (!p.ignition && !p.tired && p.gas >= 6 && pos.y < flightCeiling - 0.2) {
+  } else if (!p.ignition && p.gas >= ignitionGas && pos.y < flightCeiling - 0.2) {
     vel.y = max(vel.y, clamp(vel.y + 9.5, 7.4, 22.4));
-    p.gas -= 6;
+    spendGas(g, ignitionGas);
     p.boost = max(p.boost, 0.228);
     g.emit("jet", pos);
   } else return;
@@ -85,7 +113,7 @@ export function takeOff(g, input, dt) {
   // Leave the beginning of a normal ground jump unpowered. A brief tap
   // costs no gas. Opposite vertical controls cancel each other.
   const blocked = !!(p.stun || p.pass || p.dash || p.queue || p.assist);
-  const lift = !blocked && input.rise && !input.dive && !p.tired && !p.ground && p.ignition < 0.15;
+  const lift = !blocked && input.rise && !input.dive && p.gas > 0 && !p.ground && p.ignition < 0.15;
   if (lift && !p.jet && !p.boost) g.emit("jet", p.pos);
   p.jet = !!lift;
   const down = !!(
@@ -134,7 +162,7 @@ export function steerSlide(p, move, dt) {
 export function trimFlight(p, dt) {
   if (p.jet) {
     // Ease into a powered hover at the ceiling. Cutting the jet here
-    // let gravity restart it every few ticks and refill gas during ascent.
+    // would restart it every few ticks while the player holds climb.
     const climb = max(p.vel.y, lerp(p.vel.y, 18.7, decay(p.cable ? 17 : 6.4, dt)));
     p.vel.y = min(climb, max(0, flightCeiling - p.pos.y) * 3.1);
   }

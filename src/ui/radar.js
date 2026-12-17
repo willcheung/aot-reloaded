@@ -100,6 +100,12 @@ export function radar(canvas, marks) {
     circle(bx, by, 12, "#21180e", true);
     diamond(bx, by, 12, s.alarm ? "#ff6037" : "#ffd573", 5);
     circle(bx, by, 4, "#ffdb88", true);
+    const spare = g.district.supply;
+    if (spare && !spare.spent) {
+      const [x, y] = xy(spare.pos);
+      circle(x, y, 8, "#09272a", true);
+      diamond(x, y, 6, "#77f7ff", 3);
+    }
     if (canShift(g)) {
       const [x, y] = xy(g.e.pos);
       circle(x, y, zoom * shiftRadius(s), "#83cdff26", true);

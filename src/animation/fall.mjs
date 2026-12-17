@@ -432,7 +432,16 @@ function resolve(body, c, b, n, depth) {
   // contacts. Keep the largest contact once per house per physics tick,
   // independent of the number of constraint iterations.
   const weight = body.mass * c.weight * n.y;
-  if (weight > 3.7 && b && !b.tower && !b.outer && !b.platform && !b.rubble && !b.fixture && !b.trunk) {
+  if (
+    weight > (b?.tower ? 5.2 : 3.7) &&
+    b &&
+    !b.pier &&
+    !b.outer &&
+    !b.platform &&
+    !b.rubble &&
+    !b.fixture &&
+    !b.trunk
+  ) {
     let support = body.bearing.get(b);
     if (!support) {
       support = { load: 0, strain: 0, at: new V(), normal: new V() };

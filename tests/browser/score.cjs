@@ -296,6 +296,110 @@ async function capture(b, custom) {
   await done();
 }
 
+async function checkBlades(browser) {
+  const { page, click, frame, status, waitCue, done } = await play(browser, {
+    width: 800,
+    height: 500,
+    mute: false,
+    music: false,
+  });
+  // Observe the effects that actually reach Web Audio. Keep the game's
+  // normal event queue and audio routing, including the first unlocked hit.
+  await page.evaluate(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    const clips = [];
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      const { buffer } = this;
+      if (buffer?.sampleRate === 32000 && buffer.length === 10240) clips.push(buffer);
+      return start.apply(this, args);
+    };
+    window.bladeMeter = () =>
+      clips.map((clip) => {
+        const peak = clip.getChannelData(0).reduce((p, x) => Math.max(p, Math.abs(x)), 0);
+        return peak > 0.05 && peak < 1 ? clips.indexOf(clip) : -1;
+      });
+  });
+  const meter = () => page.evaluate(() => window.bladeMeter());
+  const key = page.keyboard;
+  await click("#hunt");
+  await click("#start");
+  await frame(2);
+  await key.press("f");
+  await key.press("j");
+  await frame(16, 33);
+  assert.equal((await status()).score, 0);
+  assert.deepEqual(await meter(), [0], "a missed swing should only play air");
+  await key.down("Space");
+  assert.equal(await waitCue("Strike", 100, 33), true);
+  assert.deepEqual(await meter(), [0, 1], "only the steel ready cue should play before a hit");
+  await key.press("j");
+  await frame(12, 33);
+  await key.up("Space");
+  assert.ok((await status()).score > 0);
+  assert.deepEqual(await meter(), [0, 1, 2, 3, 4], "alternate sweep, edge and impact on contact");
+  await done();
+  console.log("BLADES · swing, cable and hit sounds passed");
+}
+
+async function checkBells(browser, defense) {
+  const { page, click, frame, done } = await play(browser, {
+    width: 960,
+    height: 540,
+    mute: false,
+    music: false,
+    record: 32,
+  });
+  await page.evaluate(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    window.rings = [];
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer?.sampleRate === 24000)
+        window.rings.push({ frames: this.buffer.length, pitch: this.playbackRate.value });
+      return start.apply(this, args);
+    };
+  });
+  if (defense) {
+    await click("#swarm");
+    await click("#start");
+    await frame(298, 80);
+    assert.ok(
+      await page.evaluate(() => {
+        for (let i = 0; i < 120; i++) {
+          window.advance(1, 80);
+          if (document.querySelector("#hud.breached")) return true;
+        }
+        return false;
+      }),
+    );
+    await page.keyboard.press("p");
+    await frame(20, 80);
+    await click("#resume");
+  } else {
+    await click("#hunt");
+    await click("#faces button:nth-child(6)");
+    await click("#inspect");
+    await click("#fallPose");
+    await click("#bellTower");
+    await frame(7, 80);
+    await click("#holdPose");
+    await frame(20, 80);
+    await click("#holdPose");
+  }
+  const drops = () =>
+    page.evaluate(() => window.rings.filter(({ frames, pitch }) => frames === 33600 && pitch < 0.73).length);
+  assert.equal(await drops(), 0, "a suspended or paused bell cannot sound a landing");
+  await frame(88, 60);
+  assert.equal(await drops(), 1, "one landing regardless of the number of rebounds");
+  const clips = await page.evaluate(() => window.rings);
+  const landing = clips.findIndex(({ frames, pitch }) => frames === 33600 && pitch < 0.73);
+  assert.ok(
+    clips.slice(0, landing).some(({ frames }) => frames === (defense ? 9600 : 26880)),
+    "the support should audibly break before the bronze hits the ground",
+  );
+  await done();
+  console.log("BELL ·", defense ? "timber" : "stone", "pause, release and one landing passed");
+}
+
 (async () => {
   const b = await launch();
   try {
@@ -303,6 +407,9 @@ async function capture(b, custom) {
       await checkOpenings(b);
       await checkFallback(b);
     }
+    await checkBlades(b);
+    await checkBells(b, false);
+    await checkBells(b, true);
     await capture(b, false);
     await capture(b, true);
   } finally {

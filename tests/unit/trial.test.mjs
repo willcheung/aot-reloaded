@@ -147,7 +147,9 @@ function race({ night = false, z = 1, boost = true, steer = false, step = dt, sp
   const r = course(night, splits),
     t = r.trial;
   for (let i = 0; i < Math.ceil(40 / step) && !r.result; i++) {
+    const gas = r.p.gas;
     r.step(step, { hook: true, z, x: steer ? gates[t.index].side : 0, strike: boost && t.ready });
+    assert.ok(r.p.gas <= gas, "gates, feathers and chain boosts never restore gas");
     assert.ok(r.p.pos.y >= ground(r.p.pos.x, r.p.pos.z) - 0.002);
   }
   assert.equal(r.result, "finished");

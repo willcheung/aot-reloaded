@@ -491,6 +491,10 @@ h1 {
   letter-spacing: 0.035em;
   font-size: var(--font);
 }
+#hud.breached > :not(.rightTop),
+#hud.breached > .rightTop #tally {
+  display: none;
+}
 #hud::before {
   content: "";
   position: absolute;
@@ -836,6 +840,80 @@ body:is(.down, .shifting) #hud #partSelect {
 .gas i#gasBar,
 .gas i#power {
   background: linear-gradient(90deg, #52afbe, #b9ffff);
+}
+#supplyMarker,
+#hud #refuel {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  gap: 0.48em;
+  align-items: center;
+  white-space: nowrap;
+  font-size: clamp(13px, 1.08vw, 18px);
+  color: #b6f8f9;
+  letter-spacing: 0.085em;
+  padding: 0.36em 0.6em;
+  background: #071923e8;
+  border: 1px solid #74dadc85;
+  box-shadow: 0 2px 12px #0005;
+  transform: translate(-50%, -100%);
+}
+#supplyMarker {
+  pointer-events: none;
+}
+#supplyMarker i {
+  height: 0.6em;
+  width: 0.6em;
+  border: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+#supplyMarker.bearing i {
+  height: 0.94em;
+  width: 0.78em;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 100%, 50% 77%, 0 100%);
+}
+#hud #refuel {
+  top: 65%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: clamp(15px, 1.15vw, 19px);
+  min-height: 44px;
+  padding: 0.5em 1.1em;
+  color: #062231;
+  background: linear-gradient(110deg, #aaf5f5, #e1fffb 52%, #78dee6);
+  border-color: #d2fcff;
+  text-shadow: none;
+  touch-action: none;
+}
+#hud #refuel kbd {
+  color: #d7ffff;
+  background: #0b313c;
+  padding: 0.19em 0.36em;
+  font: inherit;
+}
+#hud #refuel span {
+  opacity: 0.67;
+}
+#hud #refuel:is(:hover, .held) {
+  filter: brightness(1.12);
+}
+#hud:has(#refuel:not([hidden])) #cue {
+  display: none;
+}
+.gas[data-fuel="low"],
+.gas[data-fuel="low"] b {
+  color: #ffd083;
+}
+.gas[data-fuel="low"] #gasBar {
+  background: linear-gradient(90deg, #e19339, #ffdd90);
+}
+.gas[data-fuel="empty"],
+.gas[data-fuel="empty"] b {
+  color: #ff9583;
+}
+.gas[data-fuel="empty"] span {
+  box-shadow: 0 0 0 1px #fa675895;
 }
 #timer,
 #danger,
@@ -2815,7 +2893,7 @@ body.touch:not(.controller) #skills :is([data-state="cooling"], [data-state="emp
     width: 96vw;
   }
   #guide dl {
-    gap: 0.32em 0.62em;
+    gap: 0.23em 0.62em;
   }
 }
 @media (max-height: 540px) and (min-aspect-ratio: 1/1) {

@@ -1,5 +1,7 @@
 // World units are metres. Fixed substeps keep presses, contacts and the
 // time-slowing strike window consistent over different rendering frame rates.
+import { stepBell, breachTime } from "./world/gantry.mjs";
+import { placeCanister, refuel } from "./game/supply.mjs";
 import { cancelApproach } from "./game/skills.mjs";
 import { aimHook } from "./game/grapple.mjs";
 import { attachPin } from "./game/swing.mjs";
@@ -56,7 +58,7 @@ function fireHook(g, input) {
   const fresh = input.hook && (!p.hookDown || input.hookStart);
   p.hookDown = !!input.hook;
   if (!input.hook) p.hooked = null;
-  if (!fresh || p.tired || p.stun || p.grip || p.pass || g.down || g.swarm?.shift) return;
+  if (!fresh || !p.gas || p.stun || p.grip || p.pass || g.down || g.swarm?.shift) return;
   // Pressing the trigger during an active move keeps its existing line
   // for the follow-up. It cannot silently select another enemy.
   if (p.cable === "titan" && (p.queue || p.assist) && g.e.hp) {
@@ -124,6 +126,7 @@ export class Run {
     else if (mode === "trial") setupTrial(this, splits);
     else if (mode === "swarm") setupSwarm(this);
     else this.spawn(intro);
+    if (!this.you) placeCanister(this);
   }
   emit(type, point, number = 0, id = "", data = null) {
     this.events.push({ type, point: point?.clone(), number, id, time: this.total, data });
@@ -156,8 +159,6 @@ export class Run {
     p.contact = p.focus = 0;
     p.dist = e.nape.distanceTo(p.pos);
     p.health = Math.min(100, p.health + (this.night ? 9 : 18));
-    p.gas = 100;
-    p.tired = false;
     p.grip = 0;
     p.swing = 0;
     if (p.hooked) breakLine(p);
@@ -213,7 +214,7 @@ export class Run {
       this.freeze = 0.093;
     }
     this.score += gain;
-    this.emit(e.hp ? "hit" : "break", e.nape, gain, perfect ? "perfect" : e.id);
+    this.emit(e.hp ? "hit" : "break", e.nape, gain, perfect ? "perfect" : e.id, { blade: true, speed });
     if (this.swarm) rewardCut(this, perfect);
     return true;
   }
@@ -228,14 +229,17 @@ export class Run {
   }
   step(dt, keys = {}) {
     if (this.result || this.swarm?.interlude || !(dt > 0)) return;
-    const input = { ...neutral, ...keys };
+    // Once the yoke has failed the result is fixed. Finish simulating
+    // the fall without accepting a late kill, supply, shift or repair.
+    const input = this.swarm?.failure ? { ...neutral } : { ...neutral, ...keys };
+    if (input.refuel) refuel(this);
     if (input.sideStart) this.p.sideKeys &= ~input.sideStart;
     if (!this.down && input.look) this.toggleLook();
-    if (!this.down && this.swarm && !this.swarm.shift) {
+    if (!this.down && this.swarm && !this.swarm.shift && !this.swarm.failure) {
       target(this, input);
       if (input.shift) startShift(this);
     }
-    if (!this.you && !this.trial) {
+    if (!this.you && !this.trial && !this.swarm?.failure) {
       fireHook(this, input);
       // Grapple assist affects the primary line only. A deliberate combat
       // move must still check for a Titan, even in precision mode.
@@ -250,6 +254,15 @@ export class Run {
     input.dy /= frames;
     for (let n = 0; n < frames && !this.result; n++) {
       this.total += slice;
+      if (this.swarm?.failure) {
+        this.swarm.failure += slice;
+        this.time += slice;
+        this.district.clock += slice;
+        advanceFalls(this, slice);
+        stepBell(this, slice);
+        if (this.swarm.failure >= breachTime) this.end("breached");
+        continue;
+      }
       if (this.trial) {
         this.time += slice;
         beginTrialStep(this, input, slice);
@@ -315,7 +328,7 @@ export class Run {
         if (this.swarm?.shift) {
           // The shot runs at real speed while the district moves slowly.
           advanceSwarm(this, worldStep);
-          if (!this.result) advanceShift(this, q);
+          if (!this.result && !this.swarm.failure) advanceShift(this, q);
           input.strike = input.dash = input.jump = false;
           continue;
         }
@@ -332,6 +345,7 @@ export class Run {
         if (this.swarm) advanceSwarm(this, q);
         else oppose(this, q);
         if (this.result) break;
+        if (this.swarm?.failure) continue;
         if (!this.p.health) {
           knockDown(this);
           continue;

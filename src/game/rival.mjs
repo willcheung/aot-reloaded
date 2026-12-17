@@ -242,8 +242,6 @@ function resolveCounter(g, e, shot, kick) {
   p.ground = false;
   p.boost = 0.22;
   p.invuln = 0.42;
-  p.gas = min(100, p.gas + 20);
-  p.tired = false;
   g.freeze = 0.069;
   g.counters++;
   g.score += 150;
@@ -255,7 +253,6 @@ export function dodgeOrDamage(g, loss, kick, e, shot) {
   if (resolveCounter(g, e, shot, kick)) return;
   if (g.p.invuln > 0 && g.p.cd > 0.35 && g.p.health > 0) {
     g.score += 110;
-    g.p.gas = Math.min(100, g.p.gas + 18);
     g.emit("evade", g.p.pos);
   } else hurt(g, loss, kick);
 }

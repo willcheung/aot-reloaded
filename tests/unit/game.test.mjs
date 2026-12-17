@@ -41,7 +41,9 @@ function flight(start, night, fps = 60) {
   let totals = new Set();
   for (let i = 0; !game.result && i < fps * 180; i++) {
     const p = game.p;
+    const gas = p.gas;
     game.step(1 / fps, huntInput(game));
+    assert.ok(p.gas <= gas, "Hunt tank increased during an encounter or spawn");
     const events = game.take();
     for (let ev of events) totals.add(ev.type);
     if (i % 8 === 0) {
@@ -81,7 +83,7 @@ test("left and right roof hooks choose different real rooftops", () => {
     let gas = g.p.gas;
     g.step(1 / 60);
     assert.equal(g.p.cable, "");
-    assert.ok(g.p.vel.length() > 8 && g.p.gas > gas);
+    assert.ok(g.p.vel.length() > 8 && g.p.gas === gas);
   }
 });
 test("walking, jumping, landing and free look", () => {
@@ -136,16 +138,17 @@ test("a swing outside the window misses and a contact completes before damage", 
   tick(g, 150, { hook: true });
   assert.equal(g.e.id, "female");
 });
-test("gas exhaustion disconnects the cable and recharges when released", () => {
+test("gas exhaustion disconnects the cable and a new press stays dry", () => {
   let g = new Run();
-  g.p.gas = 0.04;
+  g.p.gas = 0.01;
   g.step(1 / 60, { hook: true });
-  assert.ok(g.p.tired);
+  assert.equal(g.p.gas, 0);
   assert.equal(g.p.cable, "");
   tick(g, 90);
-  assert.ok(!g.p.tired && g.p.gas > 26);
+  assert.equal(g.p.gas, 0);
   g.step(1 / 60, { hook: true });
-  assert.equal(g.p.cable, "titan");
+  assert.equal(g.p.cable, "");
+  assert.equal(g.take().filter((e) => e.type === "empty").length, 1);
 });
 test("a dodge rejects an impact for a limited time and has a cooldown", () => {
   let g = new Run();

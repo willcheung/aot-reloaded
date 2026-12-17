@@ -1,7 +1,8 @@
 // The intact section carries the Titan at 120 Hz (District.settle). Once
 // detached, the smaller pieces can be tossed aside by the same moving
 // limbs, but they can't launch the Titan back into the air.
-import { Body, Box, World, SAPBroadphase, Quaternion, Vec3, Plane, Sphere } from "cannon-es";
+import { roofTaper, towerParts } from "./tower.mjs";
+import { Body, Box, Cylinder, World, SAPBroadphase, Quaternion, Vec3, Plane, Sphere } from "cannon-es";
 import { V, clamp, random, pi } from "../shared.mjs";
 import { nearby, roofs, floorLevels } from "./ward.mjs";
 
@@ -10,6 +11,7 @@ export const pieceLimit = 112;
 const fragments = 1,
   fixed = 2,
   limbs = 4;
+const diagonal = new Quaternion().setFromEuler(0, pi / 4, 0);
 const alongPitch = new Quaternion().setFromEuler(0, pi * 0.5, 0);
 const box = (w, h, d) => new Box(new Vec3(w / 2, h / 2, d / 2));
 
@@ -32,7 +34,7 @@ export function fracturePlan(b, damage, previous, emit, chimney) {
     const force = clamp(Math.sqrt(damage.stress / 100), 0.63, 2.38);
     const proximity = 1 - Math.min(1, dist / 13);
     const spread = force * (0.65 + rand() * 0.8) * (0.42 + proximity * 0.75);
-    const side = kind === "wall";
+    const side = kind === "wall" || kind === "trim" || kind === "ashlar" || kind === "arch";
     const speed = spread * (side ? 2.45 : 1.62);
     const kick = (spread * (side ? 0.47 : 1.3)) / Math.max(1, dist);
     const scale = 1 / Math.max(a, e, c);
@@ -56,6 +58,21 @@ export function fracturePlan(b, damage, previous, emit, chimney) {
     );
     spin.scale(Math.min(2, scale * 4) * (0.36 + spread * 0.63), spin);
     const delay = dist * 0.009 + (kind === "beam" ? 0.048 : 0) + rand() * 0.022;
+    if (b.tower) {
+      // The force arrives from the struck wall. The slender crown tips
+      // away from the normal while heavier bells resist sideways motion.
+      const high = clamp((py - h) / rise, 0, 1);
+      const push = (kind === "bell" ? 0.21 : 0.8 + high * 3.2) * force;
+      v.x -= normal.x * push;
+      v.z -= normal.z * push;
+      if (kind === "bell") {
+        v.scale(0.54, v);
+        spin.scale(0.64, spin);
+      } else if (high) {
+        spin.x -= normal.z * high * 1.35;
+        spin.z += normal.x * high * 1.35;
+      }
+    }
     emit({
       kind,
       position: new Vec3(px, py, pz),
@@ -66,8 +83,17 @@ export function fracturePlan(b, damage, previous, emit, chimney) {
       v,
       spin,
       delay,
-      life: 2.1 + rand() * 0.58,
+      life: kind === "bell" ? Infinity : (b.tower ? 3.32 : 2.1) + rand() * 0.58,
     });
+  }
+  if (b.tower) {
+    towerParts(b, (tier, kind, px, py, pz, a, e, c, yaw) => {
+      if (tier > course && tier <= previous) {
+        const radius = Math.max(1, Math.hypot(px - x, pz - z));
+        panel(kind, px, py, pz, a, e, c, yaw, 0, null, (px - x) / radius, (pz - z) / radius);
+      }
+    });
+    return;
   }
   if (previous > 3) {
     for (const s of [-1, 1]) {
@@ -228,7 +254,14 @@ export class Fractures {
     // A neighbouring roof catches, deflects and sheds fragments. Its
     // two pitches disappear when its own rafters break, even if every
     // floor below them is still intact.
-    if (rise && !b.tower) {
+    if (rise && b.tower) {
+      // The rotated four-sided hull follows topAt on both diagonals.
+      body.addShape(
+        new Cylinder(0.01, b.w * Math.SQRT1_2, rise, 4),
+        new Vec3(0, (height + rise) / 2, 0),
+        diagonal,
+      );
+    } else if (rise) {
       const across = b.axis === "x";
       const run = (across ? b.w : b.d) * 0.5,
         length = across ? b.d : b.w;
@@ -268,10 +301,16 @@ export class Fractures {
         const rafter = p.kind === "beam" && p.size.z > p.size.x;
         if (rafter) p.size.set(p.size.z, p.size.y, p.size.x);
         const { x, y, z } = p.size;
+        const taper = roofTaper[p.kind];
+        const shape = taper
+          ? new Cylinder(x * taper * 0.68, x * 0.68, y * 0.96, 4)
+          : p.kind === "bell"
+            ? new Cylinder(0.24 * x, 0.49 * x, 0.95 * y, 12)
+            : box(x * 0.94, y * 0.94, z * 0.94);
         const body = new Body({
-          mass: x * y * z * (p.kind === "wall" ? 2.8 : 1),
+          mass: x * y * z * (p.kind === "wall" || p.kind === "ashlar" ? 2.8 : taper ? 0.19 : 1),
           position: p.position,
-          shape: box(x * 0.94, y * 0.94, z * 0.94),
+          shape,
           collisionFilterGroup: fragments,
           collisionFilterMask: fixed | limbs | fragments,
           linearDamping: 0.06,
@@ -279,6 +318,7 @@ export class Fractures {
           sleepSpeedLimit: 0.38,
           sleepTimeLimit: 0.27,
         });
+        if (taper) body.shapeOrientations[0].copy(diagonal);
         body.quaternion.setFromEuler(p.pitch, p.turn, 0, "YXZ");
         // Long rafters share the timber model's local +X grain.
         if (rafter) body.quaternion.mult(alongPitch, body.quaternion);
@@ -306,7 +346,7 @@ export class Fractures {
     for (const f of falls) {
       if (f.e.id === "rider" || f.solid < 0.5) continue;
       for (const n of f.nodes) {
-        if (n.r < 0.48 || n.p.y > 23 + n.r) continue;
+        if (n.r < 0.48 || n.p.y > 46 + n.r) continue;
         let target = this.targets.get(n);
         if (!target) {
           target = new Body({
@@ -335,6 +375,14 @@ export class Fractures {
   }
   advance(elapsed, falls, burst) {
     if (!this.pieces.length || elapsed <= 0) return;
+    // A bronze bell stays in the ruins. Once it settles, avoid stepping
+    // an otherwise idle physics world until something else disturbs it.
+    if (
+      !falls.length &&
+      !this.targets.size &&
+      this.pieces.every((p) => p.life === Infinity && p.active && p.body.sleepState === Body.SLEEPING)
+    )
+      return;
     this.lag += elapsed;
     const steps = Math.floor((this.lag + 1e-9) / dt);
     if (!steps) return;
@@ -364,7 +412,7 @@ export class Fractures {
           body.angularVelocity.scale(12 / body.angularVelocity.length(), body.angularVelocity);
         if (!p.hit || p.split) continue;
         p.split = true;
-        p.life = Math.min(p.life, p.age + 0.21);
+        if (p.kind !== "bell") p.life = Math.min(p.life, p.age + 0.21);
         burst?.(body.position, p.kind, p.hit);
       }
     }

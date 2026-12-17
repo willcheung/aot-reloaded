@@ -286,7 +286,12 @@ export function sweepScenery(d, p, end) {
       lower = min(prev, y);
     const step = p.ground ? 0.266 : 0.052;
     const items = near(grid, x, z);
-    const list = extra.length ? items.concat(extra) : items;
+    let list = extra.length ? items.concat(extra) : items;
+    if (d.bellFrame && upper > launch.y && abs(z - 68) < 4 && abs(x) < 4)
+      list = list.concat(d.bellFrame.obstacles);
+    const tank = d.supply;
+    if (tank && !tank.spent && abs(tank.pos.x - x) < 1 && abs(tank.pos.z - z) < 1)
+      list = list.concat(tank.collider);
     for (let iter = 0; iter < 4; iter++) {
       support = 0;
       let pushed = false;
@@ -305,23 +310,29 @@ export function sweepScenery(d, p, end) {
           const out = radius - c.depth;
           const dist = hypot(out, below);
           if (dist >= radius) continue;
-          const nx = (c.nx * out) / dist,
-            nz = (c.nz * out) / dist,
-            ny = -below / dist;
-          const push = radius - dist + skin;
-          x += push * nx;
-          y += push * ny;
-          z += push * nz;
-          const incoming = min(0, vel.x * nx + vel.y * ny + vel.z * nz);
-          const stepIn = min(0, dx * nx + dy * ny + dz * nz);
-          vel.x -= nx * incoming;
-          vel.y -= ny * incoming;
-          vel.z -= nz * incoming;
-          dx -= nx * stepIn;
-          dy -= ny * stepIn;
-          dz -= nz * stepIn;
-          pushed = true;
-          continue;
+          // On a solid floor the capsule cannot resolve a low overhang
+          // (notably the swinging rim) by moving its feet into the deck.
+          if (p.ground && dy <= 0 && y >= pos.y - skin) {
+            c.depth = sqrt(radius * radius - below * below) - out;
+          } else {
+            const nx = (c.nx * out) / dist,
+              nz = (c.nz * out) / dist,
+              ny = -below / dist;
+            const push = radius - dist + skin;
+            x += push * nx;
+            y += push * ny;
+            z += push * nz;
+            const incoming = min(0, vel.x * nx + vel.y * ny + vel.z * nz);
+            const stepIn = min(0, dx * nx + dy * ny + dz * nz);
+            vel.x -= nx * incoming;
+            vel.y -= ny * incoming;
+            vel.z -= nz * incoming;
+            dx -= nx * stepIn;
+            dy -= ny * stepIn;
+            dz -= nz * stepIn;
+            pushed = true;
+            continue;
+          }
         }
         if (prev + height <= c.lo + 0.013) {
           if (y + height > c.lo && dy > 0) {

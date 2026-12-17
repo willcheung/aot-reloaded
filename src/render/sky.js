@@ -98,6 +98,7 @@ export function makeWorld(scene) {
     city.lean(district);
     city.cargo(district);
     if (city.repair?.(district)) {
+      for (const { m, f } of city.pennants) m.visible = (district?.changed.get(f.owner)?.course ?? 3) === 3;
       const smoking = city.chimneys.filter((v) => !district || district.intact(v.cap));
       chimneys.splice(0, chimneys.length, ...smoking);
     }

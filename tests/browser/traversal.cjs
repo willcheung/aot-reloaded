@@ -29,6 +29,7 @@ async function heldLine(browser) {
   await frame(36, 50);
   assert.equal(await lock.getAttribute("data-line"), "open");
   await keys.down("e");
+  const landingFuel = (await status()).gas;
   const coast = await page.evaluate(() => {
     const lines = new Set();
     for (let i = 0; i < 80; i++) {
@@ -39,7 +40,8 @@ async function heldLine(browser) {
   });
   assert.deepEqual(coast, ["open"]);
   assert.equal(parseInt(await page.textContent("#pace")), 0);
-  assert.equal((await status()).gas, "100");
+  assert.ok(+landingFuel < 100);
+  assert.equal((await status()).gas, landingFuel);
   await keys.up("e");
   await keys.press("p");
   await click("#restart");
@@ -196,7 +198,7 @@ async function desktop(browser) {
   assert.equal(await page.locator("#gas").count(), 1);
   assert.ok(await page.isVisible("#vitals .gas #gas"));
   assert.ok(await page.locator("#gasIcon path").count());
-  assert.ok(Number((await status()).gas) < 92);
+  assert.ok(Number((await status()).gas) < 99);
   await keys.up("c");
   await keys.down("x");
   await frame(9, 50);
@@ -257,7 +259,7 @@ async function touchScreen(browser) {
   await click("#start");
   await touch(1, "#tJump");
   await frame(16, 45);
-  assert.ok(Number((await status()).gas) < 94);
+  assert.ok(Number((await status()).gas) < 100);
   await release(1);
   await touch(2, "#tDive");
   // Measure in the air, then check the same input once the boots land.
@@ -275,6 +277,127 @@ async function touchScreen(browser) {
   await done();
   console.log("TOUCH · held climb, dive and duel exclusion passed");
 }
+async function spare(browser, device) {
+  const touch = device === "touch";
+  const { page, click, status, shot, frame, done } = await play(browser, {
+    width: touch ? 870 : 1280,
+    height: touch ? 399 : 768,
+    touch,
+    low: false,
+    reduce: true,
+  });
+  const key = page.keyboard;
+  await click("#hunt");
+  await click("#elderwood");
+  await click("#start");
+  await frame();
+  // Start holding the pickup key far away, hop and coast onto the supply point.
+  await key.down("b");
+  await key.down("w");
+  await frame(1, 50);
+  await key.down("c");
+  await frame(3, 50);
+  await key.up("w");
+  await frame(4, 50);
+  await key.up("c");
+  await frame(44, 50);
+  assert.ok(await page.isVisible("#refuel"));
+  assert.equal((await status()).gas, "99");
+  await key.up("b");
+  if (touch) {
+    // A physical keyboard can toggle free look on a touch laptop. Pointer
+    // lock in this mode would block setPointerCapture on the refill button.
+    await key.press("f");
+    await frame(3);
+    assert.equal(await page.evaluate(() => !!document.pointerLockElement), false);
+    await click("#refuel");
+  } else if (device === "keyboard") {
+    await shot("spare");
+    await key.press("b");
+  } else {
+    await page.evaluate(
+      () =>
+        Object.defineProperty(navigator, "getGamepads", {
+          value: () => [
+            {
+              mapping: "standard",
+              buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 8 })),
+              axes: [0, 0, 0, 0],
+            },
+          ],
+        }) && true,
+    );
+    await frame(4, 50);
+    assert.equal((await status()).gas, "99");
+    assert.match(await page.textContent("#refuel"), /Hold View/);
+    await frame(9, 50);
+  }
+  await frame(2);
+  assert.equal((await status()).gas, "100");
+  assert.ok((await page.isHidden("#refuel")) && (await page.isHidden("#supplyMarker")));
+  assert.match(await page.textContent("#toast"), /Spare used/);
+  await done();
+  console.log("GAS · manual pickup passed on " + device);
+}
+async function dryTank(browser) {
+  const { page, click, status, frame, done } = await play(browser, { width: 854, height: 480 });
+  const key = page.keyboard;
+  const fuel = () => page.getAttribute("#vitals .gas", "data-fuel");
+  await click("#trial");
+  await click("#start");
+  await key.down("c");
+  await frame(202, 80);
+  assert.equal(await fuel(), "low");
+  await frame(41, 80);
+  await key.up("c");
+  assert.equal(await fuel(), "empty");
+  assert.match((await status()).cue, /Out of gas/i);
+  await key.press("r");
+  await key.down("Space");
+  await frame(15, 65);
+  await key.up("Space");
+  assert.equal((await status()).gas, "0");
+  assert.equal((await status()).target, "Gate 1 / 20");
+  await key.press("p");
+  await click("#restart");
+  await frame(2);
+  assert.equal((await status()).gas, "100");
+  assert.equal(await fuel(), "normal");
+  // Reach the real checkpoint, burn through the rest of the tank, and
+  // drop from gate ten. No internal state changes or test-only pickups.
+  await key.down("Space");
+  assert.ok(
+    await page.evaluate(() => {
+      for (let i = 0; i < 240; i++) {
+        window.advance(1, 80);
+        if (document.getElementById("targetName").textContent === "Gate 11 / 20") return true;
+      }
+      return false;
+    }),
+  );
+  await key.up("Space");
+  await key.down("c");
+  await frame(235, 80);
+  await key.up("c");
+  assert.equal(await fuel(), "empty");
+  await key.press("r");
+  await frame(47, 50);
+  assert.equal((await status()).gas, "0");
+  assert.ok(await page.isVisible("#refuel"));
+  await key.press("b");
+  await frame(3);
+  assert.equal((await status()).gas, "100");
+  await key.down("Space");
+  await frame(14, 50);
+  await key.up("Space");
+  assert.ok(Number((await status()).gas) < 100);
+  await key.press("r");
+  await frame(50, 50);
+  assert.ok(await page.isHidden("#refuel"));
+  assert.ok(await page.isHidden("#supplyMarker"));
+  await done();
+  console.log("GAS · warning, exhaustion, manual refill, checkpoint and fresh run passed");
+}
 (async () => {
   const browser = await launch();
   try {
@@ -282,6 +405,8 @@ async function touchScreen(browser) {
     await heldLine(browser);
     await desktop(browser);
     await touchScreen(browser);
+    await dryTank(browser);
+    for (const device of ["keyboard", "touch", "controller"]) await spare(browser, device);
   } finally {
     await browser.close();
   }

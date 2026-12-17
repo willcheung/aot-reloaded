@@ -1,3 +1,4 @@
+import { canRefuel } from "../game/supply.mjs";
 import { sat } from "../shared.mjs";
 import { roster } from "../characters/blueprints.mjs";
 import { releaseAt, counterWindow } from "../game/rival.mjs";
@@ -7,6 +8,8 @@ import { fastestThreat } from "../game/swarm.mjs";
 import { radar } from "./radar.js";
 import { fullCharge, canShift, shiftForm, shiftRadius } from "../game/shift.mjs";
 import { horizontal } from "../characters/giant.mjs";
+import { titanReach } from "../game/grapple.mjs";
+import { dashGas } from "../game/traversal.mjs";
 import { moves } from "../game/skills.mjs";
 import { activeGate, flightTime } from "../game/trial.mjs";
 import { gates, featherCount } from "../world/woodland.mjs";
@@ -18,6 +21,53 @@ const write = (id, s) => {
 const bar = (id, ratio) => {
   $(id).style.transform = "scaleX(" + sat(ratio) + ")";
 };
+function tank(gas) {
+  // Never round an unaffordable move up to its advertised cost. Distinguish
+  // a final short pull from a truly empty tank.
+  write("gas", gas && gas < 1 ? "<1" : Math.floor(gas));
+  bar("gasBar", gas / 100);
+  const meter = $("gas").parentElement;
+  const state = gas === 0 ? "empty" : gas <= 15 ? "low" : "normal";
+  if (meter.dataset.fuel !== state) meter.dataset.fuel = state;
+}
+function supplyPoint(g, cam, touch, pad) {
+  const {
+    p,
+    district: { supply },
+  } = g;
+  const marker = $("supplyMarker"),
+    button = $("refuel");
+  const hidden = !supply || supply.spent || g.down || g.swarm?.shift || g.swarm?.failure;
+  const dist = hidden ? Infinity : p.pos.distanceTo(supply.pos);
+  button.hidden = hidden || !canRefuel(g);
+  marker.hidden = hidden || !button.hidden || (p.gas > 35 && dist > 9);
+  if (!button.hidden) {
+    $("gasKey").hidden = touch;
+    write("gasKey", pad ? "Hold View" : "B");
+  }
+  if (marker.hidden) return;
+  const anchor = supply.pos.clone();
+  anchor.y += 1.47;
+  anchor.project(cam);
+  const here = anchor.z > 0 && anchor.z < 1 && Math.abs(anchor.x) < 0.79 && Math.abs(anchor.y) < 0.57;
+  marker.classList.toggle("bearing", !here);
+  if (here) {
+    marker.style.left = 50 + 50 * anchor.x + "%";
+    marker.style.top = 50 - 50 * anchor.y + "%";
+    marker.firstElementChild.style.transform = "";
+  } else {
+    // Project onto the horizontal camera axes even when the tank is
+    // behind the player. A screen projection there would reverse left/right.
+    const m = cam.matrixWorld.elements;
+    const x = supply.pos.x - p.pos.x,
+      z = supply.pos.z - p.pos.z;
+    const angle = Math.atan2(x * m[0] + z * m[2], x * m[2] - z * m[0]);
+    marker.firstElementChild.style.transform = "rotate(" + angle + "rad)";
+    marker.style.left = 50 + 33 * Math.sin(angle) + "%";
+    marker.style.top = 49 - 16 * Math.cos(angle) + "%";
+  }
+  write("gasDistance", "Gas · " + Math.ceil(dist) + " m");
+}
 function mark(g, cam, ready = g.p.ready) {
   const { e, p } = g;
   let point = (g.trial ? activeGate(g.trial).center : guidedPoint(p, e)).clone().project(cam);
@@ -78,7 +128,7 @@ export function HUD() {
       const time = p.cooldowns[i];
       const active = p.pass?.move === move.id;
       const queued = p.queue?.index === i || (i === 1 && !!p.relay);
-      const short = p.tired || p.gas < move.gas;
+      const short = p.gas < move.gas;
       const state = active ? "active" : queued ? "queued" : time ? "cooling" : short ? "empty" : "ready";
       const message =
         active || queued
@@ -86,7 +136,9 @@ export function HUD() {
           : time
             ? (time > 3 ? Math.ceil(time) : Math.max(0.1, time).toFixed(1)) + "s"
             : short
-              ? move.gas + " gas"
+              ? p.gas
+                ? move.gas + " gas"
+                : "Empty"
               : "";
       const key = pad ? move.pad : String(i + 1);
       if (kbd.textContent !== key) kbd.textContent = key;
@@ -137,7 +189,9 @@ export function HUD() {
     write("tJump", g.you ? "Guard" : "Jump");
     $("tDive").hidden = !!g.you;
     write("tStrike", g.you ? "Punch" : g.trial ? "Boost" : "Strike");
+    $("refuel").hidden = $("supplyMarker").hidden = true;
     $("hud").hidden = false;
+    $("hud").classList.remove("breached");
     $("toast").hidden = true;
     $("cue").hidden = true;
   }
@@ -192,15 +246,16 @@ export function HUD() {
     $("split").className = delta == null ? "" : delta < 0 ? "ahead" : "behind";
     write("pace", Math.round(p.vel.length()) + " m/s");
     write("lock", p.pin ? "Anchored" : p.free ? "Free look" : "Tracking");
-    write("gas", Math.round(p.gas));
-    bar("gasBar", p.gas * 0.01);
+    tank(p.gas);
     const launch = touch ? "Hold Hook" : pad ? "Hold RT" : "Hold Space";
     const boost = touch ? "Boost" : pad ? "X  ·  Boost" : "Click or J  ·  Boost";
-    const timely = (t.ready || (t.late && !t.cooldown)) && !t.armed;
+    const timely = p.gas > 0 && (t.ready || (t.late && !t.cooldown)) && !t.armed;
     const prompt = timely
       ? boost
-      : p.tired
-        ? "Refilling gas"
+      : !p.gas
+        ? g.district.supply.spent
+          ? "Out of gas  ·  Pause to restart"
+          : "Out of gas  ·  Follow the gas marker"
         : !hints
           ? ""
           : !t.started
@@ -214,7 +269,7 @@ export function HUD() {
                   : "";
     $("cue").hidden = !prompt;
     write("cue", prompt);
-    $("cue").className = timely ? "gold" : "";
+    $("cue").className = timely ? "gold" : !p.gas ? "hot" : "";
     $("tStrike").classList.remove("ready");
     $("tStrike").classList.toggle("gold", !!timely);
     for (const k of events) {
@@ -231,6 +286,12 @@ export function HUD() {
     document.body.classList.toggle("arrival", g.arrival >= 0);
     document.body.classList.toggle("shifting", !!g.swarm?.shift);
     document.body.classList.toggle("down", !!g.down);
+    if (g.swarm?.failure) {
+      $("hud").classList.add("breached");
+      write("integrity", 0);
+      bar("bellBar", 0);
+      return;
+    }
     if (!you) {
       write("lookHint", (pad ? "Y" : "F") + " · Free look");
       for (const id of ["lookHint", "assistHint"]) {
@@ -238,6 +299,8 @@ export function HUD() {
         if ($(id).getAttribute("aria-checked") !== value) $(id).setAttribute("aria-checked", value);
       }
     }
+    supplyPoint(g, cam, touch, pad);
+    if (events.some((k) => k.type === "refuel")) popup(g, "Tank full", "Spare used", 1.42);
     if (g.trial) return trial(g, cam, events, hints);
     if (!you) skillBar(p);
     if (lastEnemy !== e) {
@@ -337,7 +400,13 @@ export function HUD() {
       else if (k.type === "deflect") popup(g, "Blocked", "Wait for blue or use Cyclone", 0.83);
       else if (k.type === "disarm")
         popup(g, "Guard broken", k.number ? parts[k.number] + " disabled" : "Cyclone", 0.91);
-      else if (k.type === "empty") popup(g, "Out of gas", "Release to recharge", 0.93);
+      else if (k.type === "empty")
+        popup(
+          g,
+          "Out of gas",
+          g.district.supply.spent ? "Jump and blades still work" : "Follow the gas marker",
+          1.6,
+        );
       else if (k.type === "bonus")
         popup(
           g,
@@ -386,7 +455,7 @@ export function HUD() {
             p.invuln < remaining &&
             !p.cd &&
             !p.stun &&
-            p.gas >= 13);
+            p.gas >= dashGas);
       // A blue opening can begin just a few milliseconds before contact.
       // Keep the prior evade cue for windows under ~210 ms in focus time.
       // This only affects prompts. A buffered strike can still connect.
@@ -438,7 +507,7 @@ export function HUD() {
       sight.classList.toggle("attach", !!p.sight && shot === "surface");
       const line =
         p.cable ||
-        (p.pass || p.grip || p.stun || p.tired || p.queue || p.assist || !e.hp
+        (p.pass || p.grip || p.stun || !p.gas || p.queue || p.assist || !e.hp
           ? "busy"
           : p.hookDown
             ? "release"
@@ -509,8 +578,7 @@ export function HUD() {
       for (let i = 0; i < e.maxHp; i++) $("segments").children[i].classList.toggle("live", i < e.hp);
       write("hp", Math.ceil(p.health));
       bar("hpBar", p.health * 0.01);
-      write("gas", Math.round(p.gas));
-      bar("gasBar", p.gas * 0.01);
+      tank(p.gas);
       write("pace", Math.round(p.vel.length()) + " M/S");
       write(
         "lock",
@@ -547,7 +615,7 @@ export function HUD() {
               ? "Crosscut queued"
               : !hints
                 ? "Nape covered"
-                : !p.cooldowns[2] && p.gas >= 28
+                : !p.cooldowns[2] && p.gas >= moves[2].gas
                   ? arm + "  ·  " + use
                   : arm;
         color = "guarded";
@@ -560,9 +628,25 @@ export function HUD() {
         color = "on";
         cue =
           (touch ? "Strike" : pad ? "X  ·  Strike" : "Click or J  ·  Strike") + (p.precision ? "  ✦" : "");
-      } else if (p.tired) {
-        cue = "Refilling gas";
+      } else if (!p.gas) {
+        cue = "Out of gas";
         color = "hot";
+      } else if (
+        hints &&
+        !p.free &&
+        p.grappleAssist &&
+        line === "open" &&
+        shot !== "titan" &&
+        !p.ground &&
+        !p.plunge &&
+        !p.dash &&
+        !p.swing &&
+        p.dist > titanReach &&
+        p.pos.y - e.nape.y > Math.max(titanReach * 0.8, p.dist * 0.6)
+      ) {
+        // Forward motion will not close a vertical gap. Give this hint
+        // even while climbing so the pilot can cut thrust in time.
+        cue = touch ? "Dive into range" : (pad ? "R3" : "X") + "  ·  Dive into range";
       } else if (p.pin || p.jet || p.dash || p.plunge || p.skate || p.kick) {
         cue = "";
       } else if (!p.grip && !p.stun && e.hp > 0 && hints && !p.swing) {

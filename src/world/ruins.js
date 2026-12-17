@@ -75,8 +75,10 @@ export function damagedStreets(scene, parts, facades) {
     const stage = damage?.stage || 0;
     for (const { mesh, index, matrix, part } of parts.get(b) || []) {
       let mat = matrix;
-      if ((stage >= 2 && (part === "roof" || part?.fixture)) || last?.broken.has(part)) mat = none;
-      if (damage?.course < 3) {
+      if (b.tower) {
+        if (stage >= 2 && part > damage.course) mat = none;
+      } else if ((stage >= 2 && (part === "roof" || part?.fixture)) || last?.broken.has(part)) mat = none;
+      if (!b.tower && damage?.course < 3) {
         if (
           part === "base" ||
           (part === "lamps" && damage.course > 0) ||
@@ -93,6 +95,120 @@ export function damagedStreets(scene, parts, facades) {
       mesh.instanceMatrix.needsUpdate = true;
     }
   }
+  function dressTower(original, b, h, rand, pick, face) {
+    const { x, z, course, stage } = b;
+    // Crushed pale courses and dark mortar on the actual contact face.
+    const extent = (b.w - 1.8) * 0.5;
+    const center = clamp(
+      Math.abs(b.normal.x) > Math.abs(b.normal.z)
+        ? (b.point.z - z) * -Math.sign(b.point.x - x)
+        : (b.point.x - x) * Math.sign(b.point.z - z),
+      -extent,
+      extent,
+    );
+    const impact = clamp(b.point.y, 0.9, Math.min(h, original.h * floorLevels[2]) - 0.6);
+    for (let i = 0; i < 14 + stage * 5; i++) {
+      const phi = rand() * pi * 2;
+      const width = 0.15 + rand() * 0.34;
+      const radius = rand() * (0.52 + stage * 0.31);
+      const offset = clamp(center + Math.sin(phi) * radius, -extent, extent);
+      const y = impact + Math.cos(phi) * radius * 0.8;
+      if (y < 0.22 || y > Math.min(h, original.h * floorLevels[2]) - 0.12) continue;
+      face(
+        rubble,
+        radius < 0.37 ? 0x3a302c : pick(shale),
+        offset,
+        y,
+        0.04,
+        width,
+        width * 0.64,
+        0.12 + rand() * 0.27,
+        rand(),
+        rand(),
+        rand(),
+      );
+    }
+    if (stage >= 2) {
+      // A ragged rim with a dark exposed deck. Broken column ends stay
+      // attached to the surviving course, with slate among the stone.
+      piece(decks, 0x433632, x, h - 0.27, z, b.w - 0.83, 0.48, b.d - 0.83);
+      for (let side = 0; side < 4; side++) {
+        const yaw = (side * pi) / 2;
+        const v = Math.sin(yaw),
+          u = Math.cos(yaw);
+        for (let j = 0; j < 10; j++) {
+          const off = (j - 4.5) * 0.78;
+          const height = 0.16 + Math.pow(rand(), 2) * 1.09;
+          piece(
+            brick,
+            pick(shale),
+            x + off * u + 3.83 * v,
+            h + height * 0.39,
+            z - off * v + 3.83 * u,
+            0.85,
+            height,
+            0.79,
+            rand() * 0.21,
+            yaw,
+            rand() * 0.29,
+          );
+        }
+      }
+      for (let i = 0; i < 54; i++) {
+        const size = 0.21 + rand() ** 1.6 * 0.92;
+        piece(
+          i % 4 ? rubble : clay,
+          i % 4 ? pick(shale) : 0x576474,
+          x + (rand() - 0.5) * 7.41,
+          h + size * 0.15,
+          z + (rand() - 0.5) * 7.41,
+          size,
+          size * 0.67,
+          size * 0.81,
+          rand(),
+          rand() * pi,
+          rand() * 0.74,
+        );
+      }
+      for (let i = 0; i < 5; i++) {
+        const angle = (rand() - 0.5) * 0.39,
+          length = 1.95 + rand() * 3.1;
+        piece(
+          beam,
+          pick(timber),
+          x + (rand() - 0.5) * 5.32,
+          h + 0.15 + Math.abs(angle) * length * 0.49,
+          z + (rand() - 0.5) * 5,
+          length,
+          0.22,
+          0.25,
+          rand(),
+          rand() * pi,
+          angle,
+        );
+      }
+    }
+    for (const pile of b.spill || []) {
+      for (let i = 0; i < 36; i++) {
+        const px = pile.x + pile.w * (rand() - 0.5),
+          pz = pile.z + pile.d * (rand() - 0.5);
+        const size = 0.18 + rand() ** 2 * (1.11 - 0.18 * course);
+        piece(
+          i % 4 ? rubble : brick,
+          pick(shale),
+          px,
+          topAt(pile, px, pz) * 0.83,
+          pz,
+          size,
+          size * 0.88,
+          size * 0.81,
+          rand(),
+          rand() * pi,
+          rand(),
+        );
+      }
+    }
+  }
   function dress(original, b) {
     const { x, z, w, d: depth, point, normal, stage } = b;
     const h = original.h * floorLevels[b.course];
@@ -104,14 +220,15 @@ export function damagedStreets(scene, parts, facades) {
     const u = Math.cos(yaw),
       v = Math.sin(yaw);
     const half = (sideX ? depth : w) * 0.5,
-      edge = (sideX ? w : depth) * 0.5;
+      edge = (sideX ? w : depth) * 0.5 - (b.tower ? 0.21 : 0);
     const center = clamp((point.x - x) * u - (point.z - z) * v, 0.8 - half, half - 0.8);
     const face = (geo, c, l, y, f, a, t, b, rx = 0, ry = 0, rz = 0) =>
       piece(geo, c, x + u * l + v * (edge + f), y, z - v * l + u * (edge + f), a, t, b, rx, yaw + ry, rz);
 
     // Splits fan out from the contact. Stay on the struck wall even when
     // the hit is high on its gable. A few pale chips expose broken plaster.
-    const height = clamp(point.y, Math.min(h * 0.72, 2.4), h - 0.14);
+    const faceTop = b.tower ? Math.min(h, original.h * floorLevels[2]) : h;
+    const height = clamp(point.y, Math.min(h * 0.72, 2.4), faceTop - 0.14);
     for (let arm = 0; arm < 3 + stage; arm++) {
       let l = center,
         y = height;
@@ -120,7 +237,7 @@ export function damagedStreets(scene, parts, facades) {
       for (let j = 0; j < 6; j++) {
         const dl = direction * (0.24 + rand() * 0.5) + (rand() - 0.5) * 0.38,
           dy = sense * (0.23 + rand() * 0.55);
-        if (Math.abs(l + dl) > half || y + dy < 0.26 || y + dy > h) break;
+        if (Math.abs(l + dl) > half || y + dy < 0.26 || y + dy > faceTop) break;
         const width = (1 - j / 7) * (0.1 + rand() * 0.075);
         face(
           decks,
@@ -140,6 +257,10 @@ export function damagedStreets(scene, parts, facades) {
         l += dl;
         y += dy;
       }
+    }
+    if (b.tower) {
+      dressTower(original, b, h, rand, pick, face);
+      return;
     }
     if (stage === 1) {
       if (normal.y > 0.12) {

@@ -24,7 +24,7 @@ for (const start of [0, 5]) {
         assert.equal(g.counters, 1);
         assert.equal(g.score, 150);
         assert.equal(g.p.health, 100);
-        assert.ok(g.p.vel.y > 11 && g.p.gas >= 65 && !g.p.ground);
+        assert.ok(g.p.vel.y > 11 && g.p.gas === 45 && !g.p.ground);
         assert.equal(g.swings, 0);
         assert.equal(g.p.counter, null);
         assert.ok(g.events.some((e) => e.type === "counter"));

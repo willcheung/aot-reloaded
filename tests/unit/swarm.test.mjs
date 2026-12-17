@@ -6,7 +6,9 @@ import { roster } from "../../src/characters/blueprints.mjs";
 import { fastestThreat, quota, resupply } from "../../src/game/swarm.mjs";
 import { canShift, fullCharge, shiftForm, startShift } from "../../src/game/shift.mjs";
 import { drawingForm } from "../../src/game/forge.mjs";
-import { surface } from "../../src/world/ward.mjs";
+import { surface, launch } from "../../src/world/ward.mjs";
+import { sweepScenery } from "../../src/world/scenery.mjs";
+import { bell, breachTime, stepBell, strikeBell } from "../../src/world/gantry.mjs";
 import { releaseAt, startWind } from "../../src/game/rival.mjs";
 import { sweepTime } from "../../src/game/nape.mjs";
 import { horizontal, poseGiant } from "../../src/characters/giant.mjs";
@@ -26,12 +28,14 @@ function playWave(g, { precise = false, shift = false, fps = 30 } = {}) {
     if (opponent?.wind && !opponent.resolved && opponent.id !== "beast")
       danger = Math.min(danger, releaseAt(opponent) - opponent.attackTime);
     for (const shot of g.stones) danger = Math.min(danger, shot.duration - shot.age);
+    const gas = p.gas;
     g.step(1 / fps, {
       ...approachInput(g),
       strike: p.ready && (precise ? p.precision || p.contact > 0.35 : p.contact > 0.075),
       dash: danger < 0.22 && danger > 0 && !p.ready && !p.cd && !p.pass,
       shift: shift && canShift(g) && s.wave === 3 && s.alive === 10,
     });
+    assert.ok(p.gas <= gas, "a hit or shift added gas");
     events.push(...g.take());
     assert.ok(s.alive <= lastCount);
     assert.equal(s.alive, s.units.filter((e) => e.hp > 0).length);
@@ -48,10 +52,11 @@ test("defend against every final boss by day and night through scout controls", 
     for (const [start, boss] of roster.entries()) {
       const g = mission({ night, start });
       const s = g.swarm;
+      let remaining = 100;
       for (const [index, size] of [5, 7, 10].entries()) {
         assert.equal(s.alive, size);
         assert.equal(s.wave, index + 1);
-        assert.equal(g.p.gas, 100);
+        assert.equal(g.p.gas, remaining);
         const regulars = s.units.filter((e) => e.normal);
         assert.equal(regulars.length, index === 2 ? 9 : size);
         assert.equal(new Set(regulars.map((e) => e.model.profile.face)).size, regulars.length);
@@ -62,6 +67,8 @@ test("defend against every final boss by day and night through scout controls", 
           assert.equal(s.charge, fullCharge);
         }
         const events = playWave(g);
+        assert.ok(g.p.gas < remaining);
+        remaining = g.p.gas;
         assert.equal(s.alive, 0);
         assert.equal(events.filter((e) => e.type === "break").length, size);
         if (index < 2) {
@@ -84,15 +91,79 @@ test("an unattended night defense falls sooner and never deals negative bell str
   const elapsed = [];
   for (const night of [false, true]) {
     const g = mission({ night });
-    for (let i = 0; i < 45 * 20 && !g.result; i++) g.step(0.05);
+    for (let i = 0; i < 45 * 20 && !g.swarm.failure; i++) g.step(0.05);
+    const { gantry: f } = g.swarm;
+    const start = g.total,
+      score = g.score,
+      gas = g.p.gas;
+    assert.ok(g.swarm.failure && !g.result);
+    assert.ok(f.broken > 0 && !f.bodies.at(-1).mass);
+    while (!g.result && g.total - start < breachTime + 0.1) {
+      g.step(0.05, { strike: true, shift: true, hook: true, refuel: true, dash: true, jump: true });
+    }
+    assert.ok(Math.abs(g.total - start - breachTime) < 0.07);
+    assert.equal(g.score, score);
+    assert.equal(g.p.gas, gas);
+    assert.ok(f.bodies.at(-1).mass && f.landed);
+    assert.ok(f.bodies.at(-1).position.y < -0.12);
     assert.equal(g.result, "breached");
     assert.equal(g.swarm.strength, 0);
     assert.ok(g.swarm.hits > 4);
     assert.ok(g.p.health > 0);
-    assert.equal(g.take().filter((e) => e.type === "breached").length, 1);
+    const events = g.take().map((e) => e.type);
+    assert.equal(events.filter((t) => t === "bellDrop").length, 1);
+    assert.equal(events.filter((t) => t === "breached").length, 1);
+    assert.ok(events.indexOf("bellDrop") < events.indexOf("breached"));
     elapsed.push(g.total);
   }
   assert.ok(elapsed[1] < elapsed[0]);
+});
+test("Only Swarm has a solid bell. Its braces leave the path as they break and return with repairs", () => {
+  const g = mission(),
+    { swarm: s } = g,
+    f = s.gantry;
+  function walk(run, x, z, dx, dz, lift = 0) {
+    const { p, district } = run;
+    p.pos.set(x, launch.y + lift, z);
+    p.ground = true;
+    const end = p.pos.clone();
+    end.x += dx;
+    end.z += dz;
+    sweepScenery(district, p, end);
+    return end;
+  }
+  assert.ok(walk(new Run(), 0, bell.z - 3, 0, 5).z > bell.z + 1);
+  const stop = walk(g, 0, bell.z - 3, 0, 5);
+  assert.ok(stop.z < bell.z - 1.3 && stop.y >= launch.y);
+  // Traverse at the level of the 40 cm timber foot.
+  const pastBrace = () => walk(g, -1.2, bell.z + 1.46, -2.8, 0, 0.4).x;
+  assert.ok(pastBrace() > -2.3);
+  s.strength = 76;
+  strikeBell(g);
+  stepBell(g, 0.1);
+  assert.equal(f.broken, 0);
+  assert.ok(Math.abs(f.rim.z - bell.z) > 0.05);
+  for (const [strength, loose] of [
+    [75, 1],
+    [50, 3],
+    [25, 5],
+  ]) {
+    s.strength = strength;
+    stepBell(g, 0.5);
+    assert.equal(f.broken, loose);
+    assert.ok(pastBrace() < -3.5);
+  }
+  s.interlude = true;
+  assert.equal(resupply(g, 0), true);
+  assert.equal(s.strength, 60);
+  assert.equal(f.broken, 1);
+  assert.ok(pastBrace() < -3.5);
+  s.interlude = true;
+  assert.equal(resupply(g, 0), true);
+  assert.equal(s.strength, 95);
+  assert.equal(f.broken, 0);
+  assert.ok(pastBrace() > -2.3);
+  assert.equal(f.world.bodies.length, new Set(f.world.bodies).size);
 });
 test("target cycle wraps, skips the fallen and suppresses automatic aim while attached", () => {
   const g = mission(),

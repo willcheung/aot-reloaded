@@ -5,7 +5,7 @@ import { aimHook } from "../game/grapple.mjs";
 export function sightline(g, cam) {
   const { p } = g;
   p.sight = p.preview = null;
-  const ready = !(g.you || p.pin || g.down || p.stun || p.grip || p.tired || p.cable || g.swarm?.shift);
+  const ready = !(g.you || p.pin || g.down || p.stun || p.grip || !p.gas || p.cable || g.swarm?.shift);
   if (ready && (p.free || !p.grappleAssist)) {
     const lens = (p.aimRay ??= new Ray());
     lens.origin.copy(cam.position);

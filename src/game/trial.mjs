@@ -80,8 +80,6 @@ function recover(g) {
   p.air = t.index ? 1 : 0;
   p.surface = p.floor = g.district.surface(p.pos.x, p.pos.z, 0.29);
   p.vel.setScalar(0);
-  p.gas = 100;
-  p.tired = false;
   p.dash = p.boost = p.cd = p.grip = p.lean = 0;
   t.manual = t.burst = t.armed = t.late = t.cooldown = t.draft = g.combo = 0;
   t.ready = t.hit = false;
@@ -114,7 +112,7 @@ export function beginTrialStep(g, input, dt) {
   t.cooldown = Math.max(0, t.cooldown - dt);
   t.armed = Math.max(0, t.armed - dt);
   t.late = Math.max(0, t.late - dt);
-  if (t.started && input.strike && !t.cooldown) {
+  if (t.started && p.gas > 0 && input.strike && !t.cooldown) {
     if (t.late) sling(g);
     else if (t.ready) t.armed = 0.405;
     t.cooldown = 0.415;
@@ -135,7 +133,7 @@ export function beginTrialStep(g, input, dt) {
   if (moving > 5) direction.lerp(p.vel.clone().normalize(), 0.28);
   const yaw = Math.atan2(direction.x, -direction.z);
   const pitch = clamp(Math.atan2(direction.y, Math.hypot(direction.x, direction.z)) * 0.73, -0.78, 0.86);
-  if (!p.free || (p.hookAssist && input.hook && !t.manual)) {
+  if (!p.free || (p.hookAssist && p.gas > 0 && input.hook && !t.manual)) {
     const slew = decay(6.9, dt);
     p.view += deltaAngle(p.view, yaw) * slew;
     p.pitch = lerp(p.pitch, pitch, slew);
@@ -178,7 +176,6 @@ function sling(g) {
   g.combo++;
   g.bestCombo = Math.max(g.bestCombo, g.combo);
   p.boost = 0.35;
-  p.gas = Math.min(100, p.gas + 9);
   if (p.vel.length() > 1) p.vel.setLength(Math.min(47, p.vel.length() + 7.5));
   g.emit("sling", p.pos, g.combo);
 }
@@ -215,8 +212,7 @@ export function endTrialStep(g, dt) {
       p.vel.lerp(gate.dir.clone().multiplyScalar(Math.min(51, p.vel.length() + 14)), 0.76);
       g.emit("feather", gate.feather, t.feathers);
     }
-    p.gas = Math.min(100, p.gas + 15);
-    if (t.armed) sling(g);
+    if (t.armed && p.gas > 0) sling(g);
     else {
       t.late = 0.114;
       g.emit("gate", gate.center, t.index);
@@ -231,5 +227,6 @@ export function endTrialStep(g, dt) {
   }
   if (t.late === 0 && !t.hit && t.index) g.combo = 0;
   aim(g);
-  t.ready = t.distance < Math.max(4.5, p.vel.length() * 0.285) && p.vel.dot(t.axis) > 1 && !t.cooldown;
+  t.ready =
+    p.gas > 0 && t.distance < Math.max(4.5, p.vel.length() * 0.285) && p.vel.dot(t.axis) > 1 && !t.cooldown;
 }

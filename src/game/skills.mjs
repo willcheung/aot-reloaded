@@ -1,4 +1,5 @@
 import { CatmullRomCurve3 } from "three";
+import { spendGas } from "./traversal.mjs";
 import { aimHook } from "./grapple.mjs";
 import { clearShot } from "../world/anchors.mjs";
 import { firstContactFraction } from "./flight.mjs";
@@ -7,12 +8,12 @@ import { horizontal, facing, cancel } from "../characters/giant.mjs";
 
 const { abs, min, max, atan2, sin, cos } = Math;
 export const moves = [
-  { id: "vault", name: "Vault", pad: "LT", gas: 14, cooldown: 4, detail: "Flip behind. Strike on blue." },
+  { id: "vault", name: "Vault", pad: "LT", gas: 1, cooldown: 4, detail: "Flip behind. Strike on blue." },
   {
     id: "crosscut",
     name: "Crosscut",
     pad: "L3",
-    gas: 22,
+    gas: 2,
     cooldown: 7,
     detail: "Cut twice, even across targets.",
   },
@@ -20,7 +21,7 @@ export const moves = [
     id: "cyclone",
     name: "Cyclone",
     pad: "↓",
-    gas: 28,
+    gas: 3,
     cooldown: 11,
     detail: "Break guard and stun nearby Titans.",
   },
@@ -53,7 +54,7 @@ export function tickMoves(g, input, dt) {
       p.queue.age > 5.6 ||
       !e.hp ||
       p.queue.target !== e ||
-      p.tired ||
+      !p.gas ||
       (!p.queue.second && p.gas < moves[p.queue.index].gas)
     ) {
       if (e.hp)
@@ -61,7 +62,7 @@ export function tickMoves(g, input, dt) {
           "unavailable",
           p.pos,
           0,
-          p.tired || p.gas < moves[p.queue.index].gas ? "Refill gas" : "Out of reach",
+          !p.gas || p.gas < moves[p.queue.index].gas ? "Not enough gas" : "Out of reach",
         );
       p.queue = null;
     }
@@ -81,7 +82,7 @@ export function tickMoves(g, input, dt) {
     return;
   }
   if (g.next || !e.hp || p.dash) return;
-  if (p.cooldowns[index] > 0 || p.tired || p.gas < move.gas) {
+  if (p.cooldowns[index] > 0 || !p.gas || p.gas < move.gas) {
     g.emit(
       "unavailable",
       p.pos,
@@ -167,7 +168,7 @@ function crossPath(start, dir, second, double, level) {
 // actual neck through a turn, a step or a crouch during the approach.
 export function beginMove(g) {
   const { p, e } = g;
-  if (!p.queue || p.stun || p.dash || p.grip || p.reload || p.tired || !e.hp) return;
+  if (!p.queue || p.stun || p.dash || p.grip || p.reload || !p.gas || !e.hp) return;
   const { index, second } = p.queue;
   const { id: move, gas, cooldown } = moves[index];
   const vault = move === "vault",
@@ -215,7 +216,7 @@ export function beginMove(g) {
   p.roof.fill(null);
   p.queue = null;
   if (!second) {
-    p.gas -= gas;
+    spendGas(g, gas);
     p.cooldowns[index] = cooldown;
   }
   g.emit("skill", p.pos, index, move);
@@ -267,7 +268,7 @@ function finish(g, a) {
   p.pass = null;
   if (a.move === "vault") {
     p.glide = 0.41;
-    p.assist = 0.48;
+    p.assist = p.gas ? 0.48 : 0;
     p.hookTime = max(1.38, p.hookTime);
     p.vel.lerp(e.vel, 0.69);
     p.grip = p.reload = 0;
@@ -284,7 +285,6 @@ function finish(g, a) {
   p.boost = 0.22;
   p.vel.copy(facing(e.yaw - pi * (cyclone ? 0.78 : 0.63) * a.dir)).multiplyScalar(cyclone ? 27 : 23);
   p.vel.y = cyclone ? 13 : 9;
-  if (a.connected) p.gas = min(100, p.gas + (g.swarm ? 5 : 10));
 }
 // Move through the same collision sweep as ordinary flight. A blocked
 // pass is a miss, even when the animated stroke reaches its contact frame.
@@ -318,7 +318,7 @@ export function performMove(g, dt, collision, survey) {
       // cannot manufacture a perfect hit or an extra upgrade charge.
       g.critical(a.crit && !a.connected, speed);
       a.connected = true;
-      if (!e.hp && g.swarm?.alive && a.move === "crosscut" && !a.double && !a.second)
+      if (p.gas && !e.hp && g.swarm?.alive && a.move === "crosscut" && !a.double && !a.second)
         p.relay = e.nape.clone();
       if (e.hp && a.move === "cyclone") cancel(e, 1.87);
     } else g.emit("missedMove", p.pos, 0, a.move);

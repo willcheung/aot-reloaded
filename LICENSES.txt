@@ -10,6 +10,40 @@ Versilian Studios Chamber Orchestra 2 Community Edition (CC0 1.0).
 https://github.com/sgossner/VSCO-2-CE
 https://creativecommons.org/publicdomain/zero/1.0/
 
+Blade sounds
+
+assets/audio/blades.s16le contains edited, layered and resampled selections
+from the following CC0 1.0 recordings on Freesound. The first two clips are
+air sweeps, the next three are blade contacts, then weight and steel.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Clean fast Swoosh.aiff by Danjocross
+https://freesound.org/people/Danjocross/sounds/507466/
+Knife Swing 1_7 by Joao_Janz
+https://freesound.org/people/Joao_Janz/sounds/485269/
+Whoosh 03 by velcronator
+https://freesound.org/people/velcronator/sounds/733890/
+STABBING STAB KNIFE.mp3 by Podcapocalipsis
+https://freesound.org/people/Podcapocalipsis/sounds/521030/
+Water Melon Stabs and impacts by Cam_Alexander
+https://freesound.org/people/Cam_Alexander/sounds/841318/
+Sword Draw - Fast and Low by Foxfire-
+https://freesound.org/people/Foxfire-/sounds/844255/
+Metal hits (high) by xkeril
+https://freesound.org/people/xkeril/sounds/815762/
+
+assets/audio/belfry.s16le contains edited and resampled selections from
+these CC0 1.0 recordings on Freesound. The first two clips come from the
+brick wall. The other clips are a timber break and an isolated bell strike.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Smashed/demolished brick wall crumbling/caving in by Squirrel_404
+https://freesound.org/people/Squirrel_404/sounds/829103/
+Wood panel board cracking snapping by LampEight
+https://freesound.org/people/LampEight/sounds/400638/
+Church Bell.wav by Kalomina
+https://freesound.org/people/Kalomina/sounds/611469/
+
 Gameplay review timeline
 
 The HyperFrames projects under studio/ use GSAP 3.15.0.

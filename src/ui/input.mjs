@@ -1,5 +1,7 @@
+import { canRefuel } from "../game/supply.mjs";
 import { mouseLook } from "./pointer.mjs";
 const keys = {
+  KeyB: "refuel",
   KeyJ: "strike",
   KeyT: "part",
   ShiftLeft: "dash",
@@ -41,6 +43,7 @@ export function controller({
   interact,
   getGame,
   toggleGrapple,
+  toggleFreeLook,
   padMenu,
   padChanged,
 }) {
@@ -142,7 +145,7 @@ export function controller({
       pressed.rewind = true;
     if (getGame()?.swarm && (key === "forge" || key === "target" || key === "previous"))
       pressed.cycle = key === "previous" ? -1 : 1;
-    if (["dash", "strike", "jump", "look", "heavy", "shift"].includes(key)) pressed[key] = true;
+    if (["dash", "strike", "jump", "look", "heavy", "shift", "refuel"].includes(key)) pressed[key] = true;
     if (getGame()?.you?.id === "war") {
       if (key === "recipe") pressed.recipe = Number(code.slice(-1)) - 1;
       if (key === "left" || key === "right") pressed.cycle = key === "left" ? -1 : 1;
@@ -150,7 +153,9 @@ export function controller({
     }
   }
   const release = (code) => held.delete(code);
+  let viewTime = null;
   function clear() {
+    viewTime = null;
     restoreView();
     held.clear();
     dx = dy = padX = padZ = 0;
@@ -181,7 +186,7 @@ export function controller({
       if (e.code === "KeyF") {
         restoreView();
         dx = dy = 0;
-        return pointer.setFree(!getGame()?.p.free);
+        return toggleFreeLook();
       }
       if (e.code === "KeyG" && !getGame()?.trial) return toggleGrapple();
       hold(e.code, keys[e.code] || e.code);
@@ -245,7 +250,7 @@ export function controller({
     padX = padZ = 0;
     pad.firstElementChild.style.transform = "";
   });
-  for (let b of document.querySelectorAll("#touch button, #skills button, #partSelect")) {
+  for (let b of document.querySelectorAll("#touch button, #skills button, #partSelect, #refuel")) {
     b.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       if (!active() || e.button !== 0) return;
@@ -287,6 +292,7 @@ export function controller({
     } catch {} // An embedded browser may restrict the Gamepad API.
     if (!pad) {
       for (let i in map) release("pad" + i);
+      viewTime = null;
       previous = consumed = 0;
       usingPad(false);
       return [0, 0];
@@ -308,6 +314,23 @@ export function controller({
       pause();
       consumed = bits;
       return [0, 0];
+    }
+    // View still switches body parts on tap. Only a deliberate hold
+    // that starts AND stays beside the spare can use it.
+    const view = 1 << 8;
+    if (edges & view && canRefuel(getGame())) viewTime = 0;
+    if (viewTime !== null) {
+      if (!(bits & view)) {
+        if (viewTime < 0.5) pressed.part = 1;
+        viewTime = null;
+      } else {
+        consumed |= view;
+        if (!canRefuel(getGame())) viewTime = null;
+        else if ((viewTime += dt) >= 0.5) {
+          pressed.refuel = true;
+          viewTime = null;
+        }
+      }
     }
     for (let i in map) {
       const code = "pad" + i,

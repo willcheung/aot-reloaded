@@ -89,6 +89,11 @@ async function check(browser, { width, height, night = false, device = "mouse", 
   };
   const controls = {
     hook,
+    async dive(on) {
+      if (pad) await press(11, on);
+      else if (phone) await (on ? touch.touch(31, "#tDive") : touch.release(31));
+      else await key[on ? "down" : "up"]("x");
+    },
     async move(on) {
       if (pad) {
         forward = on ? -1 : 0;
@@ -281,9 +286,56 @@ async function check(browser, { width, height, night = false, device = "mouse", 
     await click("#resume");
     assert.equal((await status()).score, 0);
     await lock(true);
-    await frame(419, 80);
+    // Losing the last support must play out in the game, with pause
+    // still available, before the result screen takes the camera.
+    // At this angle the bell swings across the lens. A pose test alone
+    // can't detect the bronze rim painting over the entire scout.
+    await frame(298, 80);
+    await snap("last-stand");
+    const pixels = await require("sharp")(await p.screenshot())
+      .removeAlpha()
+      .resize(120, 68)
+      .extract({ left: 30, top: 18, width: 60, height: 32 })
+      .raw()
+      .toBuffer();
+    let bronze = 0;
+    for (let i = 0; i < pixels.length; i += 3) {
+      const r = pixels[i],
+        g = pixels[i + 1],
+        b = pixels[i + 2];
+      if (r > 155 && r > g * 1.45 && g > b * 1.52) bronze++;
+    }
+    assert.ok(bronze < 60 * 32 * 0.25, "swinging bell obscured the scout before the breach");
+    assert.ok(
+      await p.evaluate(() => {
+        for (let i = 0; i < 121; i++) {
+          window.advance(1, 80);
+          if (document.querySelector("#hud.breached")) return true;
+        }
+        return false;
+      }),
+    );
+    assert.equal(await label("integrity"), "0");
+    assert.equal((await status()).screen, "play");
+    await frame(9, 60);
+    await snap("release");
+    await key.press("p");
+    await lock(false);
+    await frame(45, 80);
+    assert.equal((await status()).heading, "Paused");
+    await click("#resume");
+    await frame(19, 60);
+    assert.equal((await status()).screen, "play");
+    await snap("fallen");
+    await frame(13, 60);
     await lock(false);
     assert.equal((await status()).heading, "Bell lost");
+    await click("#resume");
+    await frame(2);
+    assert.equal(await label("integrity"), "100");
+    assert.ok(await p.isVisible("#defense"));
+    assert.equal(await p.locator("#hud.breached").count(), 0);
+    await key.press("p");
     await click("#quit");
     await click("#hunt");
     await click("#start");

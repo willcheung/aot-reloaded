@@ -63,7 +63,7 @@ test("damage belongs to a single run, respects structural thresholds, and reache
   close(other.surface(b.x, b.z), top);
   close(surface(b.x, b.z), top);
   assert.equal(a.version, 3);
-  for (const original of blocks.filter((b) => b.platform || b.tower)) {
+  for (const original of blocks.filter((b) => b.platform)) {
     assert.equal(a.hit(original, hook, normal, 9999), 0);
   }
   const arena = new District(true);
@@ -168,7 +168,7 @@ test("the same release lands in the same place at 30, 60 and 144 frames per seco
   assert.deepEqual(run(144), base);
 });
 
-test("one release can settle on a broken roof, brace against a tower, or lie in an intact open street", () => {
+test("one release can settle on a broken roof, break a bell tower, or lie in an intact open street", () => {
   const [roof, tower, street] = [0, 1, 2].map((site) => fallStudy(stage(0, site, 5.26)));
   const b = roof.falls[0];
   const damaged = [...roof.district.changed.values()][0];
@@ -177,7 +177,9 @@ test("one release can settle on a broken roof, brace against a tower, or lie in 
   assert.ok(b.legs.every((s) => s.toe.p.y - s.toe.r < 0.05));
   const wall = tower.falls[0];
   assert.ok([...wall.supports].some((s) => s.tower));
-  assert.equal(tower.district.changed.size, 0);
+  const [belfry] = tower.district.changed.values();
+  assert.ok(belfry.tower && belfry.stage === 3 && belfry.course === 2);
+  assert.equal(belfry.rise, 0);
   assert.ok(wall.head.p.y > wall.hip.p.y + 4);
   assert.ok(street.falls[0].chest.p.y < 3);
   assert.equal(street.district.changed.size, 0);

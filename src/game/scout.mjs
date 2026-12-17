@@ -8,6 +8,9 @@ import { absorb, balance, loseBalance, resetBalance, pilotMotion } from "../anim
 import {
   blendTraversal,
   breakLine,
+  dashGas,
+  runGear,
+  spendGas,
   flightCeiling,
   resetTraversal,
   startSlide,
@@ -38,7 +41,6 @@ export function pilot() {
     lookHold: 0,
     health: 100,
     gas: 100,
-    tired: false,
     ground: true,
     floor: launch.y,
     invuln: 0,
@@ -464,7 +466,6 @@ function steer(g, input, dt) {
         vel.copy(facing(e.yaw - pi * 0.647 * pass.dir)).multiplyScalar(23.2);
         vel.y = 10.3;
       }
-      if (!pass.zone) p.gas = min(100, p.gas + (g.swarm ? (pass.crit ? 16 : 5) : 23));
       p.pass = null;
       if (pass.zone) hitPart(g, pass);
       else g.critical(pass.crit, pass.speed);
@@ -481,7 +482,7 @@ function steer(g, input, dt) {
   const f = new V(sin(p.view), 0, -cos(p.view)),
     r = new V(-f.z, 0, f.x);
   const move = f.clone().multiplyScalar(input.z).addScaledVector(r, input.x).clampLength(0, 1);
-  if (input.dash && !p.stun && !p.cd && p.gas >= 13) {
+  if (input.dash && !p.stun && !p.cd && p.gas >= dashGas) {
     const directed = move.lengthSq() > 0.25;
     const assisted = g.trial && !directed && input.hook;
     const vec = assisted
@@ -495,7 +496,6 @@ function steer(g, input, dt) {
     p.dash = 0.173;
     p.cd = 0.89;
     p.boost = 0.31;
-    p.gas -= 13;
     // A neutral dodge on a taut rear line follows the arc under tension.
     // A straight burst here can overshoot a small target by a full orbit.
     // Explicit directional dashes keep their full travel.
@@ -516,10 +516,11 @@ function steer(g, input, dt) {
       vel.lerp(vec.multiplyScalar(40), 0.81);
       if (p.ground || tilt > -0.12) vel.y = max(vel.y, 6.8);
     }
+    spendGas(g, dashGas);
     g.emit("dash", pos);
   }
   takeOff(g, input, dt);
-  const canHook = p.grip === 0 && !p.stun && !p.tired;
+  const canHook = p.grip === 0 && !p.stun && p.gas > 0;
   const cable =
     canHook && (g.trial ? input.hook : e.hp > 0 && ((input.hook && p.hooked === e) || p.queue || p.assist));
   pinLine(g, input, canHook);
@@ -555,17 +556,7 @@ function steer(g, input, dt) {
   }
   if (!p.cable || p.stun) vel.y -= 23 * dt;
   trimFlight(p, dt);
-  if ((p.cable && !p.dash) || p.jet) {
-    const drain = (p.cable ? (p.cable === "roof" ? 8 : 9.35) : 0) + (p.jet ? 17 : 0);
-    p.gas = max(0, p.gas - dt * drain * (1 - 0.25 * (g.swarm?.ranks[1] || 0)));
-    if (!p.gas) {
-      p.tired = true;
-      breakLine(p);
-      p.jet = false;
-      g.emit("empty");
-    }
-  } else p.gas = min(100, p.gas + dt * (p.ground ? 34 : 22));
-  if (p.gas > 26) p.tired = false;
+  runGear(g, dt);
   vel.clampLength(0, p.dash ? 60 : 51);
   collision(g, p, e, dt);
   let speed = vel.length();

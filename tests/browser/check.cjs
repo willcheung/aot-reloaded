@@ -82,12 +82,14 @@ async function hunt(browser, night) {
   await key.down("Space");
   await frame(8, 55);
   assert.equal((await status()).lock, "Grappled");
+  const tank = () => p.locator("#gasBar").evaluate((el) => 100 * parseFloat(el.style.transform.slice(7)));
+  const beforeDash = await tank();
   await key.up("Space");
   await frame(2, 50);
   assert.equal((await status()).lock, "Tracking");
   await key.press("Shift");
   await frame();
-  assert.ok(+(await status()).gas < 90);
+  assert.ok(Math.abs(beforeDash - (await tank()) - 0.5) < 0.0002);
   await key.press("p");
   await click("#restart");
   // After Restart the pointer is captured. Moving to a fixed screen

@@ -73,6 +73,7 @@ async function phone(browser, width, height) {
       const next = await waitOpening(1000 / 15, {
         hook: (on) => (on ? touch(0, "#tHook") : release(0)),
         move,
+        dive: (on) => (on ? touch(31, "#tDive") : release(31)),
       });
       if (next === "dodge") {
         await touch(1, "#tDash");

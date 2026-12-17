@@ -1,43 +1,78 @@
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { bell } from "../game/swarm.mjs";
+import { bell, framePieces } from "./gantry.mjs";
+import { foregroundClearance } from "../render/lens.js";
 import { textures } from "../render/assets.js";
 import { pi } from "../shared.mjs";
 
 // A swinging bronze bell gives the defense point a silhouette above the roofs.
-export function belfry(scene) {
-  const stand = new T.Group(),
-    chime = new T.Group();
+export function belfry(scene, sight) {
+  const stand = new T.Group();
   stand.position.copy(bell);
-  stand.add(chime);
   stand.visible = false;
   scene.add(stand);
-  const wood = [],
-    iron = [],
-    bronze = [];
-  const timber = (bucket, x, y, z, w, h, d, angle = 0, tilt = 0) => {
-    const box = new T.BoxGeometry(w, h, d);
-    if (bucket === wood) {
-      const uv = box.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.53 + uv.getX(i) * 0.41, 0.07 + uv.getY(i) * 0.34);
+  const wood = new T.MeshStandardMaterial({
+    map: textures.market,
+    bumpMap: textures.market,
+    bumpScale: 0.044,
+    color: 0xe2ceb6,
+    roughness: 0.91,
+  });
+  const iron = new T.MeshStandardMaterial({ color: 0x37352f, metalness: 0.45, roughness: 0.54 });
+  const bronze = [];
+  // Each beam has its own pivot. Plates, ties and bolts stay fastened
+  // when its physics body comes loose.
+  const pieces = framePieces.map(({ id, w, h, d }) => {
+    const group = new T.Group();
+    stand.add(group);
+    if (id === "bell") return group;
+    const block = new T.BoxGeometry(w, h, d);
+    const uv = block.attributes.uv;
+    const horizontal = id === "lintel" || id === "foot";
+    for (let i = 0; i < uv.count; i++) {
+      const u = uv.getX(i),
+        v = uv.getY(i);
+      uv.setXY(i, 0.073 + (horizontal ? v : u) * 0.056, 0.516 + (horizontal ? u : v) * 0.462);
     }
-    bucket.push(box.rotateX(tilt).rotateZ(angle).translate(x, y, z));
-  };
-  for (const i of [-1, 1]) {
-    timber(wood, i * 2.52, -0.19, 0, 0.61, 5.33, 0.68);
-    timber(wood, i * 2.52, -2.65, 0, 0.86, 0.41, 4.65);
-    timber(wood, i * 2, 1.45, 0, 0.33, 1.93, 0.35, i * 0.71);
-    for (const y of [-2.21, 0.24, 1.91]) timber(iron, i * 2.52, y, 0, 0.679, 0.14, 0.716);
-    for (const d of [-1, 1]) {
-      timber(wood, i * 2.52, -0.78, d, 0.38, 4.18, 0.4, 0, -d * 0.52);
-      timber(iron, i * 2.52, -2.64, d * 1.72, 0.91, 0.44, 0.16);
-      for (const y of [-2.21, 0.24, 1.91]) {
-        iron.push(new T.SphereGeometry(0.091, 8, 6).translate(i * 2.52, y, d * 0.39));
+    const bar = new T.Mesh(block, wood);
+    bar.castShadow = bar.receiveShadow = true;
+    group.add(bar);
+    if (id === "stump") {
+      const splinters = [];
+      for (let j = 0; j < 13; j++) {
+        const split = new T.ConeGeometry(0.07, 0.16 + 0.38 * Math.sin(13 * j) ** 2, 4).toNonIndexed();
+        split
+          .rotateX(Math.sin(j) * 0.32)
+          .translate(0.19 * Math.cos(11 * j), h * 0.5, 0.23 * Math.sin(11 * j));
+        splinters.push(split);
+      }
+      const exposed = new T.Mesh(
+        mergeGeometries(splinters),
+        new T.MeshStandardMaterial({ color: 0xd3a572, roughness: 1, flatShading: true }),
+      );
+      exposed.name = "splinters";
+      group.add(exposed);
+    }
+    const fittings = [];
+    if (id === "foot") {
+      for (const side of [-1, 1])
+        fittings.push(new T.BoxGeometry(0.91, 0.45, 0.16).translate(0, 0, side * 1.72));
+    } else if (id === "lintel") {
+      fittings.push(new T.BoxGeometry(5, 0.23, 0.26).translate(0, -0.44, 0));
+      for (const side of [-1, 1])
+        fittings.push(new T.BoxGeometry(0.28, 0.72, 0.78).translate(2.51 * side, 0, 0));
+    } else {
+      for (const y of id === "post" ? [-1.74, 0.265, 1.81] : id === "stump" ? [0] : [-h * 0.37, h * 0.37]) {
+        fittings.push(new T.BoxGeometry(w + 0.05, 0.14, d + 0.04).translate(0, y, 0));
+        for (const s of [-1, 1])
+          fittings.push(new T.SphereGeometry(0.073, 6, 4).translate(0, y, s * (d / 2 + 0.04)));
       }
     }
-  }
-  timber(wood, 0, 2.21, 0, 6.55, 0.66, 0.73);
-  timber(iron, 0, 1.76, 0, 5, 0.22, 0.26);
+    const ties = new T.Mesh(mergeGeometries(fittings), iron);
+    ties.castShadow = ties.receiveShadow = true;
+    group.add(ties);
+    return group;
+  });
   // Both sides of the lip are profiled so it reads correctly from the street.
   const profile = [
     [0, 1.57],
@@ -59,7 +94,7 @@ export function belfry(scene) {
   ];
   bronze.push(
     new T.LatheGeometry(
-      profile.map(([x, y]) => new T.Vector2(x, y)),
+      profile.reverse().map(([x, y]) => new T.Vector2(x, y)),
       64,
     ).toNonIndexed(),
   );
@@ -92,21 +127,37 @@ export function belfry(scene) {
     bumpScale: 0.026,
     emissive: 0xa83a0c,
   });
-  for (const [group, parts, material] of [
-    [stand, wood, new T.MeshStandardMaterial({ map: textures.masonry, color: 0x75543d, roughness: 0.92 })],
-    [stand, iron, new T.MeshStandardMaterial({ color: 0x302e29, metalness: 0.46, roughness: 0.59 })],
-    [chime, bronze, clapper],
-  ]) {
-    const mesh = new T.Mesh(mergeGeometries(parts), material);
-    mesh.receiveShadow = mesh.castShadow = true;
-    group.add(mesh);
-  }
+  // Trunnion and crown straps fill the suspension gap. They rotate
+  // with the bell and separate cleanly from the beam on release.
+  bronze.push(
+    new T.CylinderGeometry(0.14, 0.18, 0.94, 12)
+      .rotateZ(pi / 2)
+      .translate(0, 1.65, 0)
+      .toNonIndexed(),
+  );
+  for (const side of [-1, 1])
+    bronze.push(new T.BoxGeometry(0.13, 0.27, 0.18).translate(side * 0.29, 1.6, 0).toNonIndexed());
+  for (const material of [wood, iron, clapper]) foregroundClearance(material, sight, 2.7);
+  const instrument = new T.Mesh(mergeGeometries(bronze), clapper);
+  instrument.castShadow = instrument.receiveShadow = true;
+  pieces.at(-1).add(instrument);
   return (g, still) => {
     stand.visible = !!g?.swarm;
     if (!stand.visible) return;
     const s = g.swarm;
     const heat = Math.min(1, 0.67 * s.alarm + 0.32 * (1 - s.strength * 0.01));
-    chime.rotation.x = still ? 0 : (0.07 + 0.6 * heat) * Math.sin(g.time * 4.41);
-    clapper.emissiveIntensity = 0.14 + heat * 0.97;
+    clapper.emissiveIntensity = s.failure ? 0.03 : 0.14 + heat * 0.97;
+    for (const [i, object] of pieces.entries()) {
+      const body = s.gantry.bodies[i];
+      if (framePieces[i].id === "stump")
+        object.getObjectByName("splinters").visible = !!s.gantry.bodies.at(-1).mass;
+      if (still && !body.mass && framePieces[i].id === "bell") {
+        object.position.set(0, 0, 0);
+        object.quaternion.identity();
+      } else {
+        object.position.copy(body.position);
+        object.quaternion.copy(body.quaternion);
+      }
+    }
   };
 }

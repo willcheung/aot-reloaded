@@ -27,7 +27,7 @@ To explore the poses from another angle, open either game, press **I**, then **6
 - The spine example in [Animation Mentor’s guide to overlapping action](https://www.animationmentor.com/blog/follow-through-and-overlapping-action-the-12-basic-principles-of-animation/) informed the staggered timing of the pelvis, chest, head and hands. The scarf uses the last few changes of velocity and bends around the shoulders.
 - Helen Bayne’s [Vaulting Into History](https://www.helenbayne.com/post/olympics-gymnastics) describes how different body shapes and unequal arm positions affect rotation. The game uses a changing axis, different timings for the two legs and a visible opening at the exit.
 - The [Plus Maths explanation of rotation in gymnastics](https://plus.maths.org/simone-biles) informed the speed curve. A compact shape rotates faster. I estimated the moving rig’s inertia around the spin axis and fitted the resulting curve to one turn for Vault and two for Cyclone.
-- [PlatinumGames’ animation team](https://www.platinumgames.com/official-blog/article/8997) describes fitting expressive animation into the available frames. AoT Evolution preserves the original move windows, gas costs, control bindings and cooldowns. A small path adjustment over the low Jaw Titan lets the animation reach the moving target without a sudden sideways correction.
+- [PlatinumGames’ animation team](https://www.platinumgames.com/official-blog/article/8997) describes fitting expressive animation into the available frames. AoT Evolution preserves the original move windows, control bindings and cooldowns. A small path adjustment over the low Jaw Titan lets the animation reach the moving target without a sudden sideways correction.
 
 ## How the comparison was made
 

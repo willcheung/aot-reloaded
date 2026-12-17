@@ -1,6 +1,7 @@
 import { V, pi, sat, clamp, lerp, deltaAngle, decay, smooth } from "../shared.mjs";
 import { horizontal, facing } from "../characters/giant.mjs";
 import { riseTime } from "../animation/recovery.mjs";
+import { bell } from "../world/gantry.mjs";
 import { shiftTiming } from "../game/shift.mjs";
 import { clearLane, downed } from "../game/zones.mjs";
 const { sin, cos, min, max, abs, atan2 } = Math;
@@ -688,6 +689,29 @@ export function cameraRig(cam) {
     update(g, still = false) {
       const dt = clamp(g.total - last, 0, 0.125);
       last = g.total;
+      if (g.swarm?.failure) {
+        // A cut from behind the terrace avoids pulling the camera through
+        // the entire city when the last hit occurs off screen.
+        const t = still ? 0 : smooth(g.swarm.failure / 1.58);
+        const b = g.swarm.gantry.bodies.at(-1).position;
+        const follow = smooth((g.swarm.failure - 0.48) / 0.77);
+        const reach = Math.max(1, 0.99 / cam.aspect);
+        cam.position.set(
+          bell.x + (3.4 + t * 1.36) * reach,
+          bell.y + 1.37 + t * 1.86,
+          bell.z + (9.2 + 0.51 * t) * reach + max(0, b.z) * follow * 0.78,
+        );
+        cam.up.copy(UP);
+        cam.lookAt(
+          bell.x + b.x * follow * 0.6,
+          bell.y - 0.28 - t * 0.61 + min(0, b.y + 1.02) * follow * 0.66,
+          bell.z + b.z * follow * 0.65,
+        );
+        cam.fov = 46;
+        cam.updateProjectionMatrix();
+        cam.updateMatrixWorld();
+        return;
+      }
       const shift = g.swarm?.shift;
       const shot = shift?.age >= shiftTiming.appear;
       if (shot) shiftShot(g.district, shift, still);

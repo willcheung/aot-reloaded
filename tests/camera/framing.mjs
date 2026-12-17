@@ -35,7 +35,11 @@ for (let aspect of [16 / 9, 390 / 844]) {
         while (!g.result && g.total < 190) {
           const cutToNextWave = !!g.swarm?.interlude;
           if (cutToNextWave) {
-            resupply(g, g.swarm.wave === 1 ? 1 : 2);
+            // A physical brace can redirect a flank pass and cost the bell
+            // another hit. Take a repair before the boss if the crew can
+            // recover at least 20 points, otherwise pick Aftershock.
+            const choice = g.swarm.wave === 1 ? 1 : g.swarm.strength <= 80 ? 0 : 2;
+            assert.ok(resupply(g, choice));
             rig.reset();
           }
           // A second attacker can be closer to striking than the selected

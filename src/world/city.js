@@ -1,4 +1,7 @@
+import { foregroundClearance } from "../render/lens.js";
 import { trees, plant, stemRadius, parapets, scatterStones } from "./grove.mjs";
+import { towerParts, stoneColors } from "./tower.mjs";
+import { towerArt } from "../render/tower-art.js";
 import { damagedStreets } from "./ruins.js";
 import { frontage, streetlife, moveCargo } from "./streetlife.js";
 import * as T from "three";
@@ -11,34 +14,7 @@ const wood = 0x584541,
   dark = 0x3e3533,
   limestone = 0xc4b6a2,
   lead = 0x586269,
-  brick = 0x914c36,
-  bronze = 0xb88850;
-// Street canopies use crossing cards. Treat branches between the lens
-// and the scout as foreground, retaining the silhouette at the edges.
-// The trunk, physical contacts and the shadow pass are unchanged.
-function canopyClearance(material, sight) {
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.scoutSight = { value: sight };
-    shader.fragmentShader =
-      "uniform vec3 scoutSight;\n" +
-      shader.fragmentShader.replace(
-        "#include <alphatest_fragment>",
-        `#include <alphatest_fragment>
-       float reach = -scoutSight.z;
-       if (reach > 0. && vViewPosition.z < reach) {
-         float z = vViewPosition.z;
-         float t = z/reach;
-         vec3 separation = vViewPosition + t*scoutSight;
-         float r = length(separation.xy * vec2(1.,.69));
-         float aperture = 1.-smoothstep(.52+.35*t,1.14+1.3*t,r);
-         float nearBranch = 1.-smoothstep(.92,3.84,z);
-         float cut = max(nearBranch,aperture)*(1.-smoothstep(.95,1.,t));
-         float pattern = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-         if (cut>pattern) discard;
-       }`,
-      );
-  };
-}
+  brick = 0x914c36;
 export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new V()) {
   let rand = random(arena ? 131113 : 173548418);
   const list = new Map(),
@@ -83,8 +59,7 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
   const roof = tile(0),
     wall = tile(1),
     paving = tile(2),
-    spireBase = tile(3),
-    top = tile(1, atlas, new T.CylinderGeometry(1, 1, 1, 16));
+    spireBase = tile(3);
   const ledge = (...a) => instance(wall, ...a),
     road = (...a) => instance(paving, ...a);
   const wedge = new T.BufferGeometry();
@@ -214,30 +189,18 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
     }
     part = "";
   }
-  function church({ x, z, h, rise }) {
-    for (let i = 0; i < 3; i++)
-      instance(i === 1 ? wall : spireBase, 0xe6ded0, x, (h * (i + 0.5)) / 3, z, 8.2, h / 3, 8.2);
-    for (let i of [0.05, 0.32, 0.67, 0.985]) {
-      ledge(0xcebbb4, x, h * i, z, 8.9, 0.61, 8.9);
-      box(dark, x, h * i - 0.42, z, 8.79, 0.24, 8.79);
-    }
-    for (let a of [-1, 1])
-      for (let b of [-1, 1]) {
-        let u = x + 4.04 * a,
-          v = z + 4.04 * b;
-        ledge(0xe5d6c3, u, h * 0.5, v, 0.88, h, 0.88);
-        ledge(0xe5d6c3, u, h + 1.25, v, 1.15, 2.5, 1.15);
-        instance(spire, lead, u, h + 4.5, v, 1.07, 4.6, 1.07);
-      }
-    instance(top, 0xbeab97, x, h + 0.54, z, 4.3, 1.12, 4.3);
-    instance(spire, 0x43575e, x, h + rise / 2 + 1, z, 4.75, rise, 4.75);
-    instance(cyl, bronze, x, h + rise + 0.99, z, 0.099, 4.61, 0.099);
-    instance(stone, bronze, x, h + rise + 0.9, z, 0.48, 0.49, 0.48);
-    for (let side of [-1, 1]) {
-      let y = h * 0.75;
-      box(wood, x, y, z + side * 4.52, 6.34, 0.143, 0.159);
-      for (let s of [-1, 1]) flags.push({ x: x + s * 2.65, z: z + side * 4.51, y, w: 1.16, h: 8.2 });
-    }
+  const kit = towerArt();
+  function church(b) {
+    owner = b;
+    const y = towerParts(b, (tier, kind, x, py, z, w, h, d, yaw) => {
+      part = tier;
+      instance(kit[kind], stoneColors[kind], x, py, z, w, h, d, 0, yaw);
+    });
+    for (const side of [-1, 1])
+      for (const s of [-1, 1])
+        flags.push({ owner: b, x: b.x + s * 2.65, z: b.z + side * (b.d / 2 + 0.18), y, w: 1.16, h: 8.2 });
+    owner = null;
+    part = "";
   }
   function terrace() {
     let x = 0,
@@ -368,7 +331,7 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
       side: T.DoubleSide,
       roughness: 1,
     });
-    if (!arena) canopyClearance(g.userData.paint, sight);
+    if (!arena) foregroundClearance(g.userData.paint, sight);
     for (const tree of grove) {
       if (tree.t !== t) continue;
       const { x, z, h } = tree;
@@ -416,7 +379,7 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
     m.receiveShadow = true;
     scene.add(m);
   }
-  const repair = arena ? null : damagedStreets(scene, pieces, facades);
+  const repair = damagedStreets(scene, pieces, facades);
   const stemMatrix = new T.Matrix4(),
     shift = new T.Matrix4(),
     hinge = new T.Matrix4(),

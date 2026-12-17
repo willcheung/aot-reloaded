@@ -335,7 +335,7 @@ test("a press held through a kill never jumps to a newly selected Titan", () => 
 });
 
 // Regression: ISSUE-003 — holding E used to fire at ridge after ridge.
-// Jump, press once in midair and leave it down long enough for gas to refill.
+// Jump, press once in midair and leave it down through the landing.
 for (const forest of [false, true]) {
   for (const keys of [{ right: true }, { left: true }, { left: true, right: true }]) {
     test(
@@ -348,6 +348,7 @@ for (const forest of [false, true]) {
             { p } = g;
           g.step(0.3, { jump: true });
           assert.ok(!p.ground);
+          let coastGas;
           let attached = false,
             landed = false,
             release = false,
@@ -361,6 +362,7 @@ for (const forest of [false, true]) {
               attached = true;
             } else if (attached && !release) {
               release = true;
+              coastGas = p.gas;
               coast = Math.hypot(p.vel.x, p.vel.z);
             }
             if (release && p.ground) landed = true;
@@ -372,7 +374,8 @@ for (const forest of [false, true]) {
             [+!!keys.left, +!!keys.right],
           );
           assert.equal(p.cable, "");
-          assert.equal(p.gas, 100);
+          assert.ok(coastGas < 100);
+          assert.equal(p.gas, coastGas);
         }
       },
     );

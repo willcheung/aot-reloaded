@@ -91,7 +91,7 @@ async function build() {
     assetNames: "assets/[name]-[hash]",
     entryNames: "assets/[name]-[hash]",
     outdir: output,
-    loader: { ".png": web ? "file" : "dataurl", ".mp3": web ? "file" : "binary" },
+    loader: { ".s16le": "binary", ".png": web ? "file" : "dataurl", ".mp3": web ? "file" : "binary" },
     plugins: [assets],
     minify: true,
     write: false,

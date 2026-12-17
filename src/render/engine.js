@@ -25,9 +25,10 @@ import { roster } from "../characters/blueprints.mjs";
 import { launch } from "../world/ward.mjs";
 import { startPoint, clearingStart } from "../world/woodland.mjs";
 import { pacePilot } from "./ghost.js";
+import { canister } from "../world/canister.js";
 import { belfry } from "../world/belfry.js";
 import { shiftTiming, shiftPose } from "../game/shift.mjs";
-export function viewport(canvas) {
+export function viewport(canvas, playSound) {
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -68,11 +69,15 @@ export function viewport(canvas) {
   hero.root.position.copy(launch);
   scene.add(hero.root);
   const castCache = {};
-  const tower = belfry(scene);
+  const tower = belfry(scene, world.sight);
+  const spare = canister(scene);
   let foe;
   const camera = cameraRig(cam),
     fx = effects(scene),
-    fragments = debris(scene);
+    fragments = debris(scene, (at, speed) => {
+      const strength = Math.min(1, 0.48 + speed / 24);
+      playSound?.("bellDrop", { gain: strength / (1 + cam.position.distanceTo(at) * 0.018) });
+    });
   let flash = 0,
     hurt = 0,
     last = 0,
@@ -127,6 +132,7 @@ export function viewport(canvas) {
     demo = null;
     inspectionLight.visible = false;
     tower(null);
+    spare(null);
     if (playing) {
       previewForge(null);
       resetCast();
@@ -229,6 +235,7 @@ export function viewport(canvas) {
     } else if (e?.hp && !e.fall) sync(a, e, t);
     for (const { e: body } of g.falls) if (body.id !== "rider") sync(model(body.id, body.slot), body, t);
     tower(g, still);
+    spare(studyView ? null : g.district.supply);
     let actor = hero;
     const shift = g.swarm?.shift;
     if (g.down) {
@@ -360,12 +367,13 @@ export function viewport(canvas) {
       g.forest,
     );
     fx.draw(g, cam, hero, !!inspection);
-    if (!you && !inspection && !g.down && !shift) {
+    if (!you && !inspection && !g.down && !shift && !g.swarm?.failure) {
       sight.copy(p.pos);
       sight.y += 0.99 - p.slide * 0.34;
       sight.applyMatrix4(cam.matrixWorldInverse);
     }
     const marked =
+      !g.swarm?.failure &&
       !you &&
       !inspection &&
       !g.down &&
@@ -417,6 +425,7 @@ export function viewport(canvas) {
         fx.clear();
         props(null);
         tower(null);
+        spare(null);
         hero.root.visible = true;
         hero.root.position.copy(launch);
         hero.root.rotation.set(0, 0, 0);
@@ -452,6 +461,7 @@ export function viewport(canvas) {
       fx.clear();
       hero.root.visible = false;
       tower(null);
+      spare(null);
     }
     if (stage.mode === 4) {
       fallView = true;

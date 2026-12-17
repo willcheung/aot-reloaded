@@ -2,6 +2,7 @@ import { breakLine } from "./traversal.mjs";
 import { resetBalance } from "../animation/acrobatics.mjs";
 import { resetMoves, transferCut } from "./skills.mjs";
 import { V, clamp, lerp, decay, deltaAngle } from "../shared.mjs";
+import { bell, makeGantry, stepBell, strikeBell, repairBell } from "../world/gantry.mjs";
 import { launch } from "../world/ward.mjs";
 import {
   advanceGiant,
@@ -62,7 +63,7 @@ const waves = [
   ],
 ];
 export const quota = waves.reduce((total, w) => total + w.length, 1);
-export const bell = new V(0, launch.y + 2.85, 68);
+export { bell };
 export const stores = [
   { title: "Repair crew", detail: "Restore 35 bell and 40 health. Block the next bell hit." },
   { title: "Tailwind", detail: "Reel in 25% faster and use 25% less gas." },
@@ -70,9 +71,13 @@ export const stores = [
 ];
 
 export function setupSwarm(g) {
+  const gantry = makeGantry();
+  g.district.bellFrame = gantry;
   g.swarm = {
     wave: 0,
     strength: 100,
+    gantry,
+    failure: 0,
     units: [],
     captain: null,
     alive: 0,
@@ -105,8 +110,7 @@ function sendWave(g) {
   p.pos.copy(launch);
   resetMoves(p);
   p.vel.set(0, 0, 0);
-  p.gas = 100;
-  p.tired = p.ready = p.precision = false;
+  p.ready = p.precision = false;
   p.ground = true;
   breakLine(p);
   p.sideKeys = 0;
@@ -151,6 +155,7 @@ export function resupply(g, choice) {
   if (choice === 0) {
     s.shield++;
     s.strength = Math.min(100, s.strength + 35);
+    repairBell(s);
     g.p.health = Math.min(100, g.p.health + 40);
   }
   sendWave(g);
@@ -248,6 +253,7 @@ function settleHit(g, e) {
     s.strength = Math.max(0, s.strength - harm);
     s.hits++;
     s.alarm = 1;
+    strikeBell(g);
     g.emit("breach", e.target, harm);
     return;
   }
@@ -324,9 +330,9 @@ export function advanceSwarm(g, dt) {
   for (const e of s.units) {
     if (e.normal) normal(g, e, dt);
     else oppose(g, dt, e);
-    if (g.result) break;
+    if (g.result || s.failure) break;
   }
-  if (!s.strength) g.end("breached");
+  stepBell(g, dt);
 }
 export function fastestThreat(g) {
   if (!g.swarm) return g.e;

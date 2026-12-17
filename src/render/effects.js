@@ -423,6 +423,10 @@ export function effects(host) {
       spawn(pt, t, 12, "dust", 0.88);
     }
     if (type === "ice" && k.data) forge.event(k, t);
+    if (type === "splinter" || type === "bellDrop") {
+      spawn(pt, t, number === 1 ? 8 : 27, "dust", number === 1 ? 0.6 : 1.14);
+      if (type === "bellDrop") spawn(pt, t, 9, "spark", 0.62);
+    }
     if (type === "breach") {
       spawn(pt, t, 18, "rock", 1.79);
       spawn(pt, t, 25, "dust", 1.63);

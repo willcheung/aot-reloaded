@@ -10,7 +10,7 @@ Play as Mikasa Ackerman. Defend the bell in Vesper Ward, hunt seven Titans or ra
 
 Choose **Scout hunt → Elderwood → Daylight** for an untimed run. Pick a portrait to choose your first opponent.
 
-1. Aim at a Titan until the ring turns gold, then hold **Space**. Steer past a shoulder with **A** or **D**. Release to coast and refill gas.
+1. Aim at a Titan until the ring turns gold, then hold **Space**. Steer past a shoulder with **A** or **D**. Release to coast and save gas. There’s one spare per run. Follow the gas marker, land beside the canister and press **B** to refill.
 2. Click or press **J** when the nape cue turns **blue**. Aim for the star for a perfect cut. Stay hooked to make another pass.
 3. If a hand covers the nape, press **T** to target that arm. Break the guard, then swing back behind the neck. Only nape hits take away health.
 

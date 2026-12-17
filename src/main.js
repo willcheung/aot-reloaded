@@ -500,7 +500,7 @@ function guide() {
     ? "Close the gap and chain three punches. Use " +
       a.move.toLowerCase() +
       " when your special is ready. Guard softens a hit. A well-timed dash avoids it."
-    : "Strike on blue. Hit a leg to topple a Titan, the guarding arm to open its nape, or the face to daze it. Only nape strikes remove HP.";
+    : "Strike on blue. Hit a leg to topple, the arm to break guard or the face to daze. Only the nape loses HP.";
   let list = touch
     ? clash
       ? [
@@ -517,10 +517,10 @@ function guide() {
             prefs.grappleAssist ? "Hold to reel in. Release to coast" : "Hold to hook the surface in sight",
           ],
           ["Strike", "Tap on blue"],
-          ["Swing", "Hold to hook scenery on your left"],
+          ["Swing", "Hook scenery to the left"],
           ["Dash", "Dodge or boost"],
-          ["Jump", "Hold to fly up, tap near a wall to rebound"],
-          ["Dive", "Hold through landing to slide"],
+          ["Jump", "Hold to rise, tap to wall kick"],
+          ["Dive", "Hold to slide on landing"],
         ]
     : clash
       ? [
@@ -639,12 +639,14 @@ function guide() {
     const pad = inputs.usingPad();
     for (const [i, move] of moves.entries()) {
       const label = pad ? move.pad + " · " : touch ? "" : i + 1 + " · ";
-      list.push([label + move.name, move.detail]);
+      list.push([label + move.name, move.detail + "  ·  " + move.gas + " gas"]);
     }
     $("tip").textContent += " Tap a move to reel in or cancel.";
   }
   if (!clash && touch && !inputs.usingPad())
     list.push(["Swipe", run?.p.free ? "Aim the camera" : "Look around until you release"]);
+  if (!clash)
+    list.push([inputs.usingPad() ? "Hold View" : touch ? "Refill gas" : "B", "Use the spare at the marker"]);
   let root = $("bindings");
   root.replaceChildren();
   for (let [k, v] of list) {
@@ -659,10 +661,18 @@ function guide() {
     : "Gold ring for a Titan, cyan diamond for scenery. Release to coast. Press again for a new line. Dodge on red.";
   if (mode.mode === "swarm")
     $("tip2").textContent =
-      "Two ✦ cuts per wave earn 8 bell strength and 475 points. Shift at 12 charges to cast your drawing or Starfall. ✦ counts twice.";
+      "Two ✦ cuts per wave repair 8 bell and earn 475 points. Shift at 12 charges. ✦ counts twice.";
   if (mode.mode === "trial")
     $("tip2").textContent =
       "Beat 30 seconds for bronze, 22 for silver and 18 for gold. Nightfall has smaller rings and its own record.";
+  if (!clash && !forge)
+    $("tip2").textContent +=
+      " One gas refill " +
+      (mode.mode === "trial"
+        ? "below gate 10."
+        : inGlade()
+          ? "in the starting clearing."
+          : "below the launch roof.");
   if (forge) {
     $("tip").textContent =
       "Raise a spire, trap your rival in winding briars, build a shield or call down a crystal storm. You can also draw a shape of your own.";
@@ -1050,7 +1060,7 @@ async function start() {
   if (prefs.music && !muted) prepareScore();
   body.classList.toggle("touch", touch);
   await loadTextures((q) => ($("loadFill").style.width = q * 100 + "%"));
-  world = viewport(canvas);
+  world = viewport(canvas, sound);
   initMenu();
   inputs = controller({
     canvas,
@@ -1062,6 +1072,7 @@ async function start() {
     interact: listen,
     getGame: () => run,
     toggleGrapple,
+    toggleFreeLook,
     padChanged,
     padMenu,
   });

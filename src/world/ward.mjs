@@ -220,7 +220,7 @@ export function tether(p, yaw, pitch, side, district) {
   return best;
 }
 
-// The shared street plan is immutable. A run only owns the houses it has hit.
+// The shared street plan is immutable. A run owns its damaged structures.
 export class District {
   constructor(arena = false) {
     this.arena = arena;
@@ -246,24 +246,48 @@ export class District {
   tether(p, yaw, pitch, side) {
     return tether(p, yaw, pitch, side, this);
   }
-  // Towers and the departure point are reinforced. A static edit sets the
+  // Only the departure point and the arena piers stay reinforced. A static edit sets the
   // final profile immediately. A moving body transfers speed to the structure.
   // Impact energy is normalized to one average street Titan's chest.
   hit(b, point, normal, energy, speed = 0, drift = null) {
-    if (this.arena || b.platform || b.tower || b.outer || b.rubble) return 0;
+    if ((this.arena && !b.tower) || b.platform || b.pier || b.outer || b.rubble) return 0;
     if (b.fixture) {
       if (energy < 3 || !this.intact(b)) return 0;
       this.broken.add(b);
       this.version++;
       return 1;
     }
-    if (energy < 6) return 0;
+    if (energy < (b.tower ? 3 : 6)) return 0;
     const prev = this.changed.get(b);
     const stress = energy + (prev?.stress || 0);
-    const stage = stress >= 83 ? 3 : stress >= 36 ? 2 : 1;
+    // A slender belfry fails in bending. Loss of a buttress below the
+    // arches can take the floor beneath the bell with it. A strike on
+    // the cap sheds the spire first and needs more load to reach the base.
+    const stage = b.tower
+      ? stress >= 31
+        ? 3
+        : stress >= 18
+          ? 2
+          : 1
+      : stress >= 83
+        ? 3
+        : stress >= 36
+          ? 2
+          : 1;
     // Keep the damaged foundation. Subsequent heavy blows can still
     // destroy lower floors. A resting limb cannot slowly grind them away.
-    const floors = stage < 3 ? 3 : speed && stress > 600 ? 0 : speed && stress > 295 ? 1 : 2;
+    const remaining = b.tower
+      ? stress >= 155
+        ? 0
+        : stress >= (point.y < b.h * floorLevels[2] ? 55 : 98)
+          ? 1
+          : 2
+      : speed && stress > 600
+        ? 0
+        : speed && stress > 295
+          ? 1
+          : 2;
+    const floors = stage < 3 ? 3 : Math.min(prev?.floors ?? 3, remaining);
     if (stage === prev?.stage && floors >= prev.floors) {
       if (stage < 3 || speed > 3.5) prev.stress = stress;
       return 0;
@@ -355,6 +379,7 @@ export class District {
       g.emit("settle", new V(b.x, d.h, b.z), strength * (final ? 1 : 0.54), "", {
         home: b,
         stage: d.stage,
+        bell: !!b.tower && !final && d.course === 2,
         normal: new V(0, 1, 0),
       });
     }

@@ -1,5 +1,8 @@
 import { battleScore, prepareScore } from "./score.js";
-// Sound effects are synthesized locally, and the two recorded musical
+import { bladeFoley } from "./blades.js";
+import { foley } from "./foley.js";
+import belfry from "../../assets/audio/belfry.s16le";
+// Foley and procedural effects share a bus. The two recorded musical
 // layers follow a common transport. Menus release the score and the wind.
 let track;
 export let muted = false;
@@ -47,6 +50,12 @@ export function mix(ctx) {
     enemyFoot = -1,
     wasReady = false;
   let rand = () => (seed = (1664525 * seed + 1013904223) >>> 0) / 4294967296;
+  const blades = bladeFoley(ctx, fx, rand);
+  const {
+    clips: [wall, stones, timber, bronze],
+    play,
+  } = foley(ctx, fx, belfry, 24000, [26880, 9600, 9600, 33600]);
+  let lastWall = -1;
   const noise = ctx.createBuffer(1, Math.round(ctx.sampleRate * 3.2), ctx.sampleRate);
   let channel = noise.getChannelData(0);
   for (let i = 0; i < channel.length; i++) channel[i] = rand() * 2 - 1;
@@ -149,7 +158,7 @@ export function mix(ctx) {
           noiseSweep(440, 4860, 0.55, 0.38, 1.06);
           noiseSweep(2400, 402, 0.43, 0.32, 0.86, 0.38);
         } else if (event.id === "crosscut") {
-          tone(1348, 701, 0.24, 0.093);
+          blades.metal(0.14);
           noiseSweep(1213, 5662, 0.238, 0.42, 0.79);
         } else {
           drum(71, 0.39);
@@ -164,10 +173,22 @@ export function mix(ctx) {
       case "focus":
         tone(952, 1294, 0.085, 0.059);
         break;
+      case "splinter":
+        play(timber, event.number === 2 ? 1.33 : 1.05, 0.62 + 0.18 * rand(), rand() * 0.5 - 0.25);
+        noiseSweep(408, 69, 0.58, 0.39, 0.66);
+        break;
+      case "bellDrop": {
+        // The loose bell's first hard collision, independent of the moment
+        // its support fails. Both tower types use their own contact solver.
+        const gain = event.gain ?? 1;
+        play(bronze, 0.72 * gain, 0.68);
+        play(stones, 0.71 * gain, 0.91);
+        noiseSweep(211, 53, 0.71, 0.59 * gain, 0.54);
+        break;
+      }
       case "breach":
-        drum(66, 0.48);
         noiseSweep(819, 109, 1.3, 0.43, 0.65);
-        bell(104.4, 2.67, 0.144);
+        play(bronze, 0.25, 0.78);
         break;
       case "resonate":
       case "ward":
@@ -203,17 +224,15 @@ export function mix(ctx) {
         bell(136.9, 4.31, 0.23);
         noiseSweep(126, 73, 2.12, 0.32, 0.87);
         break;
-      case "wound":
       case "resist":
-        tone(1327, 763, 0.156, 0.071);
-        noiseSweep(3110, 530, 0.215, 0.31, 1.5);
+        blades.metal(0.46);
         break;
+      case "wound":
       case "topple":
       case "daze":
       case "arm":
-        drum(name === "topple" ? 75 : 116, 0.51);
-        noiseSweep(2647, 178, 0.52, 0.44, 1.13);
-        if (name === "topple") noiseSweep(288, 50, 1.36, 0.48, 1.09, 0.18);
+        blades.cut(name === "wound" ? 0.26 : 0.47);
+        if (name === "topple") noiseSweep(288, 50, 1.36, 0.45, 1.09, 0.18);
         break;
       case "swat":
         noiseSweep(2410, 119, 0.41, 0.54, 1.2);
@@ -227,8 +246,7 @@ export function mix(ctx) {
         tone(142, 71, 1.28, 0.136, "triangle");
         break;
       case "ready":
-        tone(781, 1251, 0.21, 0.086);
-        tone(1318, 1320, 0.26, 0.076, "sine", 0.056);
+        blades.metal(0.21);
         break;
       case "won":
         for (let [i, n] of [50, 57, 62, 69, 74].entries()) {
@@ -273,20 +291,28 @@ export function mix(ctx) {
         noiseSweep(5100, 740, 0.689, 0.52, 1.18, 0.068);
         break;
       case "slash":
-        noiseSweep(642, 7523, 0.37, 0.64, 0.82);
-        tone(1510, 807, 0.32, 0.117);
+        blades.sweep(Boolean(event?.id));
         break;
       case "counter":
-        tone(2080, 1620, 0.33, 0.103);
-        tone(850, 890, 0.68, 0.131);
-        noiseSweep(4650, 790, 0.41, 0.4, 1.6);
-        drum(122, 0.49);
+        blades.metal(0.65);
+        noiseSweep(4650, 790, 0.41, 0.32, 1.6);
+        drum(122, 0.34);
         break;
       case "deflect":
+        blades.metal(0.58);
+        break;
       case "guard":
+        // A pass that missed has already played its air sweep.
+        break;
       case "block":
         tone(411, 110, 0.63, 0.24, "triangle");
         noiseSweep(4136, 120, 0.56, 0.36);
+        break;
+      case "refuel":
+        // The regulator seats, then the new tank pressurises.
+        noiseSweep(3020, 364, 0.085, 0.34, 1.33);
+        noiseSweep(4421, 423, 0.09, 0.27, 1.62, 0.128);
+        noiseSweep(576, 3460, 0.38, 0.23, 1.08, 0.161);
         break;
       case "empty":
         tone(193, 117, 0.31, 0.18, "triangle");
@@ -294,10 +320,14 @@ export function mix(ctx) {
         break;
       case "hit":
       case "break":
-        tone(1178, 1147, 0.89, 0.112);
-        tone(847, 686, 1.22, 0.122);
-        noiseSweep(2317, 126, 1.01, 0.66, 0.78);
-        drum(name === "break" ? 68 : 88, 0.68);
+        if (event?.data?.blade) {
+          const weight = name === "break" ? 0.68 : event.id === "perfect" ? 0.48 : 0.34;
+          blades.cut(weight, event.data.speed);
+        } else {
+          // Clash uses the same score events for unarmed strikes.
+          noiseSweep(2317, 126, 1.01, 0.66, 0.78);
+          drum(name === "break" ? 68 : 88, 0.68);
+        }
         if (name === "break") noiseSweep(297, 54, 1.53, 0.51, 0.94, 0.16);
         break;
       case "evade":
@@ -333,6 +363,16 @@ export function mix(ctx) {
       case "settle": {
         // The lower courses take the load after the first crack.
         const level = Math.min(1, event.number) * (event.gain ?? 1);
+        if (event.data?.home?.tower) {
+          // The shaft can lose several courses in the same impact. Continue
+          // the first long crumble with individual stones between courses.
+          if (ctx.currentTime - lastWall > 0.78) {
+            play(wall, 1.38 * level, 0.69 + rand() * 0.13);
+            lastWall = ctx.currentTime;
+          } else play(stones, 0.76 * level, 0.68 + rand() * 0.44, rand() * 0.6 - 0.3);
+          noiseSweep(156, 41, 1.41, 0.63 * level, 0.69);
+          break;
+        }
         drum(43, 0.49 * level);
         noiseSweep(192, 54, 0.72, level * 0.41, 0.84);
         for (let i = 0; i < 5; i++)
@@ -352,6 +392,11 @@ export function mix(ctx) {
         if (ctx.currentTime - lastImpact < 0.077 && roof < 2) break;
         const amount = level * (ctx.currentTime - lastImpact < 0.11 ? 0.54 : 1);
         lastImpact = ctx.currentTime;
+        if (event.data?.home?.tower) {
+          play(stones, amount * 0.69, 0.62 + rand() * 0.35);
+          noiseSweep(210, 39, 0.95, amount * 0.77, 0.59);
+          break;
+        }
         drum(59, amount * 0.71);
         noiseSweep(305, 49, 0.83, amount * 0.43, 0.68);
         if (roof) {

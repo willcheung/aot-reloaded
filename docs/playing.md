@@ -6,7 +6,7 @@
 
 1. Choose **Scout hunt → Elderwood** and leave Attack selected. Aim for the gold ring on the Titan and hold **Space** to reel in. Steer with **A** or **D**. Let the camera follow or move the mouse to look around.
 2. Swing past the shoulder. Click or press **J** when the nape cue turns **blue**. A star marks the best scoring moment. Watch the hand reaching behind the neck. Dodge the backhand with **Shift** or press **T** to target that arm and strike it on blue.
-3. Try a counter in **Scout hunt → Vesper Ward → Beast**. Stay on the starting roof. Wait for the boulder to leave his hand, then click or press **J** on **gold**. Break the stone for 150 points and up to 20 gas. Press **2** to follow with Crosscut.
+3. Try a counter in **Scout hunt → Vesper Ward → Beast**. Stay on the starting roof. Wait for the boulder to leave his hand, then click or press **J** on **gold**. Break the stone for 150 points. Press **2** to follow with Crosscut.
 
 Gold also works against some frontal swipes. A red **Dodge** prompt means press **Shift**. Attacks such as Colossal’s steam cannot be parried. Each location and lighting choice has its own best score.
 
@@ -26,7 +26,7 @@ In Elderwood, thick trunks can intercept a boulder and catch a falling Titan. Th
 
 ![The timed course through Elderwood](images/flight.jpg)
 
-Fly the 581 m Elderwood course through **20 gates**. The clock starts on movement. Hold **Space** to reel in, add **W** for speed and tap **J** or click as each gate turns gold. A timed boost restores gas and adds to the chain. **R** returns you to the last gate for a 1.5 second penalty. On a controller use RT, left stick, X and D-pad left or right. On touch use Hook, Move, Boost and Reset.
+Fly the 581 m Elderwood course through **20 gates**. The clock starts on movement. Hold **Space** to reel in, add **W** for speed and tap **J** or click as each gate turns gold. A timed boost adds speed and builds your chain. Rewinding a gate keeps your remaining gas. **R** returns you to the last gate for a 1.5 second penalty. On a controller use RT, left stick, X and D-pad left or right. On touch use Hook, Move, Boost and Reset.
 
 Flight trial has its own controls. **Space** always reels toward the gate. In free look, hold **G** or the **middle mouse button** to catch a tree trunk under the reticle.
 
@@ -75,7 +75,15 @@ The game includes [*Bells of Vesper*](../assets/audio/bells-of-vesper.mp3). Its 
 
 Choose **Scout hunt → Begin hunt**. Aim at a nearby Titan and hold **Space** until you swing behind the neck. Click or press **J** when the diamond turns blue. Keep holding the line for another pass at that Titan. Once it falls, release, aim and press again. The **✦** marks the best part of the strike window. A clean hit there earns a bonus.
 
-Release the line to refill gas. A warning bar shows when a Titan is about to attack. Dash just before it fills. Release your grapple to use the side hooks. Hold **Q** to hook scenery on the left or **E** on the right. Hold both to pull between two anchors.
+**You start with a full tank and one spare on the map.** Reeling, climbing under power, air bursts, dashes and special moves spend gas. Release the line to coast. The gauge turns amber at 15 and red at zero. Landing, parrying, taking down a Titan, shifting and changing waves all keep the same tank. At zero, you can still run, jump, kick off walls and use your blades.
+
+**To refill**, follow the cyan gas marker and stop on the ground beside the canister. Press **B**, tap **Refill gas** on touch, or hold **View** on a controller for half a second. This fills the tank to 100 and consumes the only spare, even if you had gas left. Passing it, fighting and landing nearby never spend it. The marker appears within 9 m or when the gauge reaches 35. A new run restores the spare.
+
+- **Vesper Ward and Swarm** — In the street just below the front of the launch roof. The Swarm map marks it with a cyan diamond.
+- **Elderwood Hunt** — In the starting clearing, ahead and a little to the right.
+- **Flight Trial** — On the forest floor below gate 10. Rewinding a gate keeps the same tank and supply point.
+
+A warning bar shows when a Titan is about to attack. Dash just before it fills. Release your grapple to use the side hooks. Hold **Q** to hook scenery on the left or **E** on the right. Hold both to pull between two anchors.
 
 **Daylight** gives you unlimited time to remove 29 HP across the seven bosses. **Nightfall** gives you 2 minutes 10 seconds and adds one HP per boss, for a total of 36. Choose any portrait to change the starting Titan. Score depends on speed, accuracy, chain length, health and remaining time.
 
@@ -105,9 +113,9 @@ In **Scout hunt** or **Swarm**, aim at a Titan within grapple range and tap a mo
 
 | Key | Move | Gamepad | Gas | Cooldown | What it does |
 | --- | --- | --- | ---: | ---: | --- |
-| **1** | Vault | LT | 14 | 4 s | Flip behind the target. Strike on blue, or queue another move during the second half of the flip. |
-| **2** | Crosscut | Left stick click | 22 | 7 s | Make two diagonal cuts. If the first takes the last health segment, the spare cut can transfer once to a nearby Swarm target within 28 m. |
-| **3** | Cyclone | D-pad down | 28 | 11 s | Roll through one cut. The gust breaks a nape guard, interrupts Titans and clears incoming stones within 28 m of the selected Titan. |
+| **1** | Vault | LT | 1 | 4 s | Flip behind the target. Strike on blue, or queue another move during the second half of the flip. |
+| **2** | Crosscut | Left stick click | 2 | 7 s | Make two diagonal cuts. If the first takes the last health segment, the spare cut can transfer once to a nearby Swarm target within 28 m. |
+| **3** | Cyclone | D-pad down | 3 | 11 s | Roll through one cut. The gust breaks a nape guard, interrupts Titans and clears incoming stones within 28 m of the selected Titan. |
 
 **Try this first.** Select Female in Daylight Scout hunt. Press **1** and wait for the scout to turn upside down. Press **2** as the flip opens up. The scout swings through two cuts on the same pass. In Swarm, keep **3** for a group winding up attacks near the bell. The numbered moves are available on screen for touch players. Titan clash keeps the existing controls for War Hammer’s creations.
 
@@ -130,13 +138,13 @@ Choose **Swarm**, pick the boss you want to face, and press **Defend the bell**.
 | 2 | 7 regular Titans | Some come from behind the bell. One chases the scout. |
 | 3 | 9 regular Titans and your chosen boss | Stop the attackers at the tower while you dodge the boss. You must defeat all ten. |
 
-You lose if the scout falls or the bell reaches zero. **Nightfall** speeds up the attackers, increases damage to the bell, and adds a hit to the boss. Both lighting modes have separate personal bests.
+Watch the timber frame as bell strength falls. Braces break at 75, 50 and 25. Choosing **Repair crew** can replace broken supports between waves. At zero, the posts give way and the bell drops. You also lose if the scout falls. **Nightfall** speeds up the attackers, increases damage to the bell, and adds a hit to the boss. Both lighting modes have separate personal bests.
 
 The first wave includes a Heavy skipping along with his chin in the air and both fingers pointing up. The final wave brings all nine [faces and running styles](design/swarm-art.md) together. To see the whole group from the front, press **I**, then **S**, then **4** from the title screen.
 
 ### Between waves
 
-Click a supply or press **1**, **2**, or **3**. The next wave starts with full gas. Your upgrades last until the run ends.
+Click a supply or press **1**, **2**, or **3**. You carry your remaining gas into the next wave. Your upgrades last until the run ends.
 
 | Supply | Effect |
 | --- | --- |
@@ -184,7 +192,7 @@ You can draw freehand with a mouse, a finger, or a gamepad. Tall drawings launch
 
 A falling Titan carries its stride and momentum through the last hit. Its feet can try to catch the weight, a knee can give way and a reaching hand can meet the wall before the shoulder. The hips and ribs twist separately. The head lags behind the chest, then the fingers, hair and jaw settle. The direction and speed of your pass matter. Approach the first target from the other side with **A** or **D** to send it toward the opposite row of houses.
 
-A light blow can crack plaster or knock off a chimney. A heavier impact can fold the roof and send the floors below it crashing down in sequence. The next floor may catch the body, or the weight may take the house down to its foundation. Bell towers and the launch platform stay standing.
+A light blow can crack plaster or knock off a chimney. A heavier impact can fold the roof and send the floors below it crashing down in sequence. The next floor may catch the body, or the weight may take the house down to its foundation. A glancing hit chips the bell tower. A heavier blow breaks the spire and can drop the bell chamber, the stone floors or the whole shaft down to its base. The launch platform stays standing.
 
 - Your line releases if its anchor breaks. If the roof goes out from under you, catch another line or brace for the landing. The rubble around the house changes your footing.
 - Street trees can tip over. A falling Titan or the rubble from a ground-floor collapse can break a cart or stall, sending barrels, wheels and crates rolling down the street.
