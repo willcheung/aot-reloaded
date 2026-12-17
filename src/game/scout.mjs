@@ -89,14 +89,19 @@ function survey(p, e, district) {
   p.dist = Math.hypot(p.pos.x - point.x, p.pos.y + 0.92 - point.y, p.pos.z - point.z);
   if (p.zone || downed(e)) {
     const front = (p.pos.x - point.x) * p.zoneAxis.x + (p.pos.z - point.z) * p.zoneAxis.z;
-    const active = !e.fall || (p.dist < 5.6 && proneOpening(p, e, district));
+    // A tumbling neck can cross the reticle and drop away before the
+    // click. Reserve its next 160 ms of travel in focus time plus one
+    // 30 Hz frame of scout motion. Close passes still work in midair.
+    const travel = e.fall && !p.ready ? 0.16 * e.fall.neck.v.length() : 0;
+    const reserve = e.fall && !p.ready ? Math.min(1.16, travel + 0.033 * p.vel.length()) : 0;
+    const inRange = p.ready ? p.dist < 4.51 : p.dist + reserve < 4.06;
+    const active = inRange && (!e.fall || proneOpening(p, e, district, travel));
     p.ready =
       active &&
       !!e.hp &&
       !p.stun &&
       !p.reload &&
       !(e.refractory?.[p.zone] > 0) &&
-      p.dist < (p.ready ? 4.51 : 4.06) &&
       (front > 0.04 || (!p.zone && e.nape.y > e.pivot.y && p.pos.y > point.y - 1)) &&
       // A rising neck can skim a wall. The open ray excludes its
       // endpoint, but the blade still needs room at the contact itself.

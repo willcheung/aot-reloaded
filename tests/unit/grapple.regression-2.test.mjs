@@ -7,7 +7,7 @@ import { V } from "../../src/shared.mjs";
 import { poseGiant } from "../../src/characters/giant.mjs";
 import { PerspectiveCamera } from "three";
 import { cameraRig } from "../../src/render/camera.mjs";
-import { sightline } from "../../src/ui/sightline.mjs";
+import { sightline, turnNeedle, aimGuide } from "../../src/ui/sightline.mjs";
 import { trees } from "../../src/world/grove.mjs";
 import { blocks, topAt } from "../../src/world/ward.mjs";
 
@@ -52,6 +52,95 @@ test("looking up on the launch roof keeps moving the sight up even when the came
     assert.ok(!g.p.preview?.anchor && !g.p.preview?.titan);
     g.step(tick, { hook: true });
     assert.equal(g.p.cable, "");
+  }
+});
+
+test("The direction cue uses camera turns, including behind a tilted lens", () => {
+  const cam = new PerspectiveCamera();
+  for (const yaw of [-2, 0, 1.2]) {
+    const dir = new V(Math.sin(yaw), 0, -Math.cos(yaw));
+    const right = new V(Math.cos(yaw), 0, Math.sin(yaw));
+    const needle = turnNeedle();
+    cam.position.set(5, 7, -10);
+    const at = (x, y, d) =>
+      cam.position
+        .clone()
+        .addScaledVector(right, x)
+        .addScaledVector(dir, d)
+        .add(new V(0, y, 0));
+    cam.lookAt(at(0, 2, 1));
+    cam.updateMatrixWorld();
+    assert.ok(Math.cos(needle(cam, at(0, 1, 1))) < -0.99);
+    assert.ok(Math.cos(needle(cam, at(0, 7, 1))) > 0.99);
+    // Turn left for a target behind and just left of the camera.
+    // A slight sway through dead centre shouldn't flip the sign.
+    assert.ok(Math.sin(needle(cam, at(-2, 0, -10))) < -0.9);
+    assert.ok(Math.sin(needle(cam, at(0.1, 0, -10))) < -0.9);
+    assert.ok(Math.sin(needle(cam, at(2, 0, -10))) > 0.9);
+    assert.ok(Math.sin(needle(cam, at(-0.1, 0, -10))) > 0.9);
+  }
+});
+
+test("The aiming hint clears on gold, in precision mode, without gas and out of range", () => {
+  const g = setup(),
+    { p } = g;
+  const cam = new PerspectiveCamera();
+  cam.position.copy(p.pos);
+  cam.position.y += 1.05;
+  cam.lookAt(cam.position.clone().add(new V(1, 1, 0)));
+  sightline(g, cam);
+  const prior = p.view,
+    dir = p.aimRay.direction.clone();
+  const aim = aimGuide(g);
+  assert.ok(aim);
+  assert.ok(p.aimRay.direction.equals(dir));
+  assert.equal(p.view, prior);
+  assert.equal(p.cable, "");
+  p.grappleAssist = false;
+  sightline(g, cam);
+  assert.equal(aimGuide(g), null);
+  p.grappleAssist = true;
+  cam.lookAt(aim);
+  sightline(g, cam);
+  assert.equal(p.preview?.titan, g.e);
+  assert.equal(aimGuide(g), null);
+  cam.lookAt(cam.position.clone().add(new V(1, 1, 0)));
+  p.gas = 0;
+  sightline(g, cam);
+  assert.equal(aimGuide(g), null);
+  p.gas = 100;
+  enemy(g, 0, -72);
+  sightline(g, cam);
+  assert.equal(aimGuide(g), null);
+});
+
+test("The aiming hint respects obstructions at both the belt and camera", () => {
+  for (const forest of [false, true]) {
+    const g = setup({ forest }),
+      { p, e } = g;
+    const cam = new PerspectiveCamera();
+    if (forest) {
+      const tree = g.district.trunks.find((t) => Math.hypot(t.x, t.z) < 10);
+      place(g, tree.x, 0, tree.z + tree.radius + 6);
+      enemy(g, tree.x, tree.z - 15);
+    } else {
+      place(g, 0, 0, 49);
+      enemy(g, 35, 49);
+    }
+    const near = e.pos.clone().lerp(p.pos, 0.14);
+    const far = p.pos.clone();
+    for (const [scout, lens] of [
+      [near, far],
+      [far, near],
+    ]) {
+      p.pos.copy(scout);
+      cam.position.copy(lens);
+      cam.position.y += 1.05;
+      cam.lookAt(cam.position.clone().add(new V(1, 2, 0)));
+      sightline(g, cam);
+      assert.ok(p.aimRay && !p.preview?.titan);
+      assert.equal(aimGuide(g), null);
+    }
   }
 });
 

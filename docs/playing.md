@@ -18,7 +18,7 @@ Gold also works against some frontal swipes. A red **Dodge** prompt means press 
 
 Tap **C** to jump or push off a wall. Hold it for a powered climb. Tap again in open air for a short lift. Hold **X** to dive, keep it down through a fast landing to slide, then jump out of the slide. In free look, aim up or down and press **Shift** to dash along your view.
 
-In **Scout hunt** and **Swarm**, aim before you fire. With **Grapple assist** on, a **gold ring** means a visible Titan is within 42 m of your gear. A near miss beside a limb still counts. A **cyan diamond** means **Space** will catch scenery within 78 m. A solid diamond marks a direct hit. A dashed diamond offers a nearby surface in the direction you’re facing. A white dot means there’s no shot. Missing costs no gas.
+In **Scout hunt** and **Swarm**, aim before you fire. With **Grapple assist** on, a **gold ring** means a visible Titan is within 42 m of your gear. In free look, follow the small gold arrow beside the crosshair to line up a new shot. It disappears when the ring turns gold. A near miss beside a limb still counts. A **cyan diamond** means **Space** will catch scenery within 78 m. A solid diamond marks a direct hit. A dashed diamond offers a nearby surface in the direction you’re facing. A white dot means there’s no shot. Missing costs no gas.
 
 Tap **C** to jump, then hold **E** for one right-hand swing or **Q** for one on the left. Let go early to coast, then press again to keep moving. Each hand gets one anchor per press. Passing the anchor, losing tension or breaking the roof releases the cable. Without another line, gravity brings you down.
 
@@ -106,6 +106,8 @@ Press **T** or roll the wheel in Scout hunt. The label below the HP bars names t
 | Left or right arm | 1, or 2 on Armored and Colossal | Interrupt the arm and buy time for a follow-up. A covering arm takes just one hit. From the nape, **T** selects that arm first. |
 | Face | 1 | Briefly daze the Titan and interrupt its attack. |
 | Nape | 1 HP per connected cut | Only these cuts reduce HP. Get behind the target and wait for a clear path. A covering hand blocks the cut. |
+
+**Try a leg combo against Attack.** Tap **T** once, hold **Space** and click on each blue opening. Cut the same knee twice, then go for the nape. Hitting a loaded leg can delay the windup. Once the swing starts, be ready to dodge.
 
 **Earn a follow-up.** Disable an arm, a leg or the face, then hit the same Titan’s nape before the gold timer runs out. A clean hit earns another **150 points**, or **300** on a perfect cut. Getting hit, striking a guard or switching Titans costs you the bonus. The marks stay on the moving body, so you can spot the leg you hit on the way back around.
 

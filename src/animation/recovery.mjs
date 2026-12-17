@@ -141,6 +141,10 @@ export function recover(m, rise) {
   }
   if (crawl) return groundLimbs(m, u);
   const frames = (rise.support ??= {});
+  // Plant the palm before the legs take the load. Give it a real hold:
+  // solving fully at the brace lets the shoulder leave on a fresh arc
+  // as the hips rise, even after a roll through the opposite side.
+  const palm = smooth((u - 0.028) / 0.36) * (1 - smooth((u - 0.47) / 0.41));
   const weight = plant * (1 - smooth((u - 0.78) / 0.22));
   for (const limb of m.sides) {
     const { s, arm, fore, foot } = limb;
@@ -162,7 +166,7 @@ export function recover(m, rise) {
     if (!loaded) {
       root.localToWorld(target.set(s * 0.414, 0.121 + 0.74 * stand, 0.49));
       pole.set(s * 0.51, 0.04, -1).applyQuaternion(root.quaternion);
-      reachArc(root, limb, target, pole, lever, frames, { support: true, soft: 0.046 });
+      reachArc(root, limb, target, pole, palm, frames, { support: true, soft: 0.046 });
     } else {
       // Follow returns a quaternion. Its Euler representation can change
       // branches at a right angle during the roll off a collapsed leg.

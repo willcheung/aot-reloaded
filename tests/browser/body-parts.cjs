@@ -65,9 +65,10 @@ async function targeting(browser, name) {
     );
     assert.ok(found, selector + " " + JSON.stringify(await status()));
   };
-  const strike = async () => {
+  const strike = async (reaction = 5) => {
     await until("#cue.on:not([hidden])");
-    await frame(5);
+    await frame(reaction);
+    assert.ok(await page.isVisible("#cue.on"), name + " lost the blue cue before the press");
     if (touch) {
       await down(1, "#tStrike");
       await frame();
@@ -80,7 +81,9 @@ async function targeting(browser, name) {
     await click("#hunt");
     await click("#faces button:first-child");
     await click("#start");
-    await frame(2);
+    // Pause to aim, then react to each blue cue. The knee cut needs
+    // to interrupt the weight transfer even outside the first second.
+    await frame(52);
     assert.equal(await hp(), 3);
     if (!touch && !pad) {
       await page.mouse.wheel(0, -118);
@@ -97,11 +100,11 @@ async function targeting(browser, name) {
     assert.equal(await part(), "Left leg");
     assert.equal(await bars(), "◆◆");
     await grapple(true);
-    await strike();
+    await strike(16);
     assert.equal(await hp(), 3);
     assert.equal(await bars(), "◆◇");
     assert.ok(await page.isHidden("#followUp"));
-    await strike();
+    await strike(19);
     assert.equal(await part(), "Nape");
     assert.equal(await bars(), "Down");
     assert.equal(await hp(), 3);
@@ -113,7 +116,8 @@ async function targeting(browser, name) {
     await frame(25);
     assert.ok(parseFloat(await page.textContent("#followTime")) < available);
     await shot("knockdown-" + name);
-    await strike();
+    await strike(15);
+    assert.equal((await status()).health, "100");
     assert.equal(await hp(), 2);
     assert.ok((await status()).score > 350);
     assert.ok(await page.isHidden("#followUp"));

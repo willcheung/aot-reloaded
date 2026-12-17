@@ -380,6 +380,38 @@ async function firstCut(browser, mode) {
       assert.match((await status()).cue, /Release Space/);
     }
     await key.up("Space");
+    if (mode === "swarm") {
+      await frame(5);
+      // Aim at the next threat using only the visible chevron. Turning
+      // the camera must never fire the line or override a gold shot.
+      const turns = await page.evaluate(() => {
+        const marker = document.getElementById("trailMarker");
+        const ring = document.getElementById("reticle");
+        for (let i = 0; i < 24; i++) {
+          if (ring.dataset.hook === "titan") return marker.hidden ? i : -1;
+          if (marker.hidden || !marker.classList.contains("finding")) return -2;
+          const r = marker.getBoundingClientRect();
+          const dx = r.left + r.width / 2 - innerWidth / 2;
+          const dy = r.top + r.height / 2 - innerHeight / 2;
+          const scale = 50 / Math.hypot(dx, dy);
+          window.dispatchEvent(
+            new MouseEvent("mousemove", {
+              movementX: Math.round(dx * scale),
+              movementY: Math.round(dy * scale),
+            }),
+          );
+          window.advance(4);
+        }
+        return -3;
+      });
+      assert.ok(turns > 0, "Could not reacquire the second Titan by following the chevron: " + turns);
+      assert.equal(await page.getAttribute("#lock", "data-line"), "open");
+      assert.equal((await status()).gas, end.gas);
+      await key.down("Space");
+      await frame(7);
+      assert.equal(await page.getAttribute("#lock", "data-line"), "titan");
+      await key.up("Space");
+    }
     console.log("FIRST CUT", mode, "Space and left click", end.score, "points");
   } finally {
     await done();

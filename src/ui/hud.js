@@ -1,3 +1,4 @@
+import { turnNeedle, aimGuide } from "./sightline.mjs";
 import { timeLeft } from "../game/openings.mjs";
 import { canRefuel } from "../game/supply.mjs";
 import { sat } from "../shared.mjs";
@@ -69,9 +70,10 @@ function supplyPoint(g, cam, touch, pad) {
   }
   write("gasDistance", "Gas · " + Math.ceil(dist) + " m");
 }
-function mark(g, cam, ready = g.p.ready) {
+function mark(g, cam, needle, ready = g.p.ready, hints = false) {
   const { e, p } = g;
-  let point = (g.trial ? activeGate(g.trial).center : guidedPoint(p, e)).clone().project(cam);
+  const aim = g.trial ? activeGate(g.trial).center : guidedPoint(p, e);
+  const point = aim.clone().project(cam);
   let outside = Math.abs(point.x) > 0.93 || Math.abs(point.y) > 0.84 || point.z > 1 || point.z < 0;
   let visible =
     ready ||
@@ -84,7 +86,10 @@ function mark(g, cam, ready = g.p.ready) {
   let target = $("track");
   target.hidden = !!g.trial || cutting || outside || e.hp <= 0 || !visible;
   let arrow = $("trailMarker");
-  arrow.hidden = cutting || !outside || e?.hp <= 0;
+  // The reticle is authoritative. When a fresh hook would catch a Titan,
+  // don't tell the player to turn toward another one or its hidden nape.
+  const guide = hints && !cutting && aimGuide(g);
+  arrow.hidden = cutting || (!outside && !guide) || e?.hp <= 0 || !!p.preview?.titan;
   if (!target.hidden) {
     target.style.transform =
       "translate(" + ((1 + point.x) * innerWidth) / 2 + "px," + ((1 - point.y) * innerHeight) / 2 + "px)";
@@ -100,13 +105,17 @@ function mark(g, cam, ready = g.p.ready) {
       "meters",
       p.zone ? (ready ? "" : parts[p.zone]) : e.covered ? "Guarded" : ready ? "" : Math.round(p.dist) + " m",
     );
-  } else if (!arrow.hidden) {
-    let k = point.z > 1 ? -1 : 1;
-    let phi = Math.atan2(point.x * k, point.y * k);
-    let scale = Math.min(
-      (0.43 * innerWidth) / Math.abs(Math.sin(phi)),
-      (0.31 * innerHeight) / Math.abs(Math.cos(phi)),
-    );
+  }
+  if (!arrow.hidden) {
+    const finding = !!guide;
+    const phi = needle(cam, guide || aim);
+    arrow.classList.toggle("finding", finding);
+    const scale = finding
+      ? Math.min(48, Math.max(21, Math.min(innerHeight, innerWidth) * 0.055))
+      : Math.min(
+          (0.43 * innerWidth) / Math.abs(Math.sin(phi)),
+          (0.31 * innerHeight) / Math.abs(Math.cos(phi)),
+        );
     let x = innerWidth * 0.5 + Math.sin(phi) * scale,
       y = innerHeight * 0.5 - Math.cos(phi) * scale;
     arrow.style.transform = "translate(" + x + "px," + y + "px) translate(-50%,-50%) rotate(" + phi + "rad)";
@@ -116,6 +125,7 @@ function keys(list) {
   return list.map(([key, label]) => "<span><kbd>" + key + "</kbd> " + label + "</span>").join("");
 }
 export function HUD() {
+  const needle = turnNeedle();
   const chart = radar($("radar"), $("contacts"));
   const skills = moves.map((move, index) => {
     const button = $(move.id);
@@ -227,7 +237,7 @@ export function HUD() {
     $("shortcuts").hidden = !hints;
     $("reticle").hidden = !p.free || p.cable !== "";
     $("reticle").classList.toggle("attach", !pad && !touch && !!p.sight && !p.pinDown);
-    mark(g, cam);
+    mark(g, cam, needle);
     write("objective", "Flight trial   ·   " + (g.night ? "Nightfall" : "Daylight"));
     write("targetName", "Gate " + Math.min(t.index + 1, gates.length) + " / " + gates.length);
     write("targetDistance", Math.round(t.distance) + " m");
@@ -620,7 +630,7 @@ export function HUD() {
                   ? "Grappled"
                   : "Tracking",
       );
-      mark(g, cam, p.ready && !keepDodge);
+      mark(g, cam, needle, p.ready && !keepDodge, hints);
       if (p.pass || counter || armed || warnDodge) {
         cue = "";
       } else if (lock && !p.pass && !p.stun) {

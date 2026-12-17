@@ -31,7 +31,24 @@ export function respond(e, cut, broken = false) {
   // Successive hits can overlap. Let the first reaction finish, or bleed
   // it off gently when a second blow arrives during the initial impulse.
   for (const a of list) a.release ??= a.age;
-  list.push({ kind, side, power, duration, mass, across, age: 0 });
+  // A cut can steal the planted leg while a Titan loads up for a swing.
+  // Once the weight has gone forward there's no stopping the blow.
+  const load =
+    kind === "leg" && !broken && e.wind && !e.low && e.id !== "colossal"
+      ? smooth((e.wind - 0.11) / 0.12) * (1 - smooth((e.wind - 0.55) / 0.19))
+      : 0;
+  list.push({ kind, side, power, duration, mass, across, age: 0, load });
+}
+
+export function plantedRate(e, dt) {
+  const a = e.pose.impacts?.at(-1);
+  if (!a?.load || e.wind >= 0.78) return 1;
+  const t = (a.age + dt / 2) / a.mass;
+  const unloaded = smooth(t / 0.13) * (1 - smooth((t - 0.35) / 0.35));
+  // Blend out as the attack locks onto its heading. The actual swing,
+  // including the instant of weapon release, still plays at full speed.
+  const loading = smooth((0.78 - e.wind) / 0.08);
+  return 1 - loading * a.load * unloaded * Math.min(0.93, 1.42 * force(a));
 }
 
 export function advanceReactions(p, dt) {

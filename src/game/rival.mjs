@@ -1,3 +1,4 @@
+import { plantedRate } from "../animation/reaction.mjs";
 import { pounceTime, pounceHeight } from "./pounce.mjs";
 import { skirtFalls } from "../world/traffic.mjs";
 import { footprint, treeClearance, waypoint } from "../world/streets.mjs";
@@ -72,7 +73,7 @@ export function startWind(g, e, point, length) {
 export { cancel } from "../characters/giant.mjs";
 export function act(g, e, dt, fire, duel = false) {
   if (!e.attackTime) return;
-  e.attackTime += dt;
+  e.attackTime += dt * plantedRate(e, dt);
   e.wind = sat(e.attackTime / e.attackLength);
   let jump = jumpMove(e);
   if (e.wind < 1) {

@@ -1,6 +1,52 @@
-import { Ray } from "three";
-import { castLine } from "../world/anchors.mjs";
-import { aimHook } from "../game/grapple.mjs";
+import { Ray, Vector3 } from "three";
+import { castLine, clearShot } from "../world/anchors.mjs";
+import { aimHook, titanReach } from "../game/grapple.mjs";
+
+const gear = new Vector3();
+// Show one reachable aim point until the gold reticle takes over. Check
+// the path from both the lens and the belt, as in the actual grapple.
+export function aimGuide(g) {
+  const { p, e, district } = g;
+  if (
+    !p.aimRay ||
+    !p.free ||
+    !p.grappleAssist ||
+    p.preview?.titan ||
+    !e?.hp ||
+    p.cable ||
+    p.pass ||
+    p.ready ||
+    g.trial
+  )
+    return null;
+  gear.copy(p.pos);
+  gear.y += 1.05;
+  const clear = (point) =>
+    gear.distanceToSquared(point) <= titanReach * titanReach &&
+    clearShot(district, gear, point) &&
+    clearShot(district, p.aimRay.origin, point);
+  if (p.zone && clear(p.zonePoint)) return p.zonePoint;
+  return clear(e.pivot) ? e.pivot : clear(e.face) ? e.face : clear(e.heart) ? e.heart : null;
+}
+
+// Point in the direction the player needs to turn the camera. Projecting a
+// point behind the lens loses that direction, especially while looking up.
+// Keep the last side across a narrow band at the 180-degree seam.
+export function turnNeedle() {
+  let side = 1;
+  return (cam, target) => {
+    const { position, matrixWorld } = cam;
+    const m = matrixWorld.elements;
+    const x = target.x - position.x,
+      y = target.y - position.y,
+      z = target.z - position.z;
+    const distance = Math.hypot(x, z);
+    const horizontal = distance < 1e-6 ? 0 : Math.atan2(x * m[10] - z * m[8], -x * m[8] - z * m[10]);
+    const vertical = Math.atan2(y, distance) + Math.atan2(m[9], Math.hypot(m[8], m[10]));
+    if (Math.abs(horizontal) < Math.PI - 0.06 && horizontal) side = Math.sign(horizontal);
+    return Math.atan2(side * Math.abs(horizontal), vertical);
+  };
+}
 
 export function sightline(g, cam) {
   const { p } = g;

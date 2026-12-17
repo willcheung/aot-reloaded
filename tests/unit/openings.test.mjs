@@ -68,6 +68,61 @@ test("Disable → nape earns the follow-up through ordinary controls, without ta
   }
 });
 
+test("A delayed launch and three separate presses take either knee into a nape follow-up", () => {
+  const cases = [30, 60, 90, 144].flatMap((rate) => [1, 2].map((zone) => [rate, zone, 0.8, [310, 270, 340]]));
+  // The neck rolls sideways between two shoulders. A premature flash
+  // used to disappear under the upper arm before the third click.
+  cases.push([60, 1, 2.22, [367, 308, 337]]);
+  for (const [rate, zone, launch, delay] of cases) {
+    const g = new Run({ start: 0, intro: true });
+    const { p, e } = g;
+    if (!p.free) g.toggleLook();
+    const start = Math.round(launch * rate);
+    const cuts = [];
+    let queued = -1,
+      count = 0;
+    for (let i = 0; i < (7.2 + launch) * rate && !g.followUps; i++) {
+      const strike = i === queued;
+      if (strike) {
+        assert.ok(p.ready, "opening vanished before the click");
+        count++;
+      }
+      g.step(1 / rate, {
+        part: i >= start && i < start + zone ? 1 : 0,
+        hook: i >= start + 2,
+        strike,
+      });
+      if (p.ready && queued < i && count < delay.length)
+        queued = i + Math.round((delay[count] * rate) / 1000);
+      for (const event of g.take()) if (event.data?.cut) cuts.push(event.data.cut.zone);
+    }
+    assert.deepEqual(cuts, [zone, zone, 0], zone + " at " + rate + " Hz");
+    assert.equal(count, 3);
+    assert.equal(g.followUps, 1);
+    assert.equal(e.hp, e.maxHp - 1);
+    assert.equal(p.health, 100);
+  }
+});
+
+test("A gap beside Jaw's shoulder must stay open long enough to get the belt through", () => {
+  const g = new Run({ start: 2, intro: true });
+  let press = -1;
+  const cuts = [];
+  for (let frame = 0; frame < 30 * 9 && !g.followUps; frame++) {
+    const strike = frame === press;
+    if (frame <= press) assert.ok(g.p.ready, "the shoulder closed over a blue prompt");
+    g.step(1 / 30, {
+      ...(frame >= 14 ? approachInput(g) : {}),
+      part: frame === 0 ? 1 : 0,
+      strike,
+    });
+    if (g.p.ready && frame > press) press = frame + 6;
+    for (const event of g.take()) if (event.data?.cut) cuts.push(event.data.cut.zone);
+  }
+  assert.deepEqual(cuts, [1, 1, 0]);
+  assert.equal(g.followUps, 1);
+});
+
 test("An opening cannot transfer between Swarm targets, stack, or survive interruption", () => {
   for (const stop of ["hurt", "guard", "deflect", "missedMove", "resist", "change", "timeout"]) {
     const g = new Run({ mode: "swarm" });

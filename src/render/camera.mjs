@@ -576,10 +576,20 @@ export function cameraRig(cam) {
         // padded sight line misses every candidate, try the narrower
         // visible slit before snapping the lens several metres forward.
         const fan = blocked && recovery ? 24 : 15;
-        for (let n = 0; n < (blocked ? 2 * fan : fan); n++) {
+        const end = blocked ? 2 * fan : fan;
+        // Camera right can run parallel to the very edge that hides the
+        // neck. If the orbit failed, slide across the roof or trunk along
+        // world axes within the same motion budget.
+        const slide = holdShot && p.ready ? 32 : 0;
+        for (let n = 0; n < end + slide; n++) {
           const i = n % fan;
           probe.copy(aim);
-          if (i === 1 || i === 2) {
+          if (n >= end) {
+            const j = n - end;
+            probe.lerp(lastLens, 0.5);
+            probe[j % 2 ? "x" : "z"] += (j % 4 < 2 ? 1 : -1) * (1 + Math.floor(j / 4)) * 0.45;
+            probe.sub(lastLens).clampLength(0, advance + 0.45).add(lastLens);
+          } else if (i === 1 || i === 2) {
             // The view can be nearly parallel to an eave. An offset along
             // camera right would send it backwards down the street. Slide
             // along the free axis first and ease up over the roof.
