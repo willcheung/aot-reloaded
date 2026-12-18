@@ -30,4 +30,6 @@ A direct nape pass costs less gas. Breaking an arm can remove a guard, and a leg
 
 ### Reusing the motion
 
-The [pass planner](../../src/game/pass.mjs) carries velocity into and out of a moving contact. [Blade contact](../../src/game/blade.mjs) describes the surface and sweep in the resting skeleton. The [recoil layer](../../src/animation/reaction.mjs) and [skin material](../../src/render/cuts.js) use that record independently. [Replay inputs](../../src/animation/scout-study.mjs) drive the same simulation as a hunt, so the viewer can expose changes to movement, blade alignment and balance.
+The [pass planner](../../src/game/pass.mjs) carries velocity into and out of a moving contact. A tight limb pass banks outside the target. The cable can steer around a moving joint until the blades take over. The game still checks the actual position at contact. The [approach tests](../../tests/unit/pass.test.mjs) measure the turn on each simulation tick. The [surface checks](../../tests/helpers/blade-surface.mjs) compare both blades and the hands with the moving skin at different click timings.
+
+[Blade contact](../../src/game/blade.mjs) describes the surface and sweep in the resting skeleton. The [recoil layer](../../src/animation/reaction.mjs) and [skin material](../../src/render/cuts.js) use that record independently. [Replay inputs](../../src/animation/scout-study.mjs) drive the same simulation as a hunt, so the viewer can expose changes to movement, blade alignment and balance.

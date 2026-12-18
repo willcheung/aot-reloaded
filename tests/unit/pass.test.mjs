@@ -18,21 +18,32 @@ import { pounceTime, pounceHeight } from "../../src/game/pounce.mjs";
 const dt = 1 / 120;
 const where = (b) => b.getWorldPosition(new V());
 const span = (p, before) => p.vel.distanceTo(before);
-function engage(start, zone, dir, wait = false) {
-  const g = new Run({ start, intro: true });
+function engage(start, zone, dir, { precision = false, forest = false, takeoff = 0, delay } = {}) {
+  const g = new Run({ start, forest, intro: true });
+  let cue = Infinity,
+    peak = 0,
+    largest = 0;
   const { p } = g;
   for (let frame = 0; frame < 740; frame++) {
     const velocity = p.vel.clone(),
-      before = p.pos.clone();
+      before = p.pos.clone(),
+      cutting = !!p.pass;
+    if (p.ready && cue === Infinity) cue = frame;
+    const strike = delay == null ? (precision ? p.precision : p.contact > 0.092) : frame >= cue + delay;
     g.step(dt, {
-      ...approachInput(g, dir),
+      ...(frame >= takeoff ? approachInput(g, dir) : {}),
       part: frame < zone ? 1 : 0,
-      strike: p.ready && (wait ? p.precision : p.contact > 0.092),
+      strike: p.ready && strike,
     });
+    if (cutting) {
+      peak = Math.max(peak, velocity.angleTo(p.vel));
+      largest = Math.max(largest, span(p, velocity));
+    }
     const hit = g.take().find((ev) => ev.data?.cut);
     if (hit) {
       assert.equal(hit.data.cut.zone, zone);
-      return { g, velocity, point: hit.point, travel: p.pos.distanceTo(before) / dt };
+      assert.ok(cutting);
+      return { g, velocity, peak, largest, point: hit.point, travel: p.pos.distanceTo(before) / dt };
     }
   }
   assert.fail([g.e.id, zone, dir, "never landed"].join(" "));
@@ -43,16 +54,36 @@ test("Every normal pass carries velocity across contact on both approaches", () 
   for (const [start, boss] of roster.entries())
     for (let zone = 0; zone <= 5; zone++)
       for (const dir of [1, -1]) {
-        const { g, velocity, travel } = engage(start, zone, dir);
+        const { g, velocity, travel, peak } = engage(start, zone, dir);
         const label = [boss.id, zone, dir].join(" ");
         const delta = span(g.p, velocity);
         assert.ok(travel > 11, label + " stopped before the hit");
+        assert.ok(peak < Math.PI / 3, label + " sharp turn during swing " + peak);
         assert.ok(delta < 9, label + " jump in release velocity " + delta);
         assert.ok(velocity.angleTo(g.p.vel) < 0.39, label + " sudden turn at contact");
         samples.push(delta);
       }
   samples.sort((a, b) => a - b);
   assert.ok((samples[41] + samples[42]) / 2 < 4);
+});
+
+test("Planting a paw, starting an attack or changing the exit lane cannot reverse a cut", () => {
+  // Delays are ticks after the cue. The last two runs launch later
+  // from the roof so they meet different phases of the walk.
+  for (const [id, forest, zone, dir, takeoff, delay] of [
+    ["jaw", false, 1, 1, 0, 49],
+    ["jaw", false, 5, -1, 0, 12],
+    ["armored", false, 2, -1, 0, 49],
+    ["beast", true, 4, 1, 0, 49],
+    ["beast", true, 4, 0, 53, 28],
+    ["colossal", false, 2, -1, 13, 28],
+  ]) {
+    const start = roster.findIndex((boss) => boss.id === id);
+    assert.ok(start >= 0);
+    const { peak, largest } = engage(start, zone, dir, { forest, takeoff, delay });
+    assert.ok(peak < Math.PI / 3, id + " made a sharp turn " + peak);
+    assert.ok(largest < 25, id + " snapped to a new velocity " + largest);
+  }
 });
 
 test("Upright precision cuts land both edges, once. The blades clear the opposite hand and elbow.", () => {
@@ -64,7 +95,7 @@ test("Upright precision cuts land both edges, once. The blades clear the opposit
   for (const [start, boss] of roster.entries())
     for (let zone = 0; zone <= 5; zone++)
       for (const dir of [1, -1]) {
-        const { g, point } = engage(start, zone, dir, true);
+        const { g, point } = engage(start, zone, dir, { precision: true });
         const { p, e } = g;
         const label = [boss.id, zone, dir].join(" ");
         const action = p.flightState.action;
@@ -101,7 +132,7 @@ test("The exit bank becomes one tucked roll on a clear precision hit. Both blade
   suit(m);
   for (const dir of [-1, 1])
     for (const wait of [true, false]) {
-      const { g } = engage(0, 0, dir, wait);
+      const { g } = engage(0, 0, dir, { precision: wait });
       const { p } = g;
       assert.equal(p.flightState.action.exit.roll, wait);
       let inverted = false,

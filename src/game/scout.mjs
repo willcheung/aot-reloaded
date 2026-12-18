@@ -24,7 +24,7 @@ import { pinLine, reelPin, swing } from "./swing.mjs";
 import { gateReel } from "./trial.mjs";
 import { livingLegs } from "../animation/stride-contact.mjs";
 import { sweepScenery } from "../world/scenery.mjs";
-import { guidedPoint, locatePart, reelPart, downed, proneOpening, clearLane } from "./zones.mjs";
+import { guidedPoint, strikeAxis, locatePart, reelPart, downed, proneOpening, clearLane } from "./zones.mjs";
 import { strikeArc, releasePose } from "./pass.mjs";
 import { hitPart } from "../animation/injury.mjs";
 import { stopCut } from "./nape.mjs";
@@ -597,7 +597,7 @@ function steer(g, input, dt) {
       p.pass = { start: p.pos.clone(), age: 0, dir: p.dir, crit, speed, zone: p.zone };
       if (p.zone || downed(e)) {
         p.pass.direct = true;
-        p.pass.axis = p.zoneAxis.clone();
+        p.pass.axis = strikeAxis(p, e);
         if (!p.zone) {
           // Take the opening from the side we're already on. A prone neck
           // is often horizontal, and the ground may be right underneath.

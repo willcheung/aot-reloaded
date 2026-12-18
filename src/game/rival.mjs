@@ -341,10 +341,13 @@ export function oppose(g, dt, e = g.e) {
     // Starting a pounce early would drive the crawler into the wall.
     let destination = d > (e.low ? 8 : 17) ? waypoint(e, target, time, g.forest ? g.district : null) : target;
     if (destination !== target) yaw = atan2(destination.x - pos.x, destination.z - pos.z);
+    // The cable detaches at windup. Keep Jaw at the standing pivot
+    // rate through the cut so a knee cannot whip across the blades.
+    const cutting = g.e === e && p.pass?.direct && p.pass.zone;
     let rate =
       g.e === e && p.cable === "titan" && d < h * 0.5 + 7
         ? 0.14 + pressure * 0.25
-        : (e.low ? 1.6 : 0.89) * (1 + pressure * 0.38);
+        : (e.low && !cutting ? 1.6 : 0.89) * (1 + pressure * 0.38);
     if (g.e === e && p.ready) rate = 0;
     followScout(e, yaw, rate, dt, passing);
     let dash = id === "armored" || e.low;

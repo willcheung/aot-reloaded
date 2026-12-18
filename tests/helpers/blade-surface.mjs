@@ -141,40 +141,47 @@ export async function run() {
   const scout = makeFigure("rider");
   suit(scout);
   const stats = { passes: 0, contacts: 0, maxError: 0, minHand: Infinity };
+  const timing = { ...stats };
   for (const [start, spec] of [...roster, ...streetTitans].entries()) {
     const actor = makeFigure(spec.id, spec.slot);
     for (let zone = 0; zone <= 5; zone++)
       for (const dir of [-1, 1]) {
-        const game = spec.normal ? soloSwarm(spec) : new Run({ start, intro: true }),
-          { p } = game;
-        const label = [spec.gait || spec.id, zone, dir].join("/");
-        for (let i = 0; i < 740; i++) {
-          game.step(1 / 120, {
-            ...approachInput(game, dir),
-            part: i < zone ? 1 : 0,
-            strike: p.ready && p.precision,
-          });
-          const hit = game.take().find((ev) => ev.data?.cut);
-          const remaining = p.pass ? Math.round((p.pass.duration - p.pass.age) * 120) : Infinity;
-          if (!hit && ![7, 5, 4, 3, 2].includes(remaining)) continue;
-          pose(game, actor, scout);
-          probe(actor.mesh, scout, hit, label + " at " + i, stats, spec.normal);
-          if (!hit) continue;
-          if (hit.data.cut.zone !== zone) throw Error(label + " wrong zone");
-          // On a wide swing the returning fist can cross the same lane
-          // after both blades have already cleared the forearm.
-          if (spec.normal && (zone === 3 || zone === 4)) {
-            for (let tick = 1; tick <= 27; tick++) {
-              game.step(1 / 120, approachInput(game, dir));
-              game.take();
-              if (tick % 3) continue;
-              pose(game, actor, scout);
-              probe(actor.mesh, scout, null, label + " exit " + tick, stats, true, true);
+        // An early reach can go through the upper arm even when
+        // the same approach on the precision cue comes out clean.
+        const checkArm = spec.normal && (zone === 3 || zone === 4);
+        for (const delay of checkArm ? [null, 0, 0.155] : [null]) {
+          const group = delay == null ? stats : timing;
+          const game = spec.normal ? soloSwarm(spec) : new Run({ start, intro: true }),
+            { p } = game;
+          const label = [spec.gait || spec.id, zone, dir, delay ?? "precision"].join("/");
+          for (let i = 0; i < 740; i++) {
+            game.step(1 / 120, {
+              ...approachInput(game, dir),
+              part: i < zone ? 1 : 0,
+              strike: p.ready && (delay == null ? p.precision : p.contact >= delay),
+            });
+            const hit = game.take().find((ev) => ev.data?.cut);
+            const remaining = p.pass ? Math.round((p.pass.duration - p.pass.age) * 120) : Infinity;
+            if (!hit && remaining > 7) continue;
+            pose(game, actor, scout);
+            probe(actor.mesh, scout, hit, label + " at " + i, group, spec.normal);
+            if (!hit) continue;
+            if (hit.data.cut.zone !== zone) throw Error(label + " wrong zone");
+            // On a wide swing the returning fist can cross the same lane
+            // after both blades have already cleared the forearm.
+            if (checkArm) {
+              for (let tick = 1; tick <= 27; tick++) {
+                game.step(1 / 120, approachInput(game, dir));
+                game.take();
+                if (tick % 3) continue;
+                pose(game, actor, scout);
+                probe(actor.mesh, scout, null, label + " exit " + tick, group, true, true);
+              }
             }
+            break;
           }
-          break;
         }
       }
   }
-  return stats;
+  return { ...stats, timing };
 }

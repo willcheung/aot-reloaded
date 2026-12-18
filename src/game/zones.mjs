@@ -253,6 +253,20 @@ export function reelPart(g, p, e, input, dt) {
   p.lean = lerp(p.lean, dir * clamp((p.dist - 2) / 11, 0, 0.86), decay(8, dt));
 }
 
+// A raised shoulder can be closer to the scout than the exposed
+// forearm. Enter around its outside edge. Keep the original plane
+// if the wrist is already swinging towards us.
+export function strikeAxis(p, e) {
+  const axis = p.zoneAxis.clone();
+  if (!e.normal || (p.zone !== 3 && p.zone !== 4)) return axis;
+  const side = sideOf(p.zone);
+  const { arm, hand } = e.model.sides[side > 0 ? 1 : 0];
+  const shoulder = tmp.setFromMatrixPosition(arm.matrixWorld).sub(p.zonePoint).dot(axis);
+  const wrist = tmp.setFromMatrixPosition(hand.matrixWorld).sub(p.zonePoint).dot(axis);
+  const overlap = smooth((shoulder - 0.15) / 0.76) * smooth((shoulder - wrist) / 0.56);
+  return axis.applyAxisAngle(tmp.set(0, 1, 0), side * 0.5 * overlap);
+}
+
 // At shin height the usual high-speed nape exit can run straight into
 // the next house. Find a clear tangent for the release, with room for
 // the camera behind it. This sets momentum only, never a new position.

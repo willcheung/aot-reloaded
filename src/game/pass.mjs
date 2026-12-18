@@ -42,6 +42,53 @@ function clearanceEase(x) {
   return x ** 4 * (35 - x * (84 - x * (70 - 20 * x)));
 }
 
+// A direct Hermite curve nearly stops when a limb comes towards the
+// blades and the release heads back out along the same line. Bank away
+// from the cut plane, then sweep back in. Pick the side once, before
+// a moving elbow or a new route around a roof can flip that plane.
+function bankOffset(pass, aim) {
+  const incoming = pass.entry.clone().normalize();
+  const outgoing = pass.exit.clone().normalize();
+  const approach = aim.clone().sub(pass.start).normalize();
+  const along = incoming.dot(outgoing);
+  const bend = smooth((0.45 - Math.min(along, approach.dot(outgoing))) / 1.1);
+  const side = incoming.clone().cross(outgoing);
+  const away = side.dot(approach) > 0 ? -1 : 1;
+  const sweep = outgoing.addScaledVector(incoming, -along);
+  // About a shoulder width at most. Fade out for parallel paths.
+  const offset = side
+    .multiplyScalar(away * 0.4)
+    .addScaledVector(sweep, -0.2)
+    .multiplyScalar(bend / Math.max(0.42, sweep.length()));
+  // The extra arc may travel across the skin or away from it.
+  return offset.addScaledVector(pass.axis, -Math.min(0, offset.dot(pass.axis)));
+}
+
+// When a foot plants or a guard comes up during a cut, steer into
+// the correction instead of reversing the belt in a single tick.
+// Carry part of the offset forward. Let the blade take the final
+// four ticks at 120 Hz, and always test the exact endpoint for a hit.
+function roundTurn(p, pass, target, remaining, dt) {
+  const weight = smooth(remaining / 0.033);
+  const stride = target.clone().sub(p.pos);
+  if (pass.slip) stride.addScaledVector(pass.slip, 0.5 * weight);
+  const excess = p.vel.angleTo(stride) - 70 * dt;
+  if (excess > 0 && p.vel.lengthSq() > 1e-4) {
+    const normal = stride.clone().cross(p.vel);
+    if (normal.lengthSq() < 1e-10) {
+      // Exactly opposite vectors have no unique turn plane.
+      normal.set(0, 1, 0).cross(p.vel);
+      if (normal.lengthSq() < 1e-10) normal.set(pass.dir, 0, 0);
+    }
+    const brake = 1 - 0.25 * weight * smooth(excess);
+    const length = Math.max(3.4 * dt * weight, stride.length() * brake);
+    stride.applyAxisAngle(normal.normalize(), excess * weight).setLength(length);
+  } else if (!pass.slip) return;
+  pass.slip ??= new V();
+  pass.slip.copy(stride).add(p.pos).sub(target).clampLength(0, 0.26);
+  target.add(pass.slip);
+}
+
 export function strikeArc(g, pass, point, dt) {
   const { p, e } = g;
   const axis = pass.direct ? pass.axis : facing(e.yaw).negate();
@@ -82,8 +129,16 @@ export function strikeArc(g, pass, point, dt) {
   }
   pass.previous = projected;
   const exit = leave(g, pass, aim, new V());
-  pass.exit.lerp(exit, decay(22, dt));
-  const duration = pass.duration;
+  // Commit to the chosen side over the final 90 ms. A different
+  // opening between houses must not pull the belt backwards on contact.
+  const turning = pass.direct && pass.zone && !pass.low && !pass.pounce;
+  const steer = turning ? smooth((pass.duration - pass.age) / 0.09) : 1;
+  pass.exit.lerp(exit, decay(22, dt) * steer);
+  // The velocity measured between two positions belongs to the
+  // middle of their interval. Aim for the release tangent half a
+  // tick early, without advancing the swing clock or the hit.
+  const lead = turning ? dt * 0.5 : 0;
+  const duration = pass.duration - lead;
   const t = pass.age >= duration - 1e-8 ? 1 : pass.age / duration;
   // Quintic Hermite interpolation with zero endpoint acceleration.
   // The target is sampled each tick. Project it forward over the
@@ -103,7 +158,8 @@ export function strikeArc(g, pass, point, dt) {
     entry = (a - half * blend) * duration;
     leaveBy = (half * blend - b) * duration;
   }
-  const remaining = u * duration;
+  const remaining = t === 1 ? 0 : u * duration + lead;
+  leaveBy += blend * Math.min(lead, remaining);
   const contact = projected
     .clone()
     .addScaledVector(pass.drift, pass.pounce ? 0.043 * Math.tanh(remaining / 0.043) : remaining);
@@ -121,8 +177,17 @@ export function strikeArc(g, pass, point, dt) {
   // Leave elbow room while reaching across a broad surface. This
   // term peaks before the swing and vanishes at both endpoints.
   if (!pass.low && !pass.pounce) {
-    const room = 0.092 + (pass.reach || 0) * 1.77;
-    target.addScaledVector(axis, room * clearanceEase(t / 0.6) * clearanceEase((remaining - 0.005) / 0.078));
+    // Keep both hands clear of a raised elbow or brow a little longer.
+    const high = turning && pass.zone >= 3;
+    const room = (high ? 0.142 : 0.092) + (pass.reach || 0) * 1.77;
+    const release = clearanceEase((remaining - 0.005) / (high ? 0.063 : 0.078));
+    target.addScaledVector(axis, room * clearanceEase(t / 0.6) * release);
+  }
+  if (turning && t < 1) {
+    pass.bank ??= bankOffset(pass, aim);
+    // Vanish with zero slope and curvature at both ends.
+    target.addScaledVector(pass.bank, (4 * t * u) ** 4 * (1.5 - t));
+    roundTurn(p, pass, target, remaining, dt);
   }
   return { target, aim, intended, done: t === 1 };
 }
