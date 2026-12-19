@@ -97,7 +97,7 @@ async function build() {
     write: false,
   });
   const js = result.outputFiles.find((file) => file.path.endsWith(".js"));
-  const input = read("web/style.css") + "\n" + read("web/wordmark.css");
+  const input = ["web/style.css", "web/wordmark.css", "web/leaderboard.css"].map(read).join("\n");
   let html;
   if (web) {
     // All emitted file names are content-addressed.

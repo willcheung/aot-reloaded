@@ -137,12 +137,28 @@ test("a sideways fall reaches, loads the shoulder and braces the head in order",
   assert.ok(second + 0.055 < f.head.stamp && f.head.stamp < 2);
 });
 test("the same roof rehearsal leaves a different skyline at each impact weight", () => {
-  const damage = (index) =>
-    [...fallStudy({ index, site: 0, clock: 5.3 }).district.changed.values()].map((d) => d.course);
+  const damage = (index, clock = 5.3) =>
+    [...fallStudy({ index, site: 0, clock }).district.changed.values()].map((d) => d.course);
   assert.deepEqual(damage(0), [2]);
   assert.deepEqual(damage(3), [1]);
   // The trailing foot reaches a third roof after both primary impacts.
-  assert.deepEqual(damage(6), [0, 0, 2]);
+  assert.deepEqual(damage(6, 2.9), [0, 0, 2]);
+  // The crown then brushes the fourth wall, cracking the plaster
+  // without removing a storey or changing the first three courses.
+  assert.deepEqual(damage(6), [0, 0, 2, 3]);
+});
+test("a glancing blow by the crown marks only the wall that meets it", () => {
+  const stage = { index: 6, site: 0, clock: 2.9 },
+    g = fallStudy(stage);
+  const before = new Set(g.district.changed.keys());
+  stage.clock = 2.96;
+  fallStudy(stage);
+  const strike = g.events.find((e) => e.type === "impact" && e.data?.home && !before.has(e.data.home));
+  assert.ok(strike && strike.data.normal.x < -0.9);
+  const head = g.e.fall.head;
+  assert.ok(head.p.distanceTo(strike.point) <= head.r + head.sweep + 0.12);
+  assert.equal(strike.data.stage, 1);
+  assert.equal(g.district.block(strike.data.home).floors, 3);
 });
 test("a broken roof releases the hips, and the trailing foot only damages a roof on contact", () => {
   const stage = { index: 3, site: 0, clock: 1.7 },

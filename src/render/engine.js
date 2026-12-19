@@ -1,8 +1,8 @@
+import { titanDetail } from "../animation/titan-detail.mjs";
 import { fallStudy, frameFall } from "../animation/fall-study.mjs";
 import { scoutLens, scoutPortrait, scoutStudy } from "../animation/scout-study.mjs";
 import { animateHead } from "../animation/scout-detail.mjs";
 import { hands } from "../animation/grip.mjs";
-import { curlFingers } from "../animation/boulder.mjs";
 import { debris } from "./debris.js";
 import { fadeAt, clearAt } from "../animation/fall.mjs";
 import { cameraRig } from "./camera.mjs";
@@ -10,18 +10,19 @@ import { effects } from "./effects.js";
 import * as T from "three";
 import { V, smooth, pi } from "../shared.mjs";
 import { skinCuts } from "./cuts.js";
-import { lens, targetLight } from "./lens.js";
+import { crowdVeil } from "./crowd-frame.mjs";
+import { lens, targetLight, scoutLight } from "./lens.js";
 import { haze } from "./weather.js";
+import { steamFlow } from "./steam.mjs";
 import { makeWorld } from "./sky.js";
 import { frameOpening, openingCrowd, frameExtra } from "../ui/title.mjs";
 import { roost } from "../world/roost.js";
 import { study, studioKey } from "../ui/gallery.js";
 import { procession } from "../characters/procession.js";
 import { manifestations } from "./hardening.js";
-import { makeFigure } from "../characters/forms.js";
-import { suit, fallenGear } from "../characters/costume.js";
-import { titanPose, scoutPose } from "../animation/motion.mjs";
-import { pilotMotion } from "../animation/acrobatics.mjs";
+import { createActor } from "../characters/actor.js";
+import { fallenGear } from "../characters/costume.js";
+import { placeScout } from "./scout-placement.mjs";
 import { roster } from "../characters/blueprints.mjs";
 import { launch } from "../world/ward.mjs";
 import { startPoint, clearingStart } from "../world/woodland.mjs";
@@ -46,9 +47,10 @@ export function viewport(canvas, playSound) {
   const world = makeWorld(scene),
     film = lens(renderer, world),
     weather = haze(scene, world.chimneys, world.dusk);
-  const hero = suit(makeFigure("rider")),
+  const hero = createActor("rider"),
     props = roost(scene);
   const pace = pacePilot(scene, hero);
+  const edge = scoutLight(hero.mesh.material);
   const inspectionLight = studioKey(scene);
   const preview = manifestations(scene);
   let previewForm = null;
@@ -74,7 +76,7 @@ export function viewport(canvas, playSound) {
   const spare = canister(scene);
   let foe;
   const camera = cameraRig(cam),
-    fx = effects(scene),
+    fx = effects(scene, world.sight),
     fragments = debris(scene, (at, speed) => {
       const strength = Math.min(1, 0.48 + speed / 24);
       playSound?.("bellDrop", { gain: strength / (1 + cam.position.distanceTo(at) * 0.018) });
@@ -85,10 +87,11 @@ export function viewport(canvas, playSound) {
     still = false;
   let playing = false;
   const sight = world.sight;
+  const opening = new T.Vector3();
   function model(id, slot = 0) {
     const key = slot ? id + slot : id;
     if (!castCache[key]) {
-      castCache[key] = suit(makeFigure(id, slot));
+      castCache[key] = createActor(id, slot);
       const m = castCache[key];
       // The skin atlas can also be used by a living actor (the conjured
       // form). Keep opacity local and keep the artist's shader hooks.
@@ -96,7 +99,8 @@ export function viewport(canvas, playSound) {
       m.mesh.material = original.clone();
       m.mesh.material.onBeforeCompile = original.onBeforeCompile;
       m.cuts = skinCuts(m.mesh.material, m.profile.normal);
-      m.rim = targetLight(m.mesh.material, sight);
+      m.veil = { value: 0 };
+      m.rim = targetLight(m.mesh.material, sight, opening, m.veil);
       m.mesh.material.alphaHash = true;
       scene.add(m.root);
     }
@@ -153,7 +157,7 @@ export function viewport(canvas, playSound) {
       hero.root.position.copy(startPoint);
       hero.root.rotation.set(0, pi + 0.08, 0);
       hero.root.visible = true;
-      scoutPose(hero, t, { menu: true });
+      hero.poseAt(t, { menu: true });
       const mobile = cam.aspect <= 1;
       cam.fov = mobile ? 60 : 51;
       cam.position.set(mobile ? -0.54 : -1.21, startPoint.y + (mobile ? 1.06 : 1.26), 117.6);
@@ -196,7 +200,8 @@ export function viewport(canvas, playSound) {
     hands(m, a.fall, a.pose.rise);
     const visibility = keep ? 1 : 1 - smooth((a.dead - fadeAt) / (clearAt - fadeAt));
     m.mesh.material.opacity = visibility;
-    m.cuts?.(a.cuts, t);
+    if (m.veil) m.veil.value = 0;
+    m.cuts?.(a.cuts, t, a.bruises);
     m.mesh.castShadow = visibility > 0.41;
     // Display the exact skeleton used for contacts, including the
     // follow-through saved on a parry. Only the high-detail rig has
@@ -206,8 +211,7 @@ export function viewport(canvas, playSound) {
       dest.position.copy(bone.position);
       dest.quaternion.copy(bone.quaternion);
     }
-    if (m.fallen || a.pose.rise) return;
-    if (m.id === "beast") curlFingers(m.sides[1], a.wind, a.smash, a.pose.show);
+    if (m.id !== "rider") titanDetail(m, t, a.pose, a.fall);
   }
   function launchGame(g, reduced, savedFlight = null) {
     previewForge(null);
@@ -223,15 +227,14 @@ export function viewport(canvas, playSound) {
     world.stage(g.trial ? "forest" : g.forest ? "glade" : !!g.you);
     world.damage(g.district);
     world.lighting(g.night);
+    if (!g.trial && !g.forest) fragments.prepare(film, cam, fx.impacts);
     flash = hurt = last = 0;
   }
   function poseScout(g) {
     const { p, time } = g;
     hero.root.visible = true;
     hero.fallen = null;
-    hero.root.position.copy(p.pos);
-    hero.root.rotation.set(0, pi - p.yaw, 0);
-    scoutPose(hero, time, pilotMotion(p));
+    placeScout(hero, p, time);
   }
   function frame(g, events = [], reduced = still, studyView = null) {
     const { p, e, you, time: t } = g;
@@ -247,7 +250,6 @@ export function viewport(canvas, playSound) {
     } else if (e?.hp && !e.fall) sync(a, e, t);
     for (const { e: body } of g.falls) if (body.id !== "rider") sync(model(body.id, body.slot), body, t);
     tower(g, still);
-    spare(studyView ? null : g.district.supply);
     let actor = hero;
     const shift = g.swarm?.shift;
     if (g.down) {
@@ -260,7 +262,7 @@ export function viewport(canvas, playSound) {
       actor.root.visible = true;
       actor.root.position.copy(shift.pos);
       actor.root.rotation.set(0, shift.yaw, 0);
-      titanPose(actor, t, shiftPose(shift));
+      actor.poseAt(t, shiftPose(shift));
       hero.root.visible = false;
     } else if (you) {
       actor = model(you.id);
@@ -269,12 +271,9 @@ export function viewport(canvas, playSound) {
       if (hero.root.visible) {
         hero.root.position.copy(you.pos);
         hero.root.rotation.set(0, pi, 0);
-        scoutPose(hero, t, { lean: 0.31, hit: smooth(g.arrival * 2) });
+        hero.poseAt(t, { lean: 0.31, hit: smooth(g.arrival * 2) });
       }
       actor.root.visible = !hero.root.visible;
-      if (g.arrival >= 0.62) {
-        titanPose(actor, t, { ...you.pose, emerge: 1 - smooth((g.arrival - 0.62) / 1.14) });
-      }
     } else {
       poseScout(g);
     }
@@ -356,28 +355,26 @@ export function viewport(canvas, playSound) {
     }
     const inspection = studyView ? scoutLens(g, studyView, cam, inspectionLight) : null;
     if (!inspection) camera.update(g, still);
+    spare(studyView ? null : g.district.supply, p.pos, cam.position);
     if (g.trial) pace.frame(g, cam, still);
-    const steam = e?.id === "colossal" ? e.wind * 0.53 + e.smash * 0.41 : 0;
     world.tick(t, cam, actor.root.position, g.trial, still);
     weather(
       t,
       hero.root.visible ? hero : actor,
       a,
       you ? 0 : p.floor,
-      Math.min(steam, 1),
-      you?.id !== "colossal"
-        ? 0
-        : g.arrival >= 0.5
-          ? smooth((2.1 - g.arrival) / 1.36)
-          : Math.min(1, you.wind * 0.36 + you.smash * 0.74),
+      steamFlow(e),
+      you?.id !== "colossal" ? 0 : g.arrival >= 0.5 ? smooth((2.1 - g.arrival) / 1.36) : steamFlow(you),
       false,
       g.swarm ? g : null,
       g.forest,
+      cam.position,
     );
     fx.draw(g, cam, hero, !!inspection, still);
     if (!you && !inspection && !g.down && !shift && !g.swarm?.failure) {
-      sight.copy(p.pos);
-      sight.y += 0.99 - p.slide * 0.34;
+      // The collision root can be half a body length below a banked
+      // scout. Centre the visibility cone on the animated harness.
+      hero.bones.hips.getWorldPosition(sight);
       sight.applyMatrix4(cam.matrixWorldInverse);
     }
     const marked =
@@ -390,6 +387,15 @@ export function viewport(canvas, playSound) {
       (g.swarm || p.cable === "titan" || p.ready || p.pass);
     const rim = a?.rim;
     if (marked) {
+      if (g.swarm) {
+        const pilot = opening.copy(p.pos);
+        pilot.y += 0.99 - p.slide * 0.34;
+        for (const unit of g.swarm.units) {
+          if (unit !== e && unit.hp)
+            model(unit.id, unit.slot).veil.value = crowdVeil(unit, cam.position, pilot);
+        }
+        opening.copy(p.zone ? p.zonePoint : e.nape).applyMatrix4(cam.matrixWorldInverse);
+      }
       const bright = p.ready || p.pass;
       const intensity = bright ? 1.13 : p.cable === "titan" ? 0.96 : 0.72;
       if (bright) rim.set(0.19, 1.46, 2.09, 0);
@@ -397,6 +403,7 @@ export function viewport(canvas, playSound) {
       rim.multiplyScalar(intensity);
       rim.w = film.outline ? 1 : 0;
     }
+    edge.value = inspection || you || shift ? 0 : 0.42 + 0.53 * p.air;
     film.draw(
       scene,
       cam,
@@ -407,8 +414,10 @@ export function viewport(canvas, playSound) {
       inspection?.range,
       rim,
     );
+    edge.value = 0;
     rim?.setScalar(0);
     sight.setScalar(0);
+    opening.setScalar(0);
   }
   const parade = procession(model);
   let grouping = false,
@@ -438,7 +447,7 @@ export function viewport(canvas, playSound) {
         hero.root.position.copy(launch);
         hero.root.rotation.set(0, 0, 0);
       }
-      scoutPose(hero, stage.clock, { menu: true });
+      hero.poseAt(stage.clock, { menu: true });
       const range = scoutPortrait(hero, stage, cam, inspectionLight);
       world.tick(stage.clock, cam, launch);
       weather(stage.clock, hero, null, launch.y, 0, 0, true);
@@ -499,7 +508,15 @@ export function viewport(canvas, playSound) {
       const shot = frameFall(g, stage, cam, inspectionLight);
       world.tick(g.clock, cam, shot.center);
       weather(g.clock, hero, f, 0, 0, 0, true);
-      film.draw(scene, cam, g.clock, 0, 0, 0, shot.range);
+      // An orbit around a taller body can begin a hundred metres away.
+      // Cap haze at the focus plane, preserving it beyond the subject.
+      const fog = scene.fog.density;
+      scene.fog.density = Math.min(fog, 0.14 / shot.range);
+      try {
+        film.draw(scene, cam, g.clock, 0, 0, 0, shot.range);
+      } finally {
+        scene.fog.density = fog;
+      }
       return g.events;
     }
     if (fallView) {
@@ -515,7 +532,18 @@ export function viewport(canvas, playSound) {
     previewForge(stage);
     props(f, motion);
     world.tick(stage.clock, cam, f.root.position);
-    weather(stage.clock, hero, f, 0, f.id === "colossal" ? 0.35 * motion.wind : 0, 0, true, motion.crowd);
+    weather(
+      stage.clock,
+      hero,
+      f,
+      0,
+      steamFlow({ id: f.id, hp: 1, wind: motion.wind, smash: motion.smash }),
+      0,
+      true,
+      motion.crowd,
+      false,
+      cam.position,
+    );
     let fog = scene.fog.density;
     scene.fog.density = 0.0038;
     film.draw(scene, cam, stage.clock, 0, 0, 0, motion.range);

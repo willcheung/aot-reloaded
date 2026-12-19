@@ -1,17 +1,17 @@
 import { Ray, Triangle, Vector3 as V } from "three";
-import { loadTextures } from "../../src/render/assets.js";
-import { makeFigure } from "../../src/characters/forms.js";
+import { collarPosition } from "../../src/characters/collar.mjs";
+import { createActor, loadTextures } from "../../src/characters/actor.js";
 import { roster } from "../../src/characters/blueprints.mjs";
 import { streetTitans } from "../../src/characters/swarm-cast.mjs";
 import { buildGiant, poseGiant } from "../../src/characters/giant.mjs";
 import { select } from "../../src/game/swarm.mjs";
 import { hands as poseHands } from "../../src/animation/grip.mjs";
-import { curlFingers } from "../../src/animation/boulder.mjs";
-import { suit } from "../../src/characters/costume.js";
+import { titanDetail } from "../../src/animation/titan-detail.mjs";
 import { scoutPose } from "../../src/animation/scout-pose.mjs";
 import { pilotMotion } from "../../src/animation/acrobatics.mjs";
 import { Run } from "../../src/simulation.mjs";
 import { approachInput } from "./hunt-input.mjs";
+import { shoulderApproach } from "./scout-input.mjs";
 
 // A blade can pass the target-point test while both hands are already
 // inside a thick forearm. Intersect finite blade segments with the
@@ -30,7 +30,7 @@ function pose(game, actor, scout) {
   }
   const { e } = game;
   poseHands(actor, e.fall, e.pose.rise);
-  if (e.id === "beast" && !e.fall && !e.pose.rise) curlFingers(actor.sides[1], e.wind, e.smash, e.pose.show);
+  titanDetail(actor, game.time, e.pose, e.fall);
   actor.root.updateMatrixWorld(true);
   scout.root.position.copy(p.pos);
   scout.root.rotation.set(0, Math.PI - p.yaw, 0);
@@ -48,10 +48,14 @@ function probe(mesh, scout, hit, label, stats, street, exit = false) {
     near: Infinity,
     outward: new V(),
   });
-  const samples = scout.sides.map((s) => check(s.hand, 0.05));
-  if (street)
+  const samples = scout ? scout.sides.map((s) => check(s.hand, 0.05)) : [];
+  if (street || stats.shoulder)
     for (const b of [scout.bones.chest, scout.bones.head, scout.bones.hips]) samples.push(check(b, 0.15));
-  const blades = scout.sides.map((s) => {
+  if (stats.shoulder) {
+    for (const side of scout.sides)
+      samples.push(check(side.shin, 0.091), check(side.foot, 0.09), check(side.fore, 0.064));
+  }
+  const blades = (scout?.sides ?? []).map((s) => {
     const ray = new Ray(world(s.blade));
     ray.direction.subVectors(world(s.tip), ray.origin);
     const length = ray.direction.length();
@@ -109,12 +113,37 @@ function probe(mesh, scout, hit, label, stats, street, exit = false) {
     if (sample.name.startsWith("hand")) stats.minHand = Math.min(stats.minHand, sample.near);
   }
   if (!hit) return;
+  if (!scout) return error;
   if (error > 0.205) throw Error(label + " flash offset " + error);
   const touches = blades.filter((s) => s.touched).length;
   if (touches !== (hit.data.cut.second ? 2 : 1)) throw Error(label + " blade contacts " + touches);
   stats.passes++;
   stats.contacts += touches;
   stats.maxError = Math.max(stats.maxError, error);
+  return error;
+}
+
+// Measure against the rendered atlas mesh, independently of the strips
+// used by the controller. Check the contact and the same material point
+// during recoil, even when the pose has moved well past the first flash.
+function checkCollar(game, actor, scout, hit, label, initial, stats) {
+  const { skin } = hit.data.cut;
+  if (!skin) throw Error(label + " missing collar binding");
+  const at = collarPosition(game.e.model, skin, new V());
+  if (hit.point.distanceTo(at) > 0.001) throw Error(label + " binding misses flash");
+  stats.maxError = Math.max(stats.maxError, initial);
+  stats.cuts++;
+  for (let i = 1; i <= 32; i++) {
+    game.step(1 / 120, {});
+    game.take();
+    if (i % 8) continue;
+    pose(game, actor, scout);
+    collarPosition(game.e.model, skin, at);
+    const d = probe(actor.mesh, null, { point: at }, label, stats, false);
+    if (d > 0.008) throw Error(label + " drift from collar at " + i + " by " + d);
+    stats.maxError = Math.max(stats.maxError, d);
+    stats.samples++;
+  }
 }
 
 // Isolate the same street corner for each gait so another Titan cannot
@@ -136,22 +165,78 @@ function soloSwarm(spec) {
   return game;
 }
 
+// These two passes come from actual tree and roof hooks. A clean blade
+// hit can still hide the knee going through the shoulder several frames
+// earlier. Check every simulation tick on the way in and the first turn out.
+function shoulderPasses(scout) {
+  const stats = { shoulder: true, passes: 0, contacts: 0, maxError: 0, minHand: Infinity };
+  for (const [id, start, end] of [
+    ["pursuit", 345, 414],
+    ["breach", 85, 181],
+  ]) {
+    const { game, step } = shoulderApproach(id === "pursuit");
+    const actor = createActor(game.e.id);
+    for (let i = 0; i <= end; i++) {
+      step(i);
+      const hit = game.take().find((ev) => ev.data?.cut);
+      if (i < start) continue;
+      pose(game, actor, scout);
+      probe(actor.mesh, scout, hit, id + " at " + i, stats, false, !hit);
+    }
+  }
+
+  // The outside shoulder can reach the scout while the line is still
+  // reeling. Check the long hold, then both boots through contact.
+  const game = new Run({ start: roster.findIndex((s) => s.id === "beast"), intro: true });
+  const actor = createActor(game.e.id);
+  for (let i = 0; i < 360; i++) {
+    game.step(1 / 120, { ...approachInput(game, 1), strike: game.p.ready && game.p.contact >= 0.2 });
+    const hit = game.take().find((ev) => ev.data?.cut);
+    if (i < 230) continue;
+    pose(game, actor, scout);
+    probe(actor.mesh, scout, hit, "lateral hold at " + i, stats, false, !hit);
+    if (hit) break;
+  }
+  return stats;
+}
+
 export async function run() {
   await loadTextures();
-  const scout = makeFigure("rider");
-  suit(scout);
+  const scout = createActor("rider").poseAt(0, { menu: true });
+  // Standalone posing must work without Run or a renderer, including
+  // two independently timed instances of the same character.
+  const first = createActor("attack").poseAt(0.25, { walk: 1 });
+  const hand = world(first.bones.hand1);
+  const other = createActor("attack").poseAt(0.75, { walk: 1 });
+  if (
+    first.mesh.skeleton === other.mesh.skeleton ||
+    !world(first.bones.hand1).equals(hand) ||
+    hand.distanceTo(world(other.bones.hand1)) < 0.01
+  )
+    throw Error("shared or frozen rig");
   const stats = { passes: 0, contacts: 0, maxError: 0, minHand: Infinity };
   const timing = { ...stats };
+  const night = { ...stats, shoulder: true };
+  const collar = { cuts: 0, samples: 0, maxError: 0 };
   for (const [start, spec] of [...roster, ...streetTitans].entries()) {
-    const actor = makeFigure(spec.id, spec.slot);
+    const actor = createActor(spec.id, spec.slot).poseAt(0.25, { walk: 1 });
+    if (
+      !actor.mesh.isSkinnedMesh ||
+      !actor.mesh.skeleton.bones.every((b) => b.matrixWorld.elements.every(Number.isFinite))
+    )
+      throw Error(spec.id + " invalid actor");
     for (let zone = 0; zone <= 5; zone++)
       for (const dir of [-1, 1]) {
         // An early reach can go through the upper arm even when
         // the same approach on the precision cue comes out clean.
         const checkArm = spec.normal && (zone === 3 || zone === 4);
-        for (const delay of checkArm ? [null, 0, 0.155] : [null]) {
-          const group = delay == null ? stats : timing;
-          const game = spec.normal ? soloSwarm(spec) : new Run({ start, intro: true }),
+        const checkNeck = !zone && !!actor.profile.collar;
+        const delays = checkArm ? [null, 0, 0.155] : checkNeck ? [null, 0.05] : [null];
+        for (const delay of delays) {
+          const group = delay == null ? stats : checkNeck ? night : timing;
+          const game = spec.normal
+              ? soloSwarm(spec)
+              : new Run({ start, intro: true, night: group === night }),
             { p } = game;
           const label = [spec.gait || spec.id, zone, dir, delay ?? "precision"].join("/");
           for (let i = 0; i < 740; i++) {
@@ -161,12 +246,14 @@ export async function run() {
               strike: p.ready && (delay == null ? p.precision : p.contact >= delay),
             });
             const hit = game.take().find((ev) => ev.data?.cut);
-            const remaining = p.pass ? Math.round((p.pass.duration - p.pass.age) * 120) : Infinity;
+            const remaining =
+              p.pass?.duration != null ? Math.round((p.pass.duration - p.pass.age) * 120) : Infinity;
             if (!hit && remaining > 7) continue;
             pose(game, actor, scout);
-            probe(actor.mesh, scout, hit, label + " at " + i, group, spec.normal);
+            const error = probe(actor.mesh, scout, hit, label + " at " + i, group, spec.normal);
             if (!hit) continue;
             if (hit.data.cut.zone !== zone) throw Error(label + " wrong zone");
+            if (checkNeck) checkCollar(game, actor, scout, hit, label, error, collar);
             // On a wide swing the returning fist can cross the same lane
             // after both blades have already cleared the forearm.
             if (checkArm) {
@@ -183,5 +270,5 @@ export async function run() {
         }
       }
   }
-  return { ...stats, timing };
+  return { ...stats, timing, night, collar, shoulder: shoulderPasses(scout) };
 }

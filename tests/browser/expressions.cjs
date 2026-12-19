@@ -4,17 +4,24 @@ const assert = require("node:assert/strict");
 const sharp = require("sharp");
 const { launch, play } = require("../helpers/chrome.cjs");
 function pupil(data, width, cx, cy) {
-  function patch(x) {
+  function patch(x, row) {
     let light = 0;
     for (let y = -4; y <= 4; y++)
-      for (let dx = -3; dx <= 3; dx++) light += data[(cy + y) * width + cx + x + dx];
+      for (let dx = -3; dx <= 3; dx++) light += data[(cy + row + y) * width + cx + x + dx];
     return light / 63;
   }
-  let offset = 0;
-  for (let x = -20; x <= 20; x++) if (patch(x) < patch(offset)) offset = x;
-  assert.ok(Math.min(patch(-15), patch(15)) - patch(offset) > 24, "missing visible iris in the eye opening");
-  assert.ok(Math.abs(offset) < 8, "pupil displaced " + offset + " px from the centre of its socket");
-  return offset;
+  // Find the row where both sides of the sclera are best exposed.
+  // A fixed row can skim the lid when a brow lifts or the neck tilts.
+  let best = { contrast: -Infinity };
+  for (let y = -9; y <= 9; y++) {
+    let offset = 0;
+    for (let x = -20; x <= 20; x++) if (patch(x, y) < patch(offset, y)) offset = x;
+    const contrast = Math.min(patch(-15, y), patch(15, y)) - patch(offset, y);
+    if (contrast > best.contrast) best = { contrast, x: offset, y };
+  }
+  assert.ok(best.contrast > 60, "missing visible iris in the eye opening");
+  assert.ok(Math.abs(best.x) < 8, "pupil displaced " + best.x + " px from the centre of its socket");
+  return best;
 }
 
 async function check(browser) {
@@ -29,9 +36,10 @@ async function check(browser) {
     .greyscale()
     .raw()
     .toBuffer({ resolveWithObject: true });
-  const left = pupil(data, info.width, 496, 362);
-  const right = pupil(data, info.width, 614, 345);
-  assert.ok(Math.abs(left - right) < 6, "Pout's pupils must look in the same direction");
+  const left = pupil(data, info.width, 496, 356);
+  const right = pupil(data, info.width, 614, 356);
+  assert.ok(Math.abs(left.x - right.x) < 6, "Pout's pupils must look in the same direction");
+  assert.ok(Math.abs(left.y - right.y) < 9, "Pout’s eyes must sit level below the brow");
   await click("#studyScout");
   await frame(4, 50);
   await click("#holdPose");

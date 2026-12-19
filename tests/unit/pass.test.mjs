@@ -62,6 +62,15 @@ test("Every normal pass carries velocity across contact on both approaches", () 
         assert.ok(delta < 9, label + " jump in release velocity " + delta);
         assert.ok(velocity.angleTo(g.p.vel) < 0.39, label + " sudden turn at contact");
         samples.push(delta);
+        // After the held impact, collision starts testing the target again.
+        // A velocity-only check misses an instantaneous position correction.
+        const contact = g.p.pos.clone(),
+          exit = g.p.vel.clone(),
+          at = g.time;
+        for (let i = 0; i < 3; i++) g.step(dt, {});
+        assert.ok(g.time > at);
+        const error = contact.addScaledVector(exit, g.time - at).distanceTo(g.p.pos);
+        assert.ok(error < 0.01, label + " left the exit tangent by " + error + " m");
       }
   samples.sort((a, b) => a - b);
   assert.ok((samples[41] + samples[42]) / 2 < 4);
@@ -110,6 +119,13 @@ test("Upright precision cuts land both edges, once. The blades clear the opposit
         m.root.rotation.set(0, Math.PI - p.yaw, 0);
         scoutPose(m, g.time, pilotMotion(p));
         m.root.updateMatrixWorld(true);
+        if (!zone) {
+          const lead = m.sides[action.dir === 1 ? 1 : 0];
+          const back = m.sides[action.dir === 1 ? 0 : 1];
+          assert.ok(where(lead.shin).y > where(back.shin).y + 0.14, label + " dropped the leading knee");
+          assert.ok(where(lead.foot).distanceTo(where(lead.thigh)) < 0.55, label + " lost the tuck");
+          assert.ok(where(back.foot).distanceTo(where(back.thigh)) > 0.8, label + " lost the long leg");
+        }
         for (const [i, side] of m.sides.entries()) {
           const line = new Line3(where(side.blade), where(side.tip));
           line.start.lerp(line.end, 0.1);
@@ -125,7 +141,7 @@ test("Upright precision cuts land both edges, once. The blades clear the opposit
   assert.equal(low, 2);
 });
 
-test("The exit bank becomes one tucked roll on a clear precision hit. Both blades clear the body.", () => {
+test("The exit bank becomes one aerial on a clear precision hit. Both blades clear the body.", () => {
   const m = rig("rider");
   m.root.add(m.bones.hips);
   m.root.scale.setScalar(m.profile.height / 1.8);
@@ -174,6 +190,46 @@ test("The exit bank becomes one tucked roll on a clear precision hit. Both blade
       assert.equal(turns, wait ? 1 : 0);
       assert.ok(maxSplit > 0.38);
       assert.ok(!inverted);
+    }
+});
+
+test("a clear nape opens both knees over the head while a lower cut stays tucked", () => {
+  const m = rig("rider");
+  m.root.add(m.bones.hips);
+  m.root.scale.setScalar(m.profile.height / 1.8);
+  for (const dir of [1, -1])
+    for (const zone of [0, 1]) {
+      const { g } = engage(0, zone, dir, { precision: true });
+      const { p } = g;
+      assert.ok(p.flightState.action.exit.roll);
+      let height = 0,
+        longest = 0,
+        crossed = false;
+      for (let i = 0; i < 85; i++) {
+        m.root.position.copy(p.pos);
+        m.root.rotation.set(0, Math.PI - p.yaw, 0);
+        scoutPose(m, g.time, pilotMotion(p));
+        const head = where(m.bones.head).y;
+        const up = where(m.bones.hips).y - head;
+        if (up > 0.16) {
+          const [a, b] = m.sides.map((s) => where(s.foot).y - head);
+          height = Math.max(height, Math.min(a, b));
+          longest = Math.max(
+            longest,
+            Math.min(...m.sides.map((s) => where(s.foot).distanceTo(where(s.thigh)))),
+          );
+          if ((a - b) * dir > 0.1 && height > 1.06) crossed = true;
+        }
+        g.step(dt, {});
+      }
+      if (zone === 0) {
+        assert.ok(
+          height > 1.16 && longest > 0.81 && crossed,
+          "the second heel must pass the first at inversion",
+        );
+      } else {
+        assert.ok(height > 0.37 && height < 0.84 && longest < 0.55, "keep the heels inside a tight exit");
+      }
     }
 });
 

@@ -1,12 +1,12 @@
 import { V, smooth, lerp } from "../shared.mjs";
-import { weave } from "../game/slipstream.mjs";
+import { weave, hemOffset } from "../game/slipstream.mjs";
 import { houseContact } from "./contact.mjs";
 
 // Use the same centre lines for the wind pose and the first loose frame.
 // In a tumble the tails have their own momentum instead of spinning rigidly
 // with the neck. They are light enough to ignore in the body's mass.
 export function silkPoint(out, s, u, v, t, speed, turn, tilt, menu, cloth) {
-  const q = u * (s ? 0.73 : 1.04) * (1 - 0.06 * Math.cos(7 * v) * u ** 8),
+  const q = u * (s ? 0.73 : 1.04) * (1 - hemOffset(s, v) * u ** 8),
     w = (s ? 0.098 : 0.143) * (1 - 0.24 * u);
   const gust = Math.sin(8 * q - 6 * t + s * 1.5);
   const x = 0.046 + q * (0.81 - 0.59 * speed + 0.2 * turn + Math.sin(q * 4.4 - t * 2.5 + s) * 0.084);
@@ -129,7 +129,7 @@ export function laySilk(att, inverse, neck, b, s, t) {
     for (let row = 0; row < 9; row++) {
       const v = row / 8 - 0.5;
       d.copy(center).addScaledVector(across, v * width + 0.004 * Math.sin(7 * v + 8 * u - 2 * t));
-      d.addScaledVector(tangent, -0.026 * Math.cos(v * 7) * u ** 8);
+      d.addScaledVector(tangent, -hemOffset(s, v) * u ** 8);
       d.y = Math.max(d.y, 0.009);
       d.applyMatrix4(inverse);
       att.setXYZ(i + 35 * row, d.x, d.y, d.z);

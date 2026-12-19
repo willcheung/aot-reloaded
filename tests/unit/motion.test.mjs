@@ -406,7 +406,7 @@ test("the replay controller runs the live scout at the same time on 30 and 144 H
   }
 });
 test("all moving scout cameras clear the ward in phone and landscape framing", () => {
-  for (const aspect of [390 / 844, 16 / 9]) {
+  for (const aspect of [0.38, 390 / 844, 2 / 3, 16 / 9]) {
     const cam = new PerspectiveCamera(46, aspect, 0.065, 800),
       key = new DirectionalLight();
     for (const [demo, clip] of demos.entries()) {

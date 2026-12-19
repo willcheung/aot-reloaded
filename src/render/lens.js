@@ -5,24 +5,28 @@ import { clamp } from "../shared.mjs";
 // only the foreground in the scout's sight line. The shadow
 // pass still sees each intact piece. A zero sight vector disables this
 // during inspection and the dedicated shot of the collapsing bell.
-export function foregroundClearance(material, sight, clearance = 0.92) {
+export function foregroundClearance(material, sight, clearance = 0.92, overhang = 0) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.scoutSight = { value: sight };
     shader.uniforms.scoutClearance = { value: clearance };
+    shader.uniforms.scoutOverhang = { value: overhang };
     shader.fragmentShader =
-      "uniform vec3 scoutSight; uniform float scoutClearance;\n" +
+      "uniform vec3 scoutSight; uniform float scoutClearance; uniform float scoutOverhang;\n" +
       shader.fragmentShader.replace(
         "#include <alphatest_fragment>",
         `#include <alphatest_fragment>
        float reach = -scoutSight.z;
-       if (reach > 0. && vViewPosition.z < reach) {
+       // A short camera boom can put a canopy just beyond the scout's
+       // head while the threat is above it. Only street props opt in.
+       float extra = scoutOverhang * (1. - smoothstep(4.,7.,reach));
+       if (reach > 0. && vViewPosition.z < reach + extra) {
          float z = vViewPosition.z;
          float t = z/reach;
          vec3 separation = vViewPosition + t*scoutSight;
          float r = length(separation.xy * vec2(1.,.69));
          float aperture = 1.-smoothstep(.52+.35*t,1.14+1.3*t,r);
          float nearCover = 1.-smoothstep(scoutClearance,scoutClearance+2.92,z);
-         float cut = max(nearCover,aperture)*(1.-smoothstep(.95,1.,t));
+         float cut = max(nearCover,aperture)*(1.-smoothstep(.95*reach+.6*extra,reach+extra,z));
          float pattern = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
          if (cut>pattern) discard;
        }`,
@@ -32,7 +36,7 @@ export function foregroundClearance(material, sight, clearance = 0.92) {
 // Reuse the existing skin pass. A negative alpha in the floating-point
 // scene buffer identifies only the visible, depth-tested target pixels.
 // The direct renderer uses the same soft rim without writing that mask.
-export function targetLight(material, sight) {
+export function targetLight(material, sight, opening, veil) {
   const paint = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   const rim = { value: new T.Vector4(0, 0, 0, 0) };
@@ -40,12 +44,14 @@ export function targetLight(material, sight) {
   material.onBeforeCompile = (shader, renderer) => {
     paint(shader, renderer);
     shader.uniforms.scoutRim = rim;
+    shader.uniforms.scoutOpening = { value: opening };
+    shader.uniforms.scoutVeil = veil;
     shader.uniforms.scoutSight = { value: sight };
     // A fast orbit can put a head between the lens and the scout. Feather
     // only the obstructing foreground with stable screen-space stippling.
     // Clash, the gallery and every shadow pass keep the full silhouette.
     shader.fragmentShader =
-      "uniform vec4 scoutRim; uniform vec3 scoutSight;\n" +
+      "uniform vec4 scoutRim; uniform vec3 scoutSight; uniform vec3 scoutOpening; uniform float scoutVeil;\n" +
       shader.fragmentShader
         .replace(
           "#include <clipping_planes_fragment>",
@@ -56,8 +62,29 @@ export function targetLight(material, sight) {
          float t = dot(-vViewPosition,scoutSight) / reach2;
          if (t < 1.) {
            float lateral = length((vViewPosition + t*scoutSight)*vec3(1.,.66,1.));
-           float cone = 1.-smoothstep(.29+.21*t,.61+.35*t,lateral);
-           scoutCover = cone * (1.-smoothstep(.9,1.,t));
+           // The surface directly under the harness receives the
+           // stroke. Only fade foreground skin along the line of sight.
+           float separation = (1.-t)*sqrt(reach2);
+           float cone = 1.-smoothstep(.18+.12*t,.42+.17*t,lateral);
+           scoutCover = cone * smoothstep(.13,.54,separation);
+         }
+         // Only a surface between the lens and harness can block the
+         // scout. A distant lock must never cut through the next rank.
+         float z = vViewPosition.z;
+         if (scoutOpening.z < -.01 && scoutRim.r == 0. && z < -scoutSight.z) {
+           vec2 a = z*scoutSight.xy/scoutSight.z;
+           vec2 d = z*scoutOpening.xy/scoutOpening.z - a;
+           float u = clamp(dot(vViewPosition.xy-a,d)/max(dot(d,d),.0001),0.,1.);
+           float r = length((vViewPosition.xy-a-u*d)*vec2(1.,.76));
+           // A crossing torso widens the clearance around the cable.
+           // Keep the rest of that actor solid, including the far side.
+           float width = (.18+.045*z)*(1.+.85*scoutVeil);
+           float cable = 1.-smoothstep(width,2.4*width,r);
+           float nearLens = 1.-smoothstep(.45,1.65,z);
+           float gap = smoothstep(.13,.54,-scoutSight.z-z);
+           scoutCover = max(scoutCover,max(cable,nearLens)*gap);
+         }
+         if(scoutCover > 0.) {
            float grain = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
            if(scoutCover > grain) discard;
          }
@@ -68,7 +95,9 @@ export function targetLight(material, sight) {
           `float glancing = 1. - clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
        outgoingLight += scoutRim.rgb * (.46 + .19 * normal.y) * pow(glancing, 3.25);
        #include <opaque_fragment>
-       if (scoutRim.a > .5 && scoutCover < .01) gl_FragColor.a = -2.;`,
+       // A binary stencil here drew a bright loop around the entire
+       // feathered area even when the surface was almost opaque.
+       if (scoutRim.a > .5) gl_FragColor.a = mix(-2.,1.,smoothstep(.02,.85,scoutCover));`,
         );
   };
   return rim.value;
@@ -279,6 +308,17 @@ export function lens(renderer, world) {
     get outline() {
       return on;
     },
+    // Lighting and output encoding are part of the program key. Use
+    // the same target that the city will be drawn into, with no draw.
+    prepare(group, scene, camera) {
+      const previous = renderer.getRenderTarget();
+      try {
+        renderer.setRenderTarget(on ? buffer : null);
+        renderer.compile(group, camera, scene);
+      } finally {
+        renderer.setRenderTarget(previous);
+      }
+    },
     draw(scene, camera, time, velocity = 0, flash = 0, hurt = 0, focus = 0, rim = null) {
       if (!on) {
         renderer.render(scene, camera);
@@ -310,4 +350,31 @@ export function lens(renderer, world) {
       renderer.render(screen, ortho);
     },
   };
+}
+
+// A grazing key across the jacket and boots separates the fighter from
+// the shaded side of a Titan without a HUD outline or another draw pass.
+export function scoutLight(material) {
+  const original = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  const strength = { value: 0 };
+  material.customProgramCacheKey = () => key + "-scout-edge";
+  material.onBeforeCompile = (shader, renderer) => {
+    original(shader, renderer);
+    shader.uniforms.scoutEdge = strength;
+    shader.fragmentShader =
+      "uniform float scoutEdge;\n" +
+      shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `float grazing=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
+       float keyFacing=clamp(.56+.34*normal.y-.21*normal.x,.15,1.);
+       vec3 thread=mix(vec3(.28,.51,.74),vec3(1.,.77,.49),keyFacing);
+       // Keep the dark fibres and face shading intact when inspecting
+       // a joint at portrait distance. Retain the key in the chase view.
+       float fill=.08+.92*smoothstep(.94,2.41,length(vViewPosition));
+       outgoingLight+=scoutEdge*fill*(thread*(.045+.88*grazing*grazing)*keyFacing);
+       #include <opaque_fragment>`,
+      );
+  };
+  return strength;
 }

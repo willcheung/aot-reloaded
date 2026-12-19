@@ -1,4 +1,5 @@
 import { CatmullRomCurve3 } from "three";
+import { enterSkill, departure, bankCrosscut, finishSpiral, crossShoulder, crossLow } from "./skill-path.mjs";
 import { spendGas } from "./traversal.mjs";
 import { aimHook } from "./grapple.mjs";
 import { clearShot } from "../world/anchors.mjs";
@@ -224,7 +225,9 @@ export function beginMove(g) {
   if (!vault) g.swings += double ? 2 : 1;
   return pass;
 }
-function destination(e, a, t) {
+function destination(e, a, t, p, dt) {
+  if (a.releasing) return bankCrosscut(p, a, e, dt);
+  if (a.move === "cyclone" && t >= 0.64) return finishSpiral(p, a, e, dt);
   const f = facing(e.yaw),
     r = facing(e.yaw + pi / 2);
   const { start, dir, level } = a;
@@ -235,13 +238,7 @@ function destination(e, a, t) {
     const radius = lerp(a.radius, horizontal(e.pivot, e.nape) + 1.04, ease) + rise * (1.5 + e.h * 0.067);
     const to = e.pivot.clone().addScaledVector(facing(orbit + e.yaw), radius);
     to.y += lerp(a.height, level, ease) + rise * (2.9 + e.h * 0.045) + sin(4 * pi * t) * rise;
-    return to.lerp(
-      e.nape
-        .clone()
-        .addScaledVector(f, -1.03)
-        .add(new V(0, level, 0)),
-      smooth((t - 0.66) / 0.34),
-    );
+    return to;
   }
   let local;
   if (a.move === "vault") {
@@ -249,18 +246,14 @@ function destination(e, a, t) {
     local.x += dir * rise * (2.2 + 0.07 * e.h);
     const crown = max(0, e.face.y - e.nape.y) + e.h * 0.082 + 2.06;
     local.y += rise * max(3.2, crown - 0.5 * (start.y + level));
-  } else local = a.curve.getPoint(t);
+  } else {
+    local = a.curve.getPoint(t);
+    const phase = t / firstContactFraction(a);
+    if (e.low) crossLow(e, a, local, phase, dt);
+    else if (a.double) crossShoulder(e, a, local, f, r, phase);
+  }
   const to = e.nape.clone().addScaledVector(f, local.z).addScaledVector(r, local.x);
   to.y += local.y;
-  if (e.low && a.move === "crosscut") {
-    // The crawler's back lies horizontally. Stay above its broad collision
-    // volume while crossing it, or the sweep can eject the scout sideways
-    // just before contact. Keep the approach, timing and hit test intact.
-    const clear = e.h * 0.33 + 0.075;
-    const margin = to.y - clear;
-    to.y += 0.5 * (Math.sqrt(margin * margin + 0.12) - margin) * smooth(t / 0.25);
-    to.addScaledVector(f, 0.46 * smooth((2.22 - Math.abs(local.x)) / 1.8));
-  }
   return to;
 }
 function finish(g, a) {
@@ -276,15 +269,13 @@ function finish(g, a) {
     g.emit("crest", p.pos);
     return;
   }
-  const cyclone = a.move === "cyclone";
   p.glide = 0.36;
   p.grip = g.swarm && !e.hp ? 0.3 : 0.56;
   p.reload = p.grip + 0.075;
   p.invuln = max(p.invuln, 0.5);
   p.cable = "";
   p.boost = 0.22;
-  p.vel.copy(facing(e.yaw - pi * (cyclone ? 0.78 : 0.63) * a.dir)).multiplyScalar(cyclone ? 27 : 23);
-  p.vel.y = cyclone ? 13 : 9;
+  p.vel.copy(a.arc?.out ?? departure(e, a));
 }
 // Move through the same collision sweep as ordinary flight. A blocked
 // pass is a miss, even when the animated stroke reaches its contact frame.
@@ -294,7 +285,8 @@ export function performMove(g, dt, collision, survey) {
   const prev = a.progress;
   a.age += dt;
   const t = (a.progress = sat(a.age / a.duration));
-  const to = destination(e, a, t);
+  const to = destination(e, a, t, p, dt);
+  enterSkill(p, a, to, dt);
   p.vel
     .copy(to)
     .sub(p.pos)
@@ -316,7 +308,11 @@ export function performMove(g, dt, collision, survey) {
       const speed = max(a.speed, min(p.vel.length(), 36));
       // Precision belongs to the approach. Auto-aiming the last metre
       // cannot manufacture a perfect hit or an extra upgrade charge.
-      g.critical(a.crit && !a.connected, speed);
+      // Both cuts strike the top of a crawler's neck. The returning
+      // shoulder rolls back, but the contact normal still points up.
+      const contact = e.low && a.move === "crosscut" ? { ...a, slope: pi / 2, low: true } : a;
+      g.critical(a.crit && !a.connected, speed, contact);
+      if (a.move === "crosscut" && (!a.double || a.connected)) a.releasing = true;
       a.connected = true;
       if (p.gas && !e.hp && g.swarm?.alive && a.move === "crosscut" && !a.double && !a.second)
         p.relay = e.nape.clone();

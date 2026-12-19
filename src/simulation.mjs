@@ -2,7 +2,7 @@
 // time-slowing strike window consistent over different rendering frame rates.
 import { takeFollowUp } from "./game/openings.mjs";
 import { respond } from "./animation/reaction.mjs";
-import { registerCut, bladeStop, bladeTime } from "./game/blade.mjs";
+import { registerCut, napeSurface, bladeStop, bladeTime } from "./game/blade.mjs";
 import { stepBell, breachTime } from "./world/gantry.mjs";
 import { placeCanister, refuel } from "./game/supply.mjs";
 import { cancelApproach } from "./game/skills.mjs";
@@ -20,7 +20,7 @@ import { facing, giant, horizontal, poseGiant } from "./characters/giant.mjs";
 import { startFall, advanceFalls, pendingLanding } from "./animation/fall.mjs";
 import { District, spawns } from "./world/ward.mjs";
 import { oppose, cancel, guardStrike } from "./game/rival.mjs";
-import { setupClash, duel } from "./game/clash.mjs";
+import { setupClash, poseArrival, duel } from "./game/clash.mjs";
 import { useForge } from "./game/forge.mjs";
 import {
   setupSwarm,
@@ -172,6 +172,7 @@ export class Run {
     p.ready = p.precision = false;
     p.contact = p.focus = 0;
     p.dist = e.nape.distanceTo(p.pos);
+    p.perch = !!(intro && !this.forest && e.low);
     p.health = Math.min(100, p.health + (this.night ? 9 : 18));
     p.grip = 0;
     p.swing = 0;
@@ -183,12 +184,12 @@ export class Run {
     if (this.you) return;
     this.p.free = !this.p.free;
     this.p.sight = this.p.preview = this.p.aimRay = null;
-    this.p.pitch =
-      this.forest && !this.time && this.p.free
-        ? Math.atan2(this.e.h * 0.38, 41)
-        : this.p.free && !this.time && this.e?.low
-          ? -0.38
-          : 0;
+    this.p.pitch = 0;
+    if (!this.p.free || this.time || !this.e) return;
+    if (this.forest) this.p.pitch = Math.atan2(this.e.h * 0.38, 41);
+    else if (this.e.low) this.p.pitch = -0.38;
+    else if (this.e.id === "colossal") this.p.pitch = 0.35;
+    else if (this.e.id === "beast") this.p.pitch = 0.155;
   }
   damageTarget(e, impulse, approachSpeed = 0, cut = null) {
     if (!e.hp) return;
@@ -220,7 +221,10 @@ export class Run {
   critical(perfect, speed, pass = this.p.pass) {
     const e = this.e;
     if (!e.hp || stopCut(this, e)) return false;
-    const cut = registerCut(this, e.nape, 0, speed, pass);
+    const binding = {};
+    const point = napeSurface(e, pass, binding);
+    const cut = registerCut(this, point, 0, speed, pass);
+    if (binding.rest) cut.skin = binding;
     const follow = takeFollowUp(this, perfect);
     this.damageTarget(e, null, speed, cut);
     if (perfect) this.precise++;
@@ -232,7 +236,7 @@ export class Run {
     }
     if (follow) gain += follow.points;
     this.score += gain;
-    this.emit(e.hp ? "hit" : "break", e.nape, gain, perfect ? "perfect" : e.id, {
+    this.emit(e.hp ? "hit" : "break", point, gain, perfect ? "perfect" : e.id, {
       blade: true,
       speed,
       cut,
@@ -271,8 +275,15 @@ export class Run {
     }
     if (this.you) useForge(this.you, input);
     else selectPart(this, input);
-    const frames = Math.max(1, Math.ceil(dt * 120)),
-      slice = dt / frames;
+    // Subtracting two browser timestamps can turn 2 ticks into
+    // 2.00000000001. A spurious third integration changes the grip,
+    // rope tension and even which roof is reached. Snap only within
+    // a nanosecond of a whole tick. Preserve real off-rate intervals.
+    const ticks = dt * 120;
+    const nearest = Math.round(ticks);
+    const exact = nearest > 0 && Math.abs(ticks - nearest) < 1e-7;
+    const frames = exact ? nearest : Math.max(1, Math.ceil(ticks));
+    const slice = exact ? 1 / 120 : dt / frames;
     input.dx /= frames;
     input.dy /= frames;
     for (let n = 0; n < frames && !this.result; n++) {
@@ -304,6 +315,7 @@ export class Run {
           Math.abs(input.x) + Math.abs(input.z) > 0.14
         ) {
           this.arrival = -1;
+          poseArrival(this);
           this.emit("skip");
         } else {
           let start = this.arrival;
@@ -311,6 +323,7 @@ export class Run {
           this.time += slice;
           if (start < 0.51 && this.arrival >= 0.51) this.emit("shift", this.you.pos, this.you.h, this.you.id);
           if (this.arrival >= 2.15) this.arrival = -1;
+          poseArrival(this);
           continue;
         }
       }

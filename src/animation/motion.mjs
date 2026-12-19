@@ -1,13 +1,21 @@
+import { signature, steerPounce, watchScout } from "./titan-specials.mjs";
+import { braceGuard, braceArm } from "./nape-cover.mjs";
+import { counterArms } from "./attack-arms.mjs";
+import { titanDetail } from "./titan-detail.mjs";
+import { supportJaw } from "./paw-support.mjs";
+import { travelPose } from "./titan-gait.mjs";
 import { transferWeight } from "./drive.mjs";
 import { follow } from "./limbs.mjs";
 import { articulateArms, setElbow, setKnees } from "./anatomy.mjs";
-import { clashPose } from "./clash-motion.mjs";
+import { clashBody, clashPose } from "./clash-motion.mjs";
+import { watchRival } from "./clash-look.mjs";
+import { stagger } from "./duel-stagger.mjs";
 import { absorb, counterbalance } from "./reaction.mjs";
 import { recover } from "./recovery.mjs";
 import { carryIvory } from "./ivory.mjs";
 import { stances, releaseOpening } from "./stances.mjs";
-import { solvePose, strikePose, coverNape } from "./reach.mjs";
-import { curlFingers, recoverPalm } from "./boulder.mjs";
+import { solvePose, strikePose, coverNape, clearKick } from "./reach.mjs";
+import { deliverStone } from "./pitch.mjs";
 export { scoutPose } from "./scout-pose.mjs";
 import { streetPosture, streetArms, postureWeight } from "./swarm-motion.mjs";
 import { smooth, pi } from "../shared.mjs";
@@ -22,6 +30,7 @@ export function titanPose(m, t, p = {}) {
     stances[m.id](m, t, aim);
     articulateArms(m);
     setKnees(m);
+    titanDetail(m, t, p);
     return;
   }
   const id = m.id,
@@ -43,8 +52,10 @@ export function titanPose(m, t, p = {}) {
   let bend = 0.037 + 0.88 * emerge + breath * 0.022 + load * 0.07 + 0.25 * attack - 0.26 * hit;
   let twist = 0.43 * load - 0.913 * attack;
   let force = armored || id === "jaw";
-  twist -= punch * alternate * 0.91;
-  bend += punch * 0.36 + 0.183 * guard;
+  if (p.link === undefined) {
+    twist -= punch * alternate * 0.91;
+    bend += punch * 0.36 + 0.183 * guard;
+  }
   let heel = female ? smooth(smash / 0.37) * (1 - smooth((smash - 0.48) / 0.43)) : 0;
   if (crawl) {
     let howl = show * (0.23 + 0.21 * sin(t * 1.64)) + 0.32 * load + 0.63 * attack + 0.19 * punch;
@@ -224,9 +235,14 @@ export function titanPose(m, t, p = {}) {
       0.06 * s * open - 0.052 * carry * armWave,
     );
   }
+  travelPose(m, p, free);
+  const pressure = clashBody(m, p, t);
   transferWeight(m, p);
+  signature(m, p);
   absorb(m, p);
+  braceGuard(m, p);
   solvePose(m, p);
+  if (crawl && p.link === undefined) watchScout(m, p);
   if (id === "war") carryIvory(m, p, t);
   if (p.opening) releaseOpening(m, p, t);
   // Saved releases already contain the anatomical rotation. Resolve the
@@ -234,11 +250,17 @@ export function titanPose(m, t, p = {}) {
   // another shoulder roll on its first frame.
   articulateArms(m);
   if (p.normal) streetArms(m, t, p, busy);
-  if (beast && smash) recoverPalm(m.sides[1], smash);
+  if (beast && smash) deliverStone(m, p);
   setKnees(m);
   if (wind || smash || p.swingFrames) strikePose(m, p);
-  if (p.block || p.punch || p.blockFrames || p.strikeFrames) clashPose(m, p);
+  if (wind || smash || p.counterFrames) counterArms(m, p);
+  if (p.link !== undefined || p.block || p.punch || p.blockFrames || p.strikeFrames)
+    clashPose(m, p, pressure);
+  if (p.punch && p.kick) clearKick(m, m.sides[p.link === 2 ? 0 : 1]);
+  if (crawl && p.link !== undefined) steerPounce(m, p);
+  if (p.link !== undefined) watchRival(m, p);
   coverNape(m, p);
+  braceArm(m, p);
   if (p.cover) setElbow(m.sides[p.guardSide > 0 ? 1 : 0]);
   if (p.release) {
     const { from, hips: origin, age, duration } = p.release;
@@ -247,6 +269,8 @@ export function titanPose(m, t, p = {}) {
     for (const b of from) follow(m.bones[b.name], b, k);
   }
   counterbalance(m, p);
+  if (p.blows) stagger(m, p);
   if (p.rise) recover(m, p.rise);
-  if (beast) curlFingers(m.sides[1], wind, smash, show);
+  else if (crawl) supportJaw(m);
+  titanDetail(m, t, p);
 }

@@ -4,13 +4,15 @@
 import { V, decay, pi, smooth } from "../shared.mjs";
 import { facing } from "../characters/giant.mjs";
 import { neckLead } from "./pounce.mjs";
-import { partExit } from "./zones.mjs";
+import { followNape, partExit } from "./zones.mjs";
 import { strikeDuration, followTime } from "./flight.mjs";
 
 function leave(g, pass, at, out) {
   if (pass.direct) return partExit(g, pass, at, out);
-  const angle = g.e.yaw - pi * 0.647 * pass.dir;
-  return out.set(23.2 * Math.sin(angle), 10.3, 23.2 * Math.cos(angle));
+  const bank = pass.bankOut || 0;
+  const angle = g.e.yaw - pi * (0.647 + 0.159 * bank) * pass.dir;
+  out.set(23.2 * Math.sin(angle), 10.3 + 19 * bank, 23.2 * Math.cos(angle));
+  return bank ? out.setLength(Math.hypot(10.3, 23.2)) : out;
 }
 
 // A clean strike with room to recover earns a full roll. Check the
@@ -89,13 +91,70 @@ function roundTurn(p, pass, target, remaining, dt) {
   target.add(pass.slip);
 }
 
+const up = new V(0, 1, 0);
+
+// Approach a bent back from its exposed side, not horizontally
+// through the raised shoulder. The same pitch guides the wrists
+// and carries the outgoing tangent over the far shoulder.
+function slopedNape(e, pass) {
+  const axis = facing(e.yaw).negate();
+  if (e.low || e.fall) return axis;
+  const normal = e.nape.clone().sub(e.pivot).normalize();
+  const amount = smooth((normal.y - 0.17) / 0.27);
+  // When a punch winds up the shoulder girdle can turn almost a
+  // quarter turn before the planted feet. Follow the open side of
+  // the shoulder instead of passing through it on the old heading.
+  const back = new V().setFromMatrixColumn(e.model.bones.chest.matrixWorld, 2).normalize().negate();
+  const sideways = Math.atan2(axis.z * back.x - axis.x * back.z, axis.dot(back));
+  const flex = e.model.profile.collar ? 1 - smooth((amount - 0.14) / 0.35) : 0;
+  const turn = Math.abs(sideways);
+  const twist = e.model.profile.collar ? smooth((turn - 0.21) / 0.61) : 0;
+  const bank = Math.max(twist, flex * smooth((back.y - 0.31) / 0.32)) * smooth((back.y - 0.14) / 0.37);
+  const under = Math.max(twist, flex * smooth((turn - 0.09) / 0.29)) * smooth((-back.y - 0.08) / 0.24);
+  if (!amount && !twist && !bank && !under && pass.slope == null) return axis;
+  pass.sideClear = flex * smooth((turn - 0.27) / 0.67) * smooth((sideways * pass.dir - 0.15) / 0.63);
+  pass.bankOut = amount;
+  pass.slope = Math.max(0.97 * amount, 0.6 * bank) - 0.39 * under;
+  // The inside shoulder only obstructs a pass curving back toward it.
+  pass.roundBack = bank * flex * (1 - smooth((-sideways * pass.dir - 0.18) / 0.55));
+  // Paired edges need both shoulders within reach. Always interpolate
+  // from the initial reach so we don't accumulate distance per frame.
+  const extension = (pass.extension ??= pass.reach || 0);
+  const room = 0.15 + 0.04 * bank - extension * 0.72 - (pass.paired ? 0.106 : 0);
+  pass.reach = extension + 0.18 * amount + room * twist;
+  normal.y = 0;
+  axis.lerp(normal.normalize(), 0.65 * amount).normalize();
+  if (twist) axis.applyAxisAngle(up, sideways * 0.75 * twist * (1 - amount));
+  pass.heading = Math.atan2(-axis.x, axis.z);
+  axis.multiplyScalar(Math.cos(pass.slope));
+  axis.y = Math.sin(pass.slope);
+  return axis;
+}
+
 export function strikeArc(g, pass, point, dt) {
   const { p, e } = g;
-  const axis = pass.direct ? pass.axis : facing(e.yaw).negate();
+  const prone = pass.direct && !pass.zone && e.fall && !g.forest;
+  if (prone) followNape(e, pass, g.district, dt, point);
+  let axis = pass.direct ? pass.axis : slopedNape(e, pass);
+  // A rising target can already have turned away from its fall axis.
+  if (pass.direct && !pass.zone && !pass.low && e.model.profile.collar) {
+    const rear = new V(0, 0, -1).transformDirection(e.model.bones.chest.matrixWorld);
+    const turn = smooth((0.96 - rear.dot(axis)) / 0.49) * (1 - smooth((Math.abs(rear.y) - 0.21) / 0.36));
+    axis = axis
+      .clone()
+      .lerp(rear.setY(0).normalize(), 0.57 * turn)
+      .normalize();
+    pass.heading = Math.atan2(-axis.x, axis.z);
+    pass.reach = 0.165 * turn;
+  }
   const aim = point.clone().addScaledVector(axis, 1.04 + (pass.reach || 0));
   aim.y += pass.low || (e.low && !pass.direct) ? 0.51 : -0.84;
   const intended = aim.y;
-  if (!g.forest) aim.y = Math.max(aim.y, g.district.surface(aim.x, aim.z, 0.33) + 0.64);
+  // If the stance is now behind a wall, let the collision stop the
+  // pass. Chasing the roof height would fling the scout into the air.
+  const floor = g.forest ? intended : g.district.surface(aim.x, aim.z, 0.33) + 0.64;
+  const blocked = prone && floor > intended + 0.21;
+  if (!blocked) aim.y = Math.max(aim.y, floor);
   if (!pass.entry) {
     // The first travel tick runs at full speed after the slow strike
     // window. Align the curve to that interval to avoid a short last step.
@@ -179,8 +238,21 @@ export function strikeArc(g, pass, point, dt) {
   if (!pass.low && !pass.pounce) {
     // Keep both hands clear of a raised elbow or brow a little longer.
     const high = turning && pass.zone >= 3;
-    const room = (high ? 0.142 : 0.092) + (pass.reach || 0) * 1.77;
-    const release = clearanceEase((remaining - 0.005) / (high ? 0.063 : 0.078));
+    const room =
+      (pass.bankOut || 0) * 0.13 +
+      (pass.roundBack || 0) * 0.22 +
+      (pass.sideClear || 0) * 0.42 +
+      (high ? 0.142 : 0.092) +
+      (pass.reach || 0) * 1.77;
+    // On a broad neck the leading glove sweeps past the trapezius
+    // before the paired edges land. Hold the extra room a few ms
+    // longer without moving the point or the exit tangent.
+    const taper = high
+      ? 0.063
+      : 0.078 -
+        Math.max(0.039 * Math.max(pass.roundBack || 0, pass.sideClear || 0), 0.035 * (pass.bankOut || 0)) -
+        (pass.direct ? 0 : (pass.reach || 0) * 0.045);
+    const release = clearanceEase((remaining - 0.005) / taper);
     target.addScaledVector(axis, room * clearanceEase(t / 0.6) * release);
   }
   if (turning && t < 1) {
@@ -189,5 +261,5 @@ export function strikeArc(g, pass, point, dt) {
     target.addScaledVector(pass.bank, (4 * t * u) ** 4 * (1.5 - t));
     roundTurn(p, pass, target, remaining, dt);
   }
-  return { target, aim, intended, done: t === 1 };
+  return { target, aim, intended, blocked, done: t === 1 };
 }

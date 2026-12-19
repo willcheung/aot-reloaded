@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { Line3, Quaternion } from "three";
 import { Run } from "../../src/simulation.mjs";
 import { rig } from "../../src/animation/rig.mjs";
-import { V, pi, tau, random } from "../../src/shared.mjs";
+import { V, pi, tau } from "../../src/shared.mjs";
+import { replayScoutInput, shoulderApproach } from "../helpers/scout-input.mjs";
 import { pilotMotion } from "../../src/animation/acrobatics.mjs";
 import { scoutStudy } from "../../src/animation/scout-study.mjs";
 import { scoutPose } from "../../src/animation/motion.mjs";
@@ -28,6 +29,22 @@ function draw(m, { p, time }) {
   scoutPose(m, time, pilotMotion(p));
   m.root.updateMatrixWorld(true);
 }
+test("Elderwood release lifts one hand to head height and unfolds the tucked leg", () => {
+  const { game: g, step } = shoulderApproach(true);
+  const m = rider();
+  for (let i = 0; i <= 620; i++) {
+    step(i);
+    if (i !== 590 && i !== 620) continue;
+    draw(m, g);
+    const [reach, tuck] = m.sides;
+    if (i === 590) {
+      assert.ok(world(reach.hand).y > world(m.bones.head).y - 0.09);
+      assert.ok(world(reach.hand).y - world(tuck.hand).y > 0.35);
+      assert.ok(tuck.shin.rotation.x > 1.1);
+    } else assert.ok(tuck.shin.rotation.x < 0.6);
+  }
+});
+
 // Remove controller translation only. Sample the whole skeleton in world
 // axes so a sudden change in facing cannot hide behind the root transform.
 function continuity(m, limits) {
@@ -266,6 +283,40 @@ test("both flanks align the moving prop with the existing hit marker on all seve
   assert.ok(maxGap > 0);
 });
 
+test("Crosscut follows a retreating neck during the Colossal steam intake on both sides at night", () => {
+  const m = rider(true);
+  for (const x of [-1, 1])
+    for (const hz of [30, 45, 60, 90, 100, 120]) {
+      const g = new Run({ start: roster.findIndex((t) => t.id === "colossal"), night: true }),
+        { p, e } = g;
+      const events = [];
+      let paid = 0;
+      for (let i = 0; i < 4 * hz; i++) {
+        g.step(1 / hz, { skill: i === 0 ? 2 : 0, x });
+        const cues = g.take();
+        if (cues.some((c) => c.type === "skill")) {
+          paid++;
+          assert.equal(p.pass.move, "crosscut");
+          assert.ok(e.wind > 0 && !e.resolved, "late entry");
+          assert.ok(p.dist < 4.65 + e.h * 0.033 && Math.abs(p.angle) > 2.07, "out of range");
+        }
+        if (!cues.some((c) => c.type === "hit")) continue;
+        draw(m, g);
+        const a = p.flightState.action;
+        const side = m.sides.find((s) => s.s === (events.length ? -a.dir : a.dir));
+        const edge = new Line3(world(side.blade), world(side.tip));
+        const gap = edge.closestPointToPoint(e.nape, true, new V()).distanceTo(e.nape);
+        events.push(gap);
+      }
+      assert.equal(paid, 1);
+      assert.equal(events.length, 2);
+      assert.ok(
+        events.every((d) => d < 0.18),
+        x + " at " + hz + " Hz, blade distance " + events,
+      );
+    }
+});
+
 test("the scarf follows the air through inversions and resets on replay", () => {
   const m = rider(true);
   for (const demo of [0, 1, 2]) {
@@ -321,34 +372,54 @@ test("regression sequences for switching cables, catching a fall and brushing a 
   const m = rider();
   // Seeds found in the mixed-input sweep. Each goes through public Run
   // inputs including controls issued between an approach and its recovery.
-  for (const seed of [6, 35, 45, 51, 88, 282, 285]) {
-    const rng = random(seed + 5384),
-      g = new Run({ start: seed % 7, mode: seed % 4 === 0 ? "swarm" : "hunt" });
-    const sample = continuity(m, { hand: 0.32, foot: 0.32, head: 0.14 });
-    let keys,
-      change = 0;
-    for (let j = 0; j < 665; j++) {
-      if (j >= change) {
-        const i = Math.floor(rng() * 9);
-        keys = {
-          x: rng() > 0.5 ? (rng() > 0.5 ? -1 : 1) : 0,
-          z: rng() > 0.5 ? (rng() > 0.3 ? 1 : -1) : 0,
-          hook: i <= 2,
-          left: i === 3,
-          right: i === 4,
-        };
-        change = j + Math.floor(15 + 74 * rng());
-      }
-      g.step(dt, {
-        ...keys,
-        skill: rng() < 0.009 ? 1 + Math.floor(rng() * 3) : 0,
-        dash: rng() < 0.005,
-        jump: rng() < 0.007,
-        strike: rng() < 0.024,
+  // 33 and 204 strike through opposite sides of a dodge. The powered
+  // cases dive just after a clean pass or across a steep roof edge.
+  // 695 re-jumps on a ridge, 720 crosses an eave in Cyclone, 757
+  // boosts through the first step, and 816 hits a wall. 519 and 860
+  // start a free cut at the bottom of a powered dive, in opposite turns.
+  // 332 brakes into a skid under residual thrust and a sharp turn.
+  // 86, 111 and 543 hook in the final degrees of a barrel roll.
+  const runs = [
+    [
+      false,
+      [
+        6, 33, 35, 45, 51, 86, 88, 111, 133, 139, 186, 204, 227, 273, 282, 285, 388, 490, 524, 543, 618, 757,
+        881,
+      ],
+    ],
+    [
+      true,
+      [
+        8, 37, 51, 128, 165, 179, 194, 201, 249, 272, 332, 379, 444, 457, 519, 542, 552, 616, 624, 695, 720,
+        816, 857, 860,
+      ],
+    ],
+  ];
+  for (const [powered, seeds] of runs)
+    for (const seed of seeds) {
+      const sample = continuity(m, { hand: 0.32, foot: 0.32, head: 0.14 });
+      replayScoutInput(seed, powered, 665, (g) => {
+        draw(m, g);
+        sample();
       });
-      g.take();
-      draw(m, g);
-      sample();
     }
+});
+
+test("Cyclone folds both boots to the ribs before the long second revolution", () => {
+  const m = rider(),
+    stage = { demo: 2 };
+  let closed = 0,
+    opened = 0;
+  for (let i = 0; i < 140; i++) {
+    stage.clock = i * dt;
+    const g = scoutStudy(stage),
+      t = g.p.pass?.progress;
+    if (!(t > 0.18 && t < 0.68)) continue;
+    draw(m, g);
+    const feet = m.sides.map((b) => world(b.foot));
+    const span = feet[0].distanceTo(feet[1]);
+    if (t < 0.4 && span < 0.43 && feet.every((foot) => foot.distanceTo(world(m.bones.head)) < 0.99)) closed++;
+    if (t > 0.41 && span > 0.88) opened++;
   }
+  assert.ok(closed >= 6 && opened >= 6, [closed, opened].join("/"));
 });

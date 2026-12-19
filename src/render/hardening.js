@@ -1,6 +1,7 @@
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { V, tau, pi, smooth, clamp, random } from "../shared.mjs";
+import { foregroundClearance } from "./lens.js";
 const { sin, cos, min, max } = Math;
 // Closed outlines catch a second, translucent skin of crystal. Keep the
 // ridge on the original path, even for a non-convex silhouette. Open lines
@@ -32,18 +33,20 @@ function facets(points, width, vertices) {
 }
 // Build each manifestation once, at the caster's locked position and bearing.
 // Strands are profiled in a transported frame, so they survive a full orbit.
-function crystallize({ form, height: h }) {
+function crystallize({ form, height: h, supportHeight = 0 }, sight, onRoot) {
   const parts = [],
     tips = [],
     faceted = [],
     rng = random(7006);
   const dir = new V(),
     q = new V();
+  let offset = 0;
   function strand(points, width, delay = 0, length = 0.8, detail = 12, end = 0) {
     const curve = new T.CatmullRomCurve3(points, false, "centripetal");
     const n = clamp(points.length * 3, 11, 384),
       geom = new T.TubeGeometry(curve, n, 1, detail);
     const pos = geom.attributes.position,
+      core = new T.BufferAttribute(new Float32Array(pos.count * 3), 3),
       rgb = [],
       growth = [];
     for (let i = 0; i <= n; i++) {
@@ -65,6 +68,7 @@ function crystallize({ form, height: h }) {
           .sub(q)
           .multiplyScalar(thick * (1 + 0.119 * groove + 0.025 * sin(10 * a + 14 * t)));
         pos.setXYZ(k, q.x + dir.x, q.y + dir.y, q.z + dir.z);
+        core.setXYZ(k, q.x, q.y, q.z);
         const shade =
           (0.93 + 0.066 * groove) * (0.68 + 0.32 * t) * (end === 2 ? 0.87 + 0.13 * cos(3 * a) : 1);
         if (end === 2) {
@@ -80,19 +84,33 @@ function crystallize({ form, height: h }) {
     }
     geom.setAttribute("color", new T.Float32BufferAttribute(rgb, 3));
     geom.setAttribute("growth", new T.Float32BufferAttribute(growth, 1));
+    geom.setAttribute("strand", core);
     geom.computeVertexNormals();
     parts.push(geom);
-    tips.push({ end: points.at(-1), at: delay + length });
+    tips.push({ offset, step: detail + 1, rings: n, delay, length });
+    offset += pos.count;
+    if (onRoot) {
+      if (points[0].y < 0) onRoot(points[0], delay);
+      else if (points.at(-1).y < 0) onRoot(points.at(-1), delay + length);
+    }
   }
   let type = form.type,
     life = 1.39;
   if (type === "spire") {
+    // For an actual launch the central tooth pushes up under the
+    // pelvis. Splay the others outward, then retract before landing.
+    if (supportHeight) life = 0.79;
+    const lift = Math.min(14, supportHeight * 0.68) * 0.56;
     for (let i = 0; i < 23; i++) {
       let a = i * 2.3999,
         d = i ? 1.7 + 7.3 * rng() : 0,
         b = sin(a),
         c = cos(a),
         height = h * (i ? 0.23 + 0.51 * rng() : 1.18);
+      if (supportHeight) {
+        height = i ? Math.min(height, lift * (0.48 + 0.108 * d)) : lift;
+        if (i) d += 1.22;
+      }
       const v = d * 0.55;
       strand(
         [
@@ -216,9 +234,16 @@ function crystallize({ form, height: h }) {
   });
   function reveal(shader) {
     shader.uniforms.reveal = progress;
+    // Taper the leading rings to their centreline. Cutting the surface
+    // alone exposed a hollow, flat-ended pipe while the spike grew.
     shader.vertexShader =
-      "attribute float growth;varying float g;\n" +
-      shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\ng=growth;");
+      "attribute float growth; attribute vec3 strand; uniform float reveal; varying float g;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+         g = growth;
+         transformed = mix(strand, transformed, smoothstep(0., .135, reveal - growth));`,
+      );
     shader.fragmentShader =
       "uniform float reveal; varying float g;\n" +
       shader.fragmentShader
@@ -231,7 +256,16 @@ function crystallize({ form, height: h }) {
           "#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.18,.67,1.37)*(1.-smoothstep(0.,.26,reveal-g));",
         );
   }
-  mat.onBeforeCompile = reveal;
+  if (sight) {
+    // Keep the roots and silhouette as a warning without looking down
+    // the inside of a luminous spike. The depth pass still grows in full.
+    foregroundClearance(mat, sight, 3.6, 1.86);
+    const aperture = mat.onBeforeCompile;
+    mat.onBeforeCompile = (shader) => {
+      reveal(shader);
+      aperture(shader);
+    };
+  } else mat.onBeforeCompile = reveal;
   let mesh = new T.Mesh(geo, mat);
   // Grow the shadow at the same speed as the visible crystal.
   mesh.customDepthMaterial = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
@@ -257,8 +291,9 @@ function crystallize({ form, height: h }) {
   }
   return { mesh, mat, tips, progress, life, type, glass };
 }
-export function manifestations(scene) {
+export function manifestations(scene, sight) {
   const pool = [];
+  const tip = new V();
   function release(i) {
     let { mesh, glass } = pool.splice(i, 1)[0];
     if (glass) {
@@ -271,8 +306,8 @@ export function manifestations(scene) {
     mesh.customDepthMaterial.dispose();
   }
   return {
-    event(k, t) {
-      let asset = crystallize(k.data);
+    event(k, t, onRoot) {
+      let asset = crystallize(k.data, sight, onRoot);
       asset.t = t;
       asset.mesh.rotation.y = k.data.yaw;
       asset.mesh.position.copy(k.point);
@@ -310,9 +345,16 @@ export function manifestations(scene) {
             smooth((age - 0.29) / 0.17) * cool * (0.19 + 0.13 * Math.exp(-Math.abs(age - 0.5) * 9));
         mesh.updateWorldMatrix(true, false);
         if (sparks)
-          for (let { at, end } of tips) {
-            const pulse = max(0, 1 - Math.abs(progress.value - at) * 1.56);
-            if (pulse) sparks.add(end.clone().applyMatrix4(mesh.matrixWorld), 3.5, 0.49, 1.19, 2.11, pulse);
+          for (let { offset, step, rings, delay, length } of tips) {
+            const u = (progress.value - delay) / length;
+            if (u <= 0) continue;
+            const pulse = smooth(u) * max(0, 1 - Math.abs(progress.value - delay - length) * 1.56);
+            if (!pulse) continue;
+            const ring = Math.min(rings, Math.floor(u * rings));
+            tip
+              .fromBufferAttribute(mesh.geometry.attributes.strand, offset + ring * step)
+              .applyMatrix4(mesh.matrixWorld);
+            sparks.add(tip, 3.5, 0.49, 1.19, 2.11, pulse);
           }
       }
     },

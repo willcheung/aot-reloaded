@@ -44,7 +44,19 @@ Aim at the nearest Titan in **Swarm**. When the ring turns gold, **hold Space** 
 
 Mouse play starts in free look. **F** toggles tracking. For a precise shot in Scout hunt or Swarm, turn off **Grapple assist** in Pause. **Space** will only catch the surface under the reticle. See [all controls](docs/playing.md#controls) for touch and gamepads.
 
-Best scores and flight ghosts stay in this browser on this device. The [original score](studio/score/README.md) changes with the fight. **Settings → Choose audio** plays a local file for the current session without uploading it.
+The [original score](studio/score/README.md) changes with the fight. **Settings → Choose audio** plays a local file for the current session without uploading it.
+
+## High scores
+
+Press **H** or choose the trophy to see the global top ten. Scroll down or choose **View more** to see everyone else. Your rank and the gap to the next player stay in view. If you're in first place, chase the next milestone.
+
+Each mode, hunt location and time of day ranks comparable runs together. Combat rewards the most points. Flight Trial rewards the fastest time, down to a hundredth of a second. Earlier runs win ties.
+
+After a new best, enter up to ten characters. **Post** shares your name and result publicly. **Play again** and **Main menu** skip entry. On a controller, use up and down to change letters, left and right to move, X to delete, A to confirm and the right stick to scroll. The right bumper loads another ten.
+
+One anonymous cookie identifies this browser on this site. Improving your score replaces your previous entry even if you change your name. Two players can use the same name. Switching browsers or clearing cookies creates a new identity.
+
+The portable game works offline. Personal bests and flight ghosts stay on this device. A private window or blocked browser storage may keep results only for the session.
 
 ## Run locally
 
@@ -59,6 +71,14 @@ npm start
 
 Open [the local game](http://127.0.0.1:4173/). Set `PORT` to change the port. After editing, run `npm run build:web` and reload the page.
 
+### Shared scores
+
+`npm start` shares a development board across browsers connected to that server. Scores persist in the ignored file `local/leaderboard.json`. The public deployment uses [api/scores.js](api/scores.js) and a separate database. The portable build keeps personal records and hides the leaderboard.
+
+For a public board, connect [Upstash Redis through Vercel](https://vercel.com/docs/redis) and set the server-only pair `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` or the integration's `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Never embed credentials in the game. [Redis REST](https://upstash.com/docs/redis/features/restapi) handles atomic updates. Vercel previews and production use distinct key prefixes. Test posting and reading from separate browser sessions on the preview before release.
+
+Starting a web run requests a single-use ticket for its board. Public submissions include the display name and result, plus gate times and reset count for flights. The service checks input, elapsed time and submission limits. It does not verify a complete gameplay replay or authenticate names. Treat the board as casual competition.
+
 | Command | Result |
 | --- | --- |
 | `npm run build` | A self-contained `offline/index.html` that runs directly from disk. |
@@ -69,7 +89,7 @@ Open [the local game](http://127.0.0.1:4173/). Set `PORT` to change the port. Af
 ## Where to find things
 
 - [Entry point](src/main.js) and [simulation](src/simulation.mjs) connect the [game rules](src/game/), [world](src/world/) and [controls](src/ui/).
-- [Characters](src/characters/), [animation](src/animation/) and [rendering](src/render/) turn the simulation into the 3D scene. See the [artwork guide](docs/design/art.md) and [movement studies](docs/design/flight-references.md).
+- [Characters](src/characters/), [animation](src/animation/) and [rendering](src/render/) turn the simulation into the 3D scene. See the [artwork guide](docs/design/art.md), [animation system](docs/design/movement.md) and [movement studies](docs/design/flight-references.md).
 - The [fall solver](src/animation/fall.mjs) and [buildings](src/world/ward.mjs) share a 120 Hz clock. [Cannon ES](src/world/fracture.mjs) handles detached tiles, timber and wall sections at 90 Hz.
 - [HTML and CSS](web/), [audio](src/audio/), [build scripts](scripts/) and [tests](tests/) handle menus, sound, builds and verification.
 - [Studio](studio/README.md) contains capture tools, editable timelines and score sources. [Classic](legacy/classic/README.md) preserves the early prototype.

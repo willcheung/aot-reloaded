@@ -3,6 +3,7 @@
 // in each Titan's undeformed mesh coordinates, never on a shared material.
 import { Matrix4 } from "three";
 import { V, clamp, pi } from "../shared.mjs";
+import { projectCollar } from "../characters/collar.mjs";
 import { sideOf } from "./zones.mjs";
 
 export const maxCuts = 8;
@@ -44,6 +45,17 @@ export function contactFrame(m, zone) {
     tip: leg ? side.foot : side.hand,
     radius: (widths[3] * 0.34 + widths[5] * 0.66) * scale,
   };
+}
+
+// The neck joint is a stable point to hook. Under flexion the muscle
+// shared with the upper back bulges above that joint. Bring the slash
+// and spark to the outer plate without perturbing the cable.
+export function napeSurface(e, pass, binding) {
+  if (e.model.profile.collar) return projectCollar(e.model, e.nape, new V(), binding);
+  if (!pass?.slope) return e.nape;
+  const offset = e.nape.clone().sub(e.pivot);
+  const pad = Math.min(0.17, offset.length() * 0.28 * Math.sin(pass.slope));
+  return offset.normalize().add(up).setLength(pad).add(e.nape);
 }
 
 export function registerCut(g, point, zone, speed, pass) {

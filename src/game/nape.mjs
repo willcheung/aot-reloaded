@@ -1,3 +1,4 @@
+import { guardBeats } from "../animation/nape-cover.mjs";
 import { V, smooth, clamp, deltaAngle } from "../shared.mjs";
 
 // A guard has a visible entry, contact interval, optional counter-sweep and
@@ -12,6 +13,12 @@ const style = {
   beast: { rise: 0.76, hold: 1.18, side: -1 },
   colossal: { rise: 0.77, hold: 1.41 },
 };
+export function guardTiming(id, night = false) {
+  const profile = style[id];
+  const rise = 0.13 + profile.rise;
+  return { rise, strikeAt: rise + profile.hold * (night ? 0.9 : 1) };
+}
+
 export function guardNape(g, e) {
   if (!e.hp || e.fall || e.pose.rise || e.normal || g.you || g.swarm?.shift) return;
   if (e.openTime > 0) {
@@ -27,8 +34,7 @@ export function guardNape(g, e) {
   if (!first && e.hp !== 1 && !(e.id === "armored" && wounds === 3) && !(g.night && wounds === 3)) return;
   const profile = style[e.id];
   const side = profile.side || ((g.p.angle || g.p.dir) > 0 ? 1 : -1);
-  const rise = 0.13 + profile.rise;
-  const strikeAt = rise + profile.hold * (g.night ? 0.9 : 1);
+  const { rise, strikeAt } = guardTiming(e.id, g.night);
   const swat = first || g.night || e.id === "armored" || e.id === "colossal";
   e.guard = {
     age: 0,
@@ -55,6 +61,7 @@ export function dropGuard(e) {
   e.pose.cover = e.pose.tuck = e.pose.swat = 0;
   e.pose.reachBack = null;
   e.pose.followThrough = null;
+  e.pose.brace = null;
   e.pose.wrist = null;
 }
 const aim = new V();
@@ -69,6 +76,7 @@ export function advanceGuard(g, e, dt) {
   e.pose.cover = smooth((t - 0.13) / (a.rise - 0.13)) * (1 - smooth((-left - 0.025) / end));
   e.pose.tuck = smooth(t / (a.rise - 0.12)) * (1 - smooth((-left + 0.18) / (end + 0.18)));
   e.pose.swat = a.swat ? drive : 0;
+  guardBeats(e.pose, a);
   if (a.swat) {
     // Carry momentum through contact, then lower the arm. Re-solving
     // the retreat against the scout would whip it back to the neck.

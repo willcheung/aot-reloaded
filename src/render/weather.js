@@ -1,4 +1,5 @@
 import * as T from "three";
+import { steamFlow, ventColumns } from "./steam.mjs";
 import { locatePart } from "../game/zones.mjs";
 import { pi, random, smooth } from "../shared.mjs";
 const rng = random(105);
@@ -150,6 +151,7 @@ export function haze(scene, sources, dusk = { value: 0 }) {
     study = false,
     defense = null,
     forest = false,
+    eye = null,
   ) {
     ember.visible = !!titan;
     if (!titan) {
@@ -209,28 +211,12 @@ export function haze(scene, sources, dusk = { value: 0 }) {
     let count = 120;
     function plume(owner, flow, amount) {
       if (owner.id !== "colossal" || !owner.root.visible) return;
-      const center = owner.fallen?.heart ?? owner.root.position;
-      const r = owner.root.scale.y * 1.8;
-      const strength = (study ? 0.035 : 0.292) * (forest ? 0.34 : 1);
-      for (let j = 0; j < amount; j++) {
-        const i = count++;
-        const { phase, shift, drift } = clouds[i];
-        const q = (phase + t * (0.27 + flow * 0.14)) % 1;
-        const a = shift + t * 0.072;
-        const radius = r * (0.18 + drift * 0.025 + q * flow * 0.23);
-        position.setXYZW(
-          i,
-          center.x + Math.sin(a) * radius + q * 4,
-          center.y + r * (drift * 0.099 + q * 0.44),
-          center.z + Math.cos(a) * radius,
-          (0.093 + 0.44 * q) * r,
-        );
-        tint.setXYZW(i, 0.92, 0.78, 0.66, (strength + flow * 0.61) * Math.sin(q * pi));
-      }
+      ventColumns(owner, t, flow, count, amount, clouds, position, tint, study, forest, eye);
+      count += amount;
     }
     const captain = defense?.swarm.captain;
     if (captain?.id === "colossal" && captain.hp && captain !== defense.e) {
-      plume(captain.model, Math.min(1, captain.wind * 0.53 + captain.smash * 0.41), 42);
+      plume(captain.model, steamFlow(captain), 42);
     } else plume(titan, steam, 42);
     if (duel) plume(hero, ownSteam, 36);
 

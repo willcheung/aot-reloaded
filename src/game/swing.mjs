@@ -1,4 +1,6 @@
 import { V, clamp, decay, lerp, smooth } from "../shared.mjs";
+import { rigLine, drawLine } from "./cables.mjs";
+import { routeCable } from "../world/rope-guide.mjs";
 import { sideAnchor } from "../world/anchors.mjs";
 import { topAt } from "../world/ward.mjs";
 
@@ -7,19 +9,9 @@ import { breakLine } from "./traversal.mjs";
 // Line lifetime belongs to a physical anchor, independently for each hand.
 // Passing a ridge, stalling against a wall, or losing the surface ends the
 // pull. Another key press is the only way to spend gas on the next line.
+const belt = new V();
 const axis = new V(),
   target = new V();
-function rigLine(p, anchor) {
-  const delta = axis.subVectors(anchor, p.pos);
-  delta.y -= 0.91;
-  const range = delta.length();
-  const bearing = delta.clone().setY(0);
-  if (bearing.lengthSq() < 1) bearing.setScalar(0);
-  else bearing.normalize();
-  anchor.line = { bearing, closest: range, age: 0, stalled: 0, duration: 0.52 + range / 22 };
-  return anchor;
-}
-
 function inTension(g, a, dt) {
   const { district, p } = g;
   if (a.tree && district.timber.has(a.tree)) return false;
@@ -29,17 +21,55 @@ function inTension(g, a, dt) {
   }
   const line = a.line;
   if (!line) return false;
-  const d = axis.subVectors(a, p.pos);
-  d.y -= 0.91;
+  belt.copy(p.pos);
+  belt.y += 0.91;
+  const d = axis.subVectors(a, belt);
   const range = d.length();
   line.age += dt;
   if (range < 2.25 || line.age > line.duration) return false;
   if (line.bearing.lengthSq() && d.dot(line.bearing) < 0.35 && (a.tree || d.y < 1)) return false;
-  if (range + 0.05 < line.closest) {
+  if (line.age < line.flight) {
+    line.range = range;
+    line.axis.copy(d).divideScalar(range);
+  } else if (
+    !line.origin?.equals(belt) ||
+    line.version !== district.version ||
+    line.trees !== district.timber.size
+  ) {
+    if (!routeCable(district, belt, a)) return false;
+  }
+  // The hook can be moving away from the pilot while crossing the
+  // street. Start measuring a stall only after the clutch engages.
+  if (line.age <= line.flight + 0.05 || line.range + 0.05 < line.closest) {
     line.stalled = 0;
-    line.closest = range;
+    line.closest = line.range;
   } else line.stalled += dt;
-  return line.stalled < 0.34 && (line.age < 0.23 || range < line.closest + 1.1);
+  return (
+    line.stalled < 0.34 + line.flight && (line.age < 0.28 + line.flight || line.range < line.closest + 1.1)
+  );
+}
+
+// Resolve again after the body moves, so the wire and the next pull
+// agree about the same edge. A change to the district invalidates the
+// cached route before the next impulse, even if the pilot didn't move.
+export function settleLines(g) {
+  const { p, district } = g;
+  if (p.cable !== "roof") return;
+  belt.copy(p.pos);
+  belt.y += 0.91;
+  for (let i = 0; i < 2; i++) {
+    const a = p.roof[i],
+      line = a?.line;
+    if (!line || line.age < line.flight) continue;
+    if (!routeCable(district, belt, a)) {
+      p.roof[i] = null;
+      if (p.pin === a || (!p.roof[0] && !p.roof[1])) return breakLine(p);
+      continue;
+    }
+    (line.origin ??= new V()).copy(belt);
+    line.version = district.version;
+    line.trees = district.timber.size;
+  }
 }
 
 export function swing(g, p, input, dt, f, r, press) {
@@ -52,7 +82,7 @@ export function swing(g, p, input, dt, f, r, press) {
       p.roof[i] = null;
       const a = sideAnchor(g.district, p, i * 2 - 1);
       if (a) {
-        p.roof[i] = rigLine(p, a);
+        p.roof[i] = rigLine(p, a, 1 - 2 * i);
         g.emit("roof", a);
       }
     }
@@ -62,7 +92,7 @@ export function swing(g, p, input, dt, f, r, press) {
       p.roof[i] = null;
       continue;
     }
-    target.add(a);
+    target.add(a.line.guide ?? a);
     count++;
   }
   if (!count) return false;
@@ -70,10 +100,6 @@ export function swing(g, p, input, dt, f, r, press) {
   axis.subVectors(target, p.pos);
   axis.y -= 0.91;
   const distance = axis.length();
-  if (distance < 2.25) {
-    p.roof.fill(null);
-    return false;
-  }
   if (p.cable !== "roof") p.hookTime = 0;
   p.cable = "roof";
   // Catch the shot during a dash. The burst keeps its velocity until
@@ -82,17 +108,36 @@ export function swing(g, p, input, dt, f, r, press) {
   const t = p.hookTime;
   p.hookTime += dt;
   const { vel } = p;
-  axis.divideScalar(distance);
-  // Take up slack progressively. Only pull inward; the tangential velocity
-  // belongs to the scout. One brief launch impulse clears the lip, then
-  // gravity bends the arc down even if the player holds the key.
-  const tension = smooth(p.hookTime / 0.125);
-  const speed = clamp(distance * 2.7, 17, 36) * (1 + 0.24 * input.z);
-  const inward = Math.max(0, speed - vel.dot(axis)) * decay(8.8, dt) * tension;
-  vel.addScaledVector(axis, inward);
+  // Push off the last planted boot. Even an emptying tank can leave
+  // the parapet on that step. A second hook in mid-air gets no push.
+  if (p.edge && input.z >= 0 && t < 0.084) {
+    const push = smooth(p.hookTime / 0.084) - smooth(t / 0.084);
+    vel.addScaledVector(f, push * clamp(4.2 - vel.dot(f), 0, 4.2));
+  }
+  // Two long lines can straddle the belt. Reaching their midpoint
+  // isn't a reason to release either of them.
+  axis.divideScalar(Math.max(0.001, distance));
+  // Both spools see the same incoming velocity. Mix their pulls only
+  // after each has had a chance to engage, avoiding a left/right bias.
+  target.setScalar(0);
+  let sharing = 0;
+  for (const a of p.roof) {
+    if (!a) continue;
+    const { line } = a;
+    const speed = clamp(line.range * 2.7, 17, 36) * (1 + 0.24 * input.z);
+    const impulse = drawLine(line, vel, line.range, speed, dt);
+    if (impulse > 0) {
+      target.addScaledVector(line.axis, impulse);
+      sharing += line.catch;
+    }
+  }
+  if (sharing > 1) for (const a of p.roof) if (a) a.line.load /= sharing;
+  vel.addScaledVector(target, 1 / Math.max(1, sharing));
   vel.addScaledVector(r, 28 * dt * input.x).addScaledVector(f, 20 * dt * input.z);
+  // One compressed-gas impulse per launch clears the lip. Adding a
+  // second line while the first is engaged cannot double this lift.
   const lift = smooth(p.hookTime / 0.24) - smooth(t / 0.24);
-  vel.y += lift * clamp(15.5 - 22 * axis.y, 0, 19) - 23 * dt;
+  vel.y += lift * clamp(16.3 - 22 * axis.y, 0, 19.8) - 23 * dt;
   if (g.district.skirt) g.district.skirt(p.pos, vel, p.roof[1] ? -1 : 1);
   p.lean = lerp(p.lean, input.x || Number(!!p.roof[1]) - Number(!!p.roof[0]), decay(7, dt));
   return true;
@@ -101,14 +146,14 @@ export function swing(g, p, input, dt, f, r, press) {
 // An aimed grapple and a precision shot share the same reel.
 export function attachPin(g, point, primary) {
   const { p } = g;
-  p.pin = rigLine(p, point);
   p.primaryPin = primary;
   p.cable = "roof";
   p.hookTime = 0;
   const dx = point.x - p.pos.x,
     dz = point.z - p.pos.z;
   p.roof.fill(null);
-  p.roof[dx * Math.cos(p.view) + dz * Math.sin(p.view) > 0 ? 1 : 0] = p.pin;
+  const i = dx * Math.cos(p.view) + dz * Math.sin(p.view) > 0 ? 1 : 0;
+  p.pin = p.roof[i] = rigLine(p, point, 1 - 2 * i);
   g.emit("roof", p.pin);
 }
 
@@ -128,21 +173,18 @@ export function reelPin(g, p, input, dt, move) {
     breakLine(p);
     return;
   }
-  axis.subVectors(pin, pos);
-  axis.y -= 0.91;
-  const distance = axis.length();
-  axis.divideScalar(distance);
-  const radial = vel.dot(axis);
-  const strength = smooth(p.hookTime / 0.119);
+  const { line } = pin,
+    distance = line.range;
   const speed = clamp(distance * 2.7, 16, 37) * (1 + input.z * 0.23);
   // Reel along the line, preserving the velocity perpendicular to it. Keep
   // enough lift at the end for a ledge vault instead of stopping on a wall.
-  vel.addScaledVector(axis, (speed - radial) * decay(10.2, dt) * strength);
+  vel.addScaledVector(line.axis, drawLine(line, vel, distance, speed, dt, 11.3));
+  vel.y -= 23 * dt * (1 - line.catch);
   vel.addScaledVector(move, 24 * dt);
   const gap = pin.y - pos.y;
   const step = 1 - smooth((distance - 2.5) / 6);
   const vertical = clamp(4 + step * 10 + gap * 0.47, -14, 24);
-  if (vel.y < vertical) vel.y = lerp(vel.y, vertical, decay(7.2, dt));
+  if (vel.y < vertical) vel.y = lerp(vel.y, vertical, decay(7.2, dt) * line.catch);
   if (pin.tree && g.district.skirt) g.district.skirt(pos, vel, p.roof[1] ? -1 : 1);
   p.lean = lerp(p.lean, input.x || (p.roof[1] ? 0.64 : -0.64), decay(8, dt));
 }

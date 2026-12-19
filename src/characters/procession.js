@@ -82,9 +82,11 @@ export function procession(model) {
     }
     const compact = clamp(1.44 - cam.aspect, 0, 1);
     cam.fov = 47.7 + compact * 11.8;
-    // Keep both outside lanes in frame on a 4:3 tablet or a small window.
-    const wideRange = 23.64 / (cam.aspect * Math.tan((cam.fov * Math.PI) / 360));
-    const range = (tall ? Math.max(40.5, 17.55 / cam.aspect) : Math.max(33.4, wideRange)) / zoom;
+    // Frame the heads through the full lateral lean in the outer lanes.
+    const wideRange = 24.65 / (cam.aspect * Math.tan((cam.fov * Math.PI) / 360));
+    const { gait } = lead.model.profile;
+    const span = gait === "Sway" || gait === "Bank" ? 22.5 : 18.8;
+    const range = (tall ? Math.max(40.5, span / cam.aspect) : Math.max(33.4, wideRange)) / zoom;
     const angle = yaw + theta;
     cam.position
       .set(sin(angle) * cos(pitch), sin(pitch), cos(angle) * cos(pitch))

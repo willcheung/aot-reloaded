@@ -1,3 +1,4 @@
+import { inSwipeLane } from "./swipe.mjs";
 import { titanReach } from "./grapple.mjs";
 import { clearShot } from "../world/anchors.mjs";
 import { breakLine } from "./traversal.mjs";
@@ -17,6 +18,7 @@ import {
 } from "../characters/giant.mjs";
 import { sweepTime } from "./nape.mjs";
 import { skirtFalls } from "../world/traffic.mjs";
+import { checkCrowd } from "../world/checks.mjs";
 import { waypoint } from "../world/streets.mjs";
 import { fullCharge } from "./shift.mjs";
 import {
@@ -191,7 +193,11 @@ function priority(g, e) {
   // reticle across a roof. This never fires or extends a hook.
   const gear = g.p.pos.clone();
   gear.y += 1.05;
-  const delay = travel > titanReach + e.h * 0.09 || !clearShot(g.district, gear, e.pivot) ? 3.7 : 0;
+  // A bobbing runner can hide its upper back behind an eave while the
+  // face is still in sight. Lead it on the near side before sending the
+  // player against their momentum to a distant formation.
+  const visible = clearShot(g.district, gear, e.pivot) || clearShot(g.district, gear, e.face);
+  const delay = travel > titanReach + e.h * 0.09 || !visible ? 3.7 : 0;
   return eta + travel * 0.18 + delay - (e.sieging ? 3 : 0) - e.impact * 0.19;
 }
 function nextThreat(g) {
@@ -262,16 +268,17 @@ function settleHit(g, e) {
     s.strength = Math.max(0, s.strength - harm);
     s.hits++;
     s.alarm = 1;
-    strikeBell(g);
-    g.emit("breach", e.target, harm);
+    const point = strikeBell(g, e, harm);
+    g.emit("breach", point, harm);
     return;
   }
   const radius = attackRadius(e);
   const hand = p.pos.clone().sub(e.pos).setY(0);
   if (hand.length() > radius || p.pos.y > e.h * 1.064 || hand.normalize().dot(e.dir) < -0.12) return;
-  dodgeOrDamage(g, e.loss, hand.multiplyScalar(22), e);
+  if (inSwipeLane(e, p)) dodgeOrDamage(g, e.loss, hand.multiplyScalar(22), e);
 }
 function avoidCrowd(g, e) {
+  if (e.pose.rise) return;
   // Steer along the outside of a queue instead of pushing other attackers
   // into walls. The lead transform and the NPC's neck remain on the same rig.
   for (const other of g.swarm.units) {
@@ -287,6 +294,15 @@ function avoidCrowd(g, e) {
     e.vel.x += (dx + dz * side) * force;
     e.vel.z += (dz - dx * side) * force;
   }
+}
+function canSnatch({ p, swarm }, e) {
+  if (e.id !== "march" || e.sieging || !p.ground || e.target.y - e.pos.y <= e.h * 0.72) return false;
+  // Opening both arms needs more space than walking shoulder to shoulder.
+  // In a crowd keep the one-handed swipe and its bystander contacts.
+  return !swarm.units.some(
+    (other) =>
+      other !== e && other.hp && !other.fall && horizontal(e.pos, other.pos) < (e.h + other.h) * 0.24,
+  );
 }
 function normal(g, e, dt) {
   const { p, time } = g;
@@ -322,6 +338,8 @@ function normal(g, e, dt) {
       e.sieging = atGate;
       startWind(g, e, goal, e.delay * (g.night ? 0.73 : 0.91));
       if (!atGate) e.target.y += 0.89;
+      // Commit at the warning, even if the scout dives off the roof.
+      e.pose.highSnatch = canSnatch(g, e);
     }
     if (!e.attackTime) e.sieging = false;
   }
@@ -329,6 +347,7 @@ function normal(g, e, dt) {
   avoidCrowd(g, e);
   skirtFalls(g, e);
   walkStreet(e, dt);
+  if (!e.attackTime) e.pose.highSnatch = false;
   e.pose.contact = e.target;
   advanceGiant(e, time, dt, g);
   e.vel.copy(drive);
@@ -341,6 +360,7 @@ export function advanceSwarm(g, dt) {
     else oppose(g, dt, e);
     if (g.result || s.failure) break;
   }
+  if (!g.result && !s.failure) checkCrowd(g, dt);
   stepBell(g, dt);
 }
 export function fastestThreat(g) {

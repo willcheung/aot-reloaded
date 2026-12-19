@@ -1,3 +1,6 @@
+import { scoutWeapon } from "./scout-weapon.mjs";
+import { scoutFitting } from "./scout-fitting.mjs";
+import { scoutGear } from "../animation/scout-gear.mjs";
 import { gripCenter, ivoryTurn, crestZ, crest } from "../animation/ivory.mjs";
 import { laySilk, silkPoint } from "../animation/drape.mjs";
 import { gripOffset, tipDistance } from "../animation/articulation.mjs";
@@ -90,8 +93,38 @@ function detail(parent, x = 0, y = 0, z = 0) {
     },
   };
 }
-function belt(bones) {
+// A captive swivel on each hip. The pressure bottle and the scabbard
+// hang from the thigh, so folding a knee cannot rotate the firing axis.
+function launcher(belt, hips, limb) {
+  const { s } = limb;
+  const x = s * 0.18,
+    y = 0.137,
+    z = 0.016;
+  belt.box(grip, 0.143 * s, 0.006, 0.114, 0.032, 0.063, 0.147, 0, 0, 0.07 * s);
+  belt.box(gun, 0.153 * s, 0.018, 0.137, 0.046, 0.049, 0.081);
+  belt.cylinder(steel, x - s * 0.025, y - 0.082, z + 0.11, 0.033, 0.048, 0, 0, pi / 2);
+  belt.cylinder(bronze, x - s * 0.023, y - 0.082, z + 0.11, 0.036, 0.009, 0, 0, pi / 2);
+  const unit = detail(hips, x, y, z);
+  unit.ball(gun, 0, 0, 0, 0.035, 0.035, 0.035);
+  for (const [metal, r, l, at] of [
+    [steel, 0.027, 0.042, 0.041],
+    [gun, 0.03, 0.012, 0.034],
+    [edge, 0.03, 0.004, 0.043],
+    [bronze, 0.031, 0.011, 0.061],
+    [gun, 0.024, 0.017, 0.073],
+    [edge, 0.026, 0.006, 0.08],
+    [charcoal, 0.016, 0.002, 0.083],
+  ])
+    unit.cylinder(metal, 0, 0, at, r, l, pi / 2);
+  limb.swivel = unit.build();
+  limb.swivel.name = s > 0 ? "Left hip launcher" : "Right hip launcher";
+  limb.port = new T.Object3D();
+  limb.port.position.z = 0.084;
+  limb.swivel.add(limb.port);
+}
+function belt({ bones, sides }) {
   let a = detail(bones.hips, 0, 0.082, -0.11);
+  for (const limb of sides) launcher(a, bones.hips, limb);
   a.box(grip, 0, -0.018, -0.005, 0.265, 0.092, 0.074);
   for (let s of [-1, 1]) {
     a.box(gun, 0.099 * s, 0.005, -0.043, 0.071, 0.062, 0.06);
@@ -162,70 +195,95 @@ function mechanism({ hand, thigh, s }, out) {
   ])
     a.cylinder(c, s * x, 0, 0.12, r, w, 0, 0, pi / 2);
   a.cable(gun, 0.008, [s * 0.097, 0, 0.105], [s * 0.073, -0.062, 0.15], [s * 0.04, -0.096, 0.134]);
-  let carrier = a.build();
+  a.cylinder(bronze, s * 0.127, 0, 0.12, 0.012, 0.015, 0, 0, pi / 2);
+  const carrier = (out.carrier = a.build());
   carrier.scale.setScalar(0.83);
   carrier.rotation.set(0.32, 0, s * 0.04);
-  out.port = new T.Object3D();
-  out.port.position.set(s * 0.076, 0.004, 0.208);
-  carrier.add(out.port);
   out.vent = new T.Object3D();
   out.vent.position.set(s * 0.018, 0.106, -0.22);
   carrier.add(out.vent);
   const mount = gripOffset(s);
   let sword = detail(hand, mount.x, mount.y, mount.z);
-  sword.cylinder(grip, 0, 0, 0, 0.015, 0.185, pi / 2);
-  sword.box(gun, 0, 0.009, 0.071, 0.044, 0.125, 0.052);
-  sword.box(steel, 0, 0.009, 0.102, 0.035, 0.099, 0.011);
-  sword.cable(gun, 0.006, [0, -0.038, -0.06], [0, -0.077, -0.046], [0, -0.075, 0.061], [0, -0.045, 0.07]);
-  sword.cylinder(steel, 0, 0, -0.09, 0.022, 0.03, pi / 2);
-  sword.box(steel, 0, 0.002, 0.497, 0.008, 0.045, 0.796);
-  sword.box(0xf9f1dc, 0, -0.021, 0.497, 0.003, 0.005, 0.795);
-  sword.box(edge, 0, 0.017, 0.896, 0.008, 0.015, 0.047, 0.12);
-  for (let j = 0; j < 6; j++) sword.box(0x505661, 0, 0.002, 0.236 + 0.1 * j, 0.009, 0.046, 0.001, 0.2);
+  scoutWeapon(sword, out);
   out.blade = sword.build();
   out.tip = new T.Object3D();
   out.tip.position.z = tipDistance;
   out.blade.add(out.tip);
 }
-// A continuous cowl. The front droops onto the jacket, while the back
-// gathers tightly at the same height as the two free ends. Fold lines are
-// staggered around the neck and converge near the side seam.
+// Draped wool. Two diagonal laps pinch together under one cheek,
+// then open around the back of the neck to meet the loose ends.
 function collar() {
-  const cols = 80,
-    rows = 42;
+  const cols = 72,
+    rows = 48;
   const fabric = new T.PlaneGeometry(1, 1, cols, rows);
   const pos = fabric.attributes.position;
   const tint = new T.BufferAttribute(new Float32Array(pos.count * 3), 3);
-  const red = new T.Color(0x841727);
-  for (let j = 0; j <= rows; j++) {
-    const t = j / rows;
-    for (let i = 0; i <= cols; i++) {
-      const a = (i / cols) * tau,
-        x = Math.sin(a),
-        z = Math.cos(a);
-      const front = (z + 1) * 0.5;
-      const cross = Math.sin(a + 0.4) * Math.sin(pi * t);
-      const layer = t * 3.14 + 0.22 * cross + 0.093 * Math.sin(2 * a + 5 * t);
-      const ridge = Math.sin(pi * layer);
-      const edge = smooth(t / 0.12) * smooth((1 - t) / 0.087);
-      const r = 0.08 + 0.013 * t + 0.012 * (ridge * ridge) + 0.008 * x * t - 0.037 * (1 - edge);
-      const height =
-        0.078 -
-        0.014 * front +
-        0.009 * x -
-        0.004 * Math.sin(a * 3) -
-        t * (0.136 + 0.041 * front) +
-        0.016 * cross -
-        0.009 * (1 - smooth(t / 0.07)) +
-        0.012 * smooth((t - 0.93) / 0.07);
-      const k = j * (cols + 1) + i;
-      pos.setXYZ(k, r * x * (1 + 0.19 * t * t), height, r * z - 0.002 + 0.015 * t * front);
-      const shadow = (0.56 + 0.48 * ridge * ridge) * (0.64 + 0.36 * edge) * (1 - 0.18 * front * (1 - t));
+  const red = new T.Color(0x871425);
+  const bell = (q, width) => Math.exp(-(q * q) / (width * width));
+  for (let i = 0; i <= cols; i++) {
+    const a = (i / cols) * tau,
+      x = Math.sin(a),
+      z = Math.cos(a);
+    const front = (z + 1) * 0.5,
+      cheek = Math.sin(a - 0.24);
+    const knot = bell(x - 0.44, 0.36) * smooth(-z);
+    const nape = smooth(-z);
+    const top = 0.077 - 0.024 * front + 0.016 * cheek - 0.005 * Math.sin(3 * a) - 0.01 * nape;
+    const drop = 0.13 + 0.046 * front * front + 0.009 * x - 0.021 * knot;
+    const upper = 0.258 - 0.147 * cheek + 0.052 * Math.cos(2 * a);
+    const lower = 0.651 + 0.126 * x - 0.056 * Math.sin(3 * a + 0.74);
+    for (let j = 0; j <= rows; j++) {
+      const t = j / rows,
+        k = j * (cols + 1) + i;
+      const seam = t - upper,
+        fold = t - lower;
+      const tuck = bell(seam, 0.039) + bell(fold, 0.047);
+      const ease = Math.sin(pi * t);
+      const flank = ease * Math.cos(a + 3.7 * t);
+      const ripple = Math.sin(6.3 * x + 2.7 * z + 5.8 * t) * ease;
+      const edge = smooth(t / 0.076) * smooth((1 - t) / 0.095);
+      // A ledge on one side of a crease catches light. A smaller curl
+      // turns underneath the other side. Terminate both edges inside.
+      const r =
+        0.077 +
+        0.026 * t +
+        0.003 * flank +
+        0.0025 * ripple -
+        0.009 * tuck +
+        0.01 * bell(seam + 0.108, 0.106) +
+        0.011 * bell(fold + 0.14, 0.133) +
+        0.007 * bell(fold - 0.077, 0.089) +
+        knot * (0.009 + 0.005 * Math.sin(24 * t)) -
+        0.036 * (1 - edge) -
+        0.009 * nape * (1 - smooth((t - 0.075) / 0.28));
+      const y =
+        top -
+        t * drop -
+        0.005 * (1 - smooth(t / 0.06)) +
+        0.01 * smooth((t - 0.918) / 0.082) +
+        0.003 * ripple -
+        0.004 * flank;
+      pos.setXYZ(k, r * x * (1 + 0.287 * t * t), y, r * z + 0.029 * t * front - 0.004);
+      const shadow =
+        (0.94 - 0.49 * tuck - 0.15 * bell(fold - 0.035, 0.084) + 0.075 * flank + 0.04 * ripple) *
+        (0.63 + 0.37 * edge) *
+        (1 - 0.22 * front * (1 - t));
       tint.setXYZ(k, red.r * shadow, red.g * shadow, red.b * shadow);
     }
   }
   fabric.setAttribute("color", tint);
   fabric.computeVertexNormals();
+  // The last column only splits the UVs. Share the same lighting across
+  // the two coincident columns on the front edge.
+  const n = fabric.attributes.normal,
+    a = new V(),
+    b = new V();
+  for (let i = 0; i < pos.count; i += cols + 1) {
+    a.fromBufferAttribute(n, i)
+      .add(b.fromBufferAttribute(n, i + cols))
+      .normalize();
+    for (const k of [i, i + cols]) n.setXYZ(k, a.x, a.y, a.z);
+  }
   const wool = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, side: T.DoubleSide });
   wool.onBeforeCompile = silk.onBeforeCompile;
   const wrap = new T.Mesh(fabric, wool);
@@ -234,7 +292,8 @@ function collar() {
 }
 function scarf(bones) {
   const cloth = [];
-  bones.neck.add(collar());
+  const wrap = collar();
+  bones.neck.add(wrap);
   for (let s of [0, 1]) {
     let plane = new T.PlaneGeometry(1, 1, 34, 8);
     let tail = new T.Mesh(plane, silk);
@@ -246,6 +305,14 @@ function scarf(bones) {
   const sample = new V(),
     inverse = new T.Matrix4();
   return (t, speed, turn, tilt, menu, airflow, body) => {
+    const load = airflow?.weight ?? speed;
+    const nod = Math.sin(bones.head.rotation.x);
+    wrap.rotation.set(
+      -0.127 * nod + load * (0.023 + 0.009 * Math.sin(t * 14)),
+      0.136 * Math.sin(bones.head.rotation.y),
+      -0.118 * Math.sin(bones.neck.rotation.z),
+    );
+    wrap.scale.y = 1 - 0.079 * nod - 0.042 * load + 0.008 * Math.sin(3.2 * t);
     if (body) {
       bones.neck.updateWorldMatrix(true, false);
       inverse.copy(bones.neck.matrixWorld).invert();
@@ -362,12 +429,15 @@ export function fallenGear(m, b, district) {
     }
     blade.quaternion.setFromUnitVectors(zAxis, axis.applyQuaternion(wrist.invert()));
   }
+  m.gear?.(b.age, null, (0.025 - m.root.position.y) / m.root.scale.y);
 }
 export function suit(m) {
   if (m.id === "rider") {
-    belt(m.bones);
+    scoutFitting(m);
+    belt(m);
     for (let limb of m.sides) mechanism(limb, limb);
     m.scarf = scarf(m.bones);
+    m.gear = scoutGear(m);
   } else if (m.id === "war") {
     ivoryCrest(m);
   }

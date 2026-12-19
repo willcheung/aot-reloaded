@@ -3,8 +3,10 @@ import { towerArt } from "./tower-art.js";
 import { stoneColors } from "../world/tower.mjs";
 import { Fractures, pieceLimit } from "../world/fracture.mjs";
 import { roofs } from "../world/ward.mjs";
+import { isSlate } from "../world/shingles.mjs";
 import { textures } from "./assets.js";
 import { fragmentShapes } from "./fragments.js";
+import { updateBatch } from "./instances.js";
 import { smooth } from "../shared.mjs";
 
 // Keep each course of tiles and each window in its original region of
@@ -84,6 +86,7 @@ export function breakage(scene) {
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.setColorAt(0, tint);
     mesh.count = 0;
     scene.add(mesh);
     return mesh;
@@ -111,7 +114,7 @@ export function breakage(scene) {
     mesh.setColorAt(i, p.color);
     if (p.uv) mesh.geometry.attributes.panel.setXYZW(i, ...p.uv);
   }
-  return (g, burst) => {
+  function frame(g, burst) {
     const district = g?.district;
     if (current !== district) {
       current = district;
@@ -139,8 +142,7 @@ export function breakage(scene) {
           else if (p.kind === "tile") {
             const [r, g, b, f] = roofs.get(original).tint;
             tint.setRGB(r, g, b).multiplyScalar(f);
-            if (original.type === 3 && Math.sin(original.x * original.z) > 0.13)
-              tint.multiply(new T.Color(0.32, 0.55, 0.76));
+            if (isSlate(original)) tint.multiply(new T.Color(0.32, 0.55, 0.76));
           } else if (p.kind === "wall") tint.setRGB(1, 0.97, 0.94).multiplyScalar(original.tone);
           else tint.set(0xc5aca3);
           p.color = tint.clone();
@@ -158,9 +160,12 @@ export function breakage(scene) {
     for (const mesh of Object.values(batches)) {
       mesh.visible = !!mesh.count;
       if (!mesh.visible) continue;
-      mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
-      if (mesh.geometry.attributes.panel) mesh.geometry.attributes.panel.needsUpdate = true;
+      updateBatch(mesh, mesh.geometry.attributes.panel);
     }
     if (!field.pieces.length) field = null;
+  }
+  frame.prepare = () => {
+    if (!batches) init();
   };
+  return frame;
 }

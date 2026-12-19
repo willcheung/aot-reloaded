@@ -1,7 +1,7 @@
 // Swarm's rooftop bell is a separate structure from the masonry towers.
 // All dimensions are metres relative to the centre of the hanging bell.
 import { Body, Box, Cylinder, Vec3, World } from "cannon-es";
-import { launch } from "./ward.mjs";
+import { launch, terrace } from "./ward.mjs";
 import { V, clamp } from "../shared.mjs";
 
 export const bell = new V(0, launch.y + 2.85, 68);
@@ -108,13 +108,27 @@ function simulation(bodies) {
 export function makeGantry() {
   const bodies = pieces.map(build);
   const chime = bodies.at(-1);
-  const frame = { bodies, world: null, elapsed: 0, angle: 0, omega: 0, landed: false, broken: 0 };
+  const frame = {
+    bodies,
+    world: null,
+    elapsed: 0,
+    angle: 0,
+    omega: 0,
+    landed: false,
+    broken: 0,
+    threshold: pieces.map((p) => p.at),
+    shock: new V(),
+    scars: [],
+    revision: 0,
+  };
   frame.rim = { x: bell.x, r: 1.65 };
   frame.clapper = { x: bell.x, r: 0.26 };
   followBell(frame);
   contacts(frame);
   chime.addEventListener("collide", ({ contact }) => {
-    if (chime.mass && Math.abs(contact.getImpactVelocityAlongNormal()) > 3) frame.impact = true;
+    if (!chime.mass || frame.impact || Math.abs(contact.getImpactVelocityAlongNormal()) <= 3) return;
+    const offset = contact.bi === chime ? contact.ri : contact.rj;
+    frame.impact = bell.clone().add(chime.position).add(offset);
   });
   return frame;
 }
@@ -148,18 +162,35 @@ function release(f, i) {
   } else {
     const sign = part.z < 0 ? -1 : 1;
     body.velocity.set(side * (id === "knee" ? -0.83 : 1.88), 0.5, sign * (id === "post" ? 1.6 : 1.25));
-    body.angularVelocity.set(0.92 * sign, side * 0.38, -side * 1.28);
+    body.velocity.x += 0.71 * f.shock.x;
+    body.velocity.z += 0.71 * f.shock.z;
+    body.angularVelocity.set(0.92 * sign, side * 0.38, -side * (id === "post" ? 3.1 : 1.28));
   }
   f.broken++;
+}
+
+function loadStone(mark, loss) {
+  mark.loss = loss;
+  // A low blow needs more force to carry up into the coping.
+  mark.crack = clamp(Math.floor(5 + 0.44 * loss - (terrace.h - mark.point.y)), 0, 8);
 }
 
 // Repairs happen during the supply stop. Replace only the timbers
 // the crew can restore. The other loose pieces stay where they landed.
 export function repairBell(s) {
   const f = s.gantry;
+  // Repoint the most recent damage first, including strikes that did
+  // not knock down any timber. The stone platform itself stays solid.
+  let left = 100 - s.strength;
+  for (const scar of f.scars) {
+    loadStone(scar, Math.min(left, scar.loss));
+    left -= scar.loss;
+  }
+  f.scars = f.scars.filter((mark) => mark.loss > 0);
+  f.revision++;
   if (!f.world) return;
   for (const [i, b] of f.bodies.entries()) {
-    if (!b.mass || pieces[i].at >= s.strength) continue;
+    if (!b.mass || f.threshold[i] >= s.strength) continue;
     f.world.removeBody(b);
     f.bodies[i] = build(pieces[i]);
     f.world.addBody(f.bodies[i]);
@@ -168,10 +199,71 @@ export function repairBell(s) {
   contacts(f);
 }
 
-export function strikeBell(g) {
+// A swipe travels sideways while closing. Project the animated knuckles
+// onto the nearest stone face instead of using the old aim from windup.
+function wallStrike(e) {
+  const m = e.model;
+  const point = new V(0, -1.44 * m.profile.hand * m.scale, 0).applyMatrix4(m.sides[1].hand.matrixWorld);
+  const { w, d, x, z, h } = terrace;
+  const u = point.x - x,
+    v = point.z - z;
+  const side = Math.abs(u) - w / 2 > Math.abs(v) - d / 2;
+  point.x = x + (side ? (Math.sign(u) * w) / 2 : clamp(u, 0.1 - w / 2, w / 2 - 0.1));
+  point.z = z + (side ? clamp(v, 0.1 - d / 2, d / 2 - 0.1) : (Math.sign(v || 1) * d) / 2);
+  point.y = clamp(point.y, 0.2, h - 0.28);
+  return point;
+}
+
+// Keep the authored health gates and the same number of supports. The
+// closest intact joint of each kind carries the shock into the yoke.
+function loadSupports(f, point) {
+  const distance = (i) => (bell.x + pieces[i].x - point.x) ** 2 + (bell.z + pieces[i].z - point.z) ** 2;
+  for (const kind of ["brace", "knee"]) {
+    let next, near;
+    for (let i = 0; i < pieces.length; i++) {
+      if (pieces[i].id !== kind || f.bodies[i].mass) continue;
+      if (next == null || f.threshold[i] > f.threshold[next]) next = i;
+      if (near == null || distance(i) < distance(near)) near = i;
+    }
+    if (near !== next) [f.threshold[near], f.threshold[next]] = [f.threshold[next], f.threshold[near]];
+  }
+}
+
+export function strikeBell(g, attacker, loss = attacker?.impact) {
   const { gantry: f, hits, strength } = g.swarm;
-  f.omega = clamp(f.omega + (f.omega < 0 || (!f.omega && hits % 2 === 0) ? -1 : 1) * 1.32, -2.2, 2.2);
+  let point,
+    kick = (f.omega < 0 || (!f.omega && hits % 2 === 0) ? -1 : 1) * 1.32;
+  if (attacker) {
+    point = wallStrike(attacker);
+    // Merge repeated hits on one face. A blow around the corner has a
+    // different path through the mortar, even if the two fists were close.
+    let scar = f.scars.find(
+      ({ point: p }) => (p.x === point.x || p.z === point.z) && p.distanceToSquared(point) < 1.6,
+    );
+    if (!scar) {
+      scar = { point, loss: 0 };
+      f.scars.push(scar);
+    }
+    loadStone(scar, scar.loss + loss);
+    f.revision++;
+    loadSupports(f, point);
+    f.shock.set(terrace.x - point.x, 0, terrace.z - point.z).setLength(Math.sqrt(loss / 6));
+    // The trunnion runs along X. A side hit can break a knee without
+    // driving the same pendulum motion as a head-on blow.
+    kick = -1.47 * f.shock.z;
+    if (scar.crack >= 2) {
+      const seam = point.clone().setY(terrace.h).addScaledVector(f.shock, 1.18);
+      g.emit("scuff", seam, 0.52, attacker.id, {
+        home: terrace,
+        secondary: true,
+        normal: new V(0, 1, 0),
+        drift: f.shock.clone().multiplyScalar(4.7),
+      });
+    }
+  }
+  f.omega = clamp(f.omega + kick, -2.2, 2.2);
   if (!strength) g.swarm.failure = tick;
+  return point;
 }
 
 export function stepBell(g, dt) {
@@ -182,23 +274,22 @@ export function stepBell(g, dt) {
   while (f.elapsed >= tick - 1e-9) {
     f.elapsed -= tick;
     if (!f.bodies.at(-1).mass) swing(f);
-    let split = false;
+    let split;
     for (let i = 0; i < pieces.length; i++) {
-      const { at } = pieces[i];
+      const at = f.threshold[i];
       if (f.bodies[i].mass || at < s.strength || (at === 0 && s.failure < failureDelay)) continue;
       if (!f.world) f.world = simulation(f.bodies);
       release(f, i);
-      split = true;
+      split = pieces[i];
     }
     if (split) {
       contacts(f);
-      g.emit("splinter", bell, s.failure ? 2 : 1);
+      g.emit("splinter", bell.clone().add(split), s.failure ? 2 : 1);
     }
     if (f.broken && f.bodies.some((b) => b.mass && b.sleepState !== Body.SLEEPING)) f.world.step(tick);
     if (f.impact && !f.landed) {
       f.landed = true;
-      const p = f.bodies.at(-1).position;
-      g.emit("bellDrop", new V(bell.x + p.x, launch.y, bell.z + p.z));
+      g.emit("bellDrop", f.impact);
     }
   }
 }

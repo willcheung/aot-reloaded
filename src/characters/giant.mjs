@@ -1,3 +1,4 @@
+import { footfall } from "../world/footfall.mjs";
 import { clearArms } from "../world/clearance.mjs";
 import { advanceInjury } from "../animation/recovery.mjs";
 import { strideContacts, advanceStride } from "../animation/stride.mjs";
@@ -6,6 +7,8 @@ import { dropGuard } from "../game/nape.mjs";
 import { rig } from "../animation/rig.mjs";
 import { equip } from "../game/forge.mjs";
 import { titanPose } from "../animation/motion.mjs";
+import { trackScout } from "../animation/titan-specials.mjs";
+import { settlePaws } from "../animation/paw-support.mjs";
 import { V, clamp, decay, deltaAngle, smooth } from "../shared.mjs";
 
 export function giant(index, x, z, yaw = 0) {
@@ -47,6 +50,7 @@ export function buildGiant(spec, index, x, z, yaw = 0, scale = 1) {
     sequence: 0,
     ward: 0,
     loft: 0,
+    launchHeight: 0,
     target: new V(),
     dir: new V(),
     face: new V(),
@@ -68,6 +72,7 @@ export function buildGiant(spec, index, x, z, yaw = 0, scale = 1) {
 export function poseGiant(e, t, world) {
   const { model: m, pose } = e;
   Object.assign(pose, {
+    loft: e.loft,
     walk: e.walk,
     phase: e.phase,
     wind: e.wind,
@@ -79,7 +84,13 @@ export function poseGiant(e, t, world) {
   });
   m.root.rotation.set(0, e.yaw, 0, "YXZ");
   m.root.position.copy(e.pos);
+  // The rig only needs the live district during the foot solve.
+  if (pose.steps && world?.district?.changed?.size) {
+    pose.steps.terrain = world.district;
+    pose.steps.sampleTime = t;
+  }
   titanPose(m, t, pose);
+  if (pose.steps) pose.steps.terrain = null;
   m.root.updateMatrixWorld(true);
   if (e.low && pose.steps) {
     // The clearance solver below pushes the palm away from obstacles.
@@ -90,7 +101,10 @@ export function poseGiant(e, t, world) {
       (step.pad ??= hand.matrixWorld.clone()).copy(hand.matrixWorld);
     }
   }
-  if (world) clearArms(e, world);
+  if (world) {
+    clearArms(e, world);
+    if (e.low && !pose.rise) settlePaws(m);
+  }
   readAnchors(e);
 }
 export function readAnchors(e) {
@@ -121,8 +135,32 @@ export const horizontal = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export function cancel(e, seconds = 0.65) {
   // Gameplay can interrupt a move on any tick. Keep that exact articulated
   // pose while the muscles unload, even if the target is still airborne.
-  if (e.hp && (e.attackTime || e.pose.cover || e.pose.punch)) {
+  // A topple already handed the pose and momentum to the fall solver.
+  // Capturing the pounce again would replay it when the actor stands up.
+  if (e.hp && !e.fall && (e.attackTime || e.pose.cover || e.pose.punch)) {
+    // High-detail fingers and hair are not on the simulation rig.
+    // Preserve the signals needed to reconstruct their last pose,
+    // even if the renderer skipped the frame before contact.
+    const { wind, smash, walk, phase, run, block, punch, kick, link, hit, guardSide, cover, swat, balance } =
+      e.pose;
     e.pose.release = {
+      gesture: {
+        wind,
+        smash,
+        highSnatch: e.pose.highSnatch,
+        walk,
+        phase,
+        run,
+        block,
+        punch,
+        kick,
+        link,
+        hit,
+        guardSide,
+        cover,
+        swat,
+        balance: { lean: balance?.lean, bank: balance?.bank },
+      },
       from: e.model.list.map((b) => ({ name: b.name, q: b.quaternion.clone() })),
       hips: e.model.bones.hips.position.clone(),
       age: 0,
@@ -168,6 +206,10 @@ export function advanceGiant(e, t, dt, world) {
   if (e.loft > 0) {
     e.loft = Math.max(0, e.loft - dt);
     e.pos.y = 4 * e.loft * (0.78 - e.loft) * Math.min(14, e.h * 0.68);
+    // Carry the height of an airborne target into the spire arc. Ease it
+    // out with zero added velocity at both launch and ground contact.
+    e.pos.y += e.launchHeight * smooth(e.loft / 0.78);
+    if (!e.loft) e.launchHeight = 0;
   }
   // A second impact can arrive while the first recoil is still unwinding.
   // Drive the continuous reaction from the impulse envelope. Never reset
@@ -177,7 +219,9 @@ export function advanceGiant(e, t, dt, world) {
   e.hit = Math.max(0, e.hit - dt * 2.5);
   e.stun = Math.max(0, e.stun - dt);
   e.timeout = Math.max(0, e.timeout - dt);
-  advanceStride(e, dt);
+  advanceStride(e, dt, world?.p, world?.e === e);
   strideContacts(e, dt);
+  if (e.low && e.pose.link === undefined && world?.p?.pos) trackScout(e, world.p.pos, dt);
   poseGiant(e, t, world);
+  footfall(world, e);
 }

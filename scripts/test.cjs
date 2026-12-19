@@ -1,19 +1,20 @@
 // Keep heavyweight browser scenarios sequential. Each gets a fresh browser process.
 const { spawnSync } = require("node:child_process");
-const { readdirSync } = require("node:fs");
+const { existsSync, readdirSync } = require("node:fs");
 const path = require("node:path");
 process.chdir(path.resolve(__dirname, ".."));
 
+// Keep local motion studies in the same test run on machines with the review tools.
+const unitDirs = ["tests/unit"];
+if (existsSync("tests/private")) unitDirs.push("tests/private");
+const unitFiles = unitDirs.flatMap((dir) =>
+  readdirSync(dir)
+    .filter((file) => file.endsWith(".test.mjs"))
+    .sort()
+    .map((file) => path.join(dir, file)),
+);
 const suites = {
-  unit: [
-    [
-      "--test",
-      ...readdirSync("tests/unit")
-        .filter((file) => file.endsWith(".test.mjs"))
-        .sort()
-        .map((file) => "tests/unit/" + file),
-    ],
-  ],
+  unit: [["--test", ...unitFiles]],
   camera: [
     ["tests/camera/framing.mjs"],
     ["tests/camera/framing.mjs", "--no-dodge"],
@@ -24,6 +25,7 @@ const suites = {
   ],
   browser: [
     ["tests/browser/standalone.cjs"],
+    ["tests/browser/leaderboard-offline.cjs"],
     ["tests/browser/lock.cjs"],
     ["tests/browser/score.cjs"],
     ["tests/browser/traversal.cjs"],
@@ -31,6 +33,7 @@ const suites = {
     ["tests/browser/forest.cjs"],
     ["tests/browser/hud.cjs"],
     ["tests/browser/swarm.cjs"],
+    ["tests/browser/swarm-visibility.regression-1.cjs"],
     ["tests/browser/check.cjs"],
     ["tests/browser/check.cjs", "--night"],
     ["tests/browser/check.cjs", "--duel"],

@@ -1,7 +1,8 @@
 import { standUp } from "./recovery.mjs";
+import { loadPads } from "./load-pads.mjs";
 import { toePivot } from "./anatomy.mjs";
 import { crushMarket, dropMarket, spillMarket } from "../game/cargo.mjs";
-import { brushTrees, dropTrees } from "../world/grove.mjs";
+import { brushTrees, dropTrees, movingTrees } from "../world/grove.mjs";
 // World-space particles inherit the animated pose. Mid-segment contacts
 // push both endpoints. Independent pelvic and chest frames share a waist.
 import { Box3, Quaternion } from "three";
@@ -9,6 +10,7 @@ import { torso, resetSpine, fitTorso, limitHips } from "./torso.mjs";
 import { reflex, react, followHead } from "./reflex.mjs";
 import { V, clamp, sat, smooth } from "../shared.mjs";
 import { standingContacts, deflect } from "../world/traffic.mjs";
+import { shareCollision, crossing } from "../world/collisions.mjs";
 import { readAnchors, titanMass } from "../characters/giant.mjs";
 import { nearby } from "../world/ward.mjs";
 import { houseContact } from "./contact.mjs";
@@ -24,6 +26,7 @@ const delta = new V(),
 const relative = new V();
 const inverse = new Quaternion(),
   turn = new Quaternion(),
+  held = new Quaternion(),
   oldAxis = new V(),
   newAxis = new V();
 const crease = new V(),
@@ -74,6 +77,8 @@ function carryFrames(body) {
       axis.copy(newAxis);
       continue;
     }
+    const forearm = joint.rest && !lower && body.e.id !== "rider";
+    if (forearm) held.setFromUnitVectors(axis, newAxis).multiply(bind);
     if (joint.parentFrame) {
       // The foot and palm have no independent swivel. Carry the joint
       // with the shin or radius, then allow the toe or palm to meet the
@@ -92,6 +97,10 @@ function carryFrames(body) {
       axis.copy(joint.local).applyQuaternion(bind);
     }
     bind.premultiply(turn.setFromUnitVectors(axis, newAxis)).normalize();
+    // An elbow can roll over a planted wrist in only a few ticks.
+    // Follow the exact bend but limit forearm pronation so the hand
+    // cannot spin around a stationary palm.
+    if (forearm) bind.copy(held.rotateTowards(bind, 0.076 / body.tempo));
     axis.copy(newAxis);
   }
 }
@@ -144,12 +153,12 @@ function rigBody(e, impulse) {
     const lift = sat((p.y - e.pos.y) / (h * (e.low ? 0.55 : 0.91)));
     const v = speed.clone().addScaledVector(impulse, (lift * 0.96 + 0.04) * (1 - air * 0.43) + air * 0.43);
     if (e.interval > 1e-5 && bone.userData.previous) {
-      const relative = p.clone().sub(local.applyMatrix4(bone.userData.previous));
+      const relative = p.clone().sub(local.clone().applyMatrix4(bone.userData.previous));
       relative.sub(m.root.position).add(e.previousOrigin).divideScalar(e.interval);
       // Cap the contribution of rapid IK corrections near the foot plant.
       v.add(relative.clampLength(0, h * 0.54));
     }
-    const a = { p, v, prev: p.clone(), mass, w: 1 / mass, r: radius * ratio, name: bone.name };
+    const a = { p, v, local, prev: p.clone(), mass, w: 1 / mass, r: radius * ratio, name: bone.name };
     // The scout wears a belt pack and a wide pair of cable housings.
     if (e.id === "rider" && bone === bones.hips) a.r = 0.203;
     a.tip = false;
@@ -161,17 +170,17 @@ function rigBody(e, impulse) {
   function sample(a, b, t, r, weight) {
     const wa = a.w * (1 - t),
       wb = b.w * t,
-      inv = 1 / (wa * (1 - t) + wb * t);
+      effectiveMass = 1 / (wa * (1 - t) + wb * t);
     contacts.push({
       a,
       b,
       t,
       r,
       at: new V(),
-      inverseMass: 1 / inv,
-      wa: wa * inv,
-      wb: wb * inv,
-      weight,
+      inverseMass: 1 / effectiveMass,
+      wa: wa * effectiveMass,
+      wb: wb * effectiveMass,
+      weight: weight ?? effectiveMass,
       near: [],
     });
   }
@@ -197,7 +206,15 @@ function rigBody(e, impulse) {
     return axis.length();
   }
   function brace(a, b, shortest, stiffness) {
-    limits.push(link(a, b, shortest, Infinity, stiffness));
+    const row = link(a, b, shortest, Infinity, stiffness);
+    const compression = shortest - a.p.distanceTo(b.p);
+    // During a grab the elbow may be tight to the ribs. Transfer the
+    // compression instead of opening that folded arm in one tick.
+    if (compression > 0.008 * h && e.id !== "rider") {
+      row.limit = shortest;
+      row.compression = compression;
+    }
+    limits.push(row);
   }
   function hingeFrame(proximal, distal, end, sign) {
     const upper = joints.at(-1);
@@ -218,9 +235,31 @@ function rigBody(e, impulse) {
   const waist = node(bones.spine, W * 0.72 + (q.belly || 0) * 0.35, 1, 0, 0, true);
   const chest = node(bones.chest, P * 0.73, 1.25, 0, 3, true);
   const neck = node(bones.neck, N, 0.44, 0, 0, true);
-  const head = node(bones.head, q.head * 1.06, 0.61, q.head * 0.57, q.head * 0.06);
+  const ape = e.id === "beast",
+    upright = !e.low && e.id !== "rider";
+  const head = node(
+    bones.head,
+    q.head * (ape ? 1.23 : upright ? 1.2 : 1.06),
+    0.61,
+    q.head * 0.57,
+    q.head * (ape ? 0.32 : upright ? 0.03 : 0.06),
+  );
   head.tip = true;
   segment(bones.neck, neck, head, 0);
+  if (upright) {
+    // A long skull can strike a second wall above the jaw. Extend the
+    // neck axis past the lower head, allowing a little hair compression.
+    // A negative fraction puts the contact beyond the first point and
+    // lets the head turn under load without adding another joint.
+    // Use its effective mass so that the faster-moving crown does
+    // not hit with the weight of the entire head.
+    const chinToCenter = q.head * 0.94;
+    const extension = ((q.joints[0] - q.top) * 0.98 - chinToCenter) * ratio - head.r;
+    if (extension > head.r * 0.1) {
+      sample(head, neck, -extension / head.span, head.r);
+      head.sweep = extension;
+    }
+  }
   brace(head, chest, head.p.distanceTo(chest.p) * 0.8, 0.76);
   const legs = [],
     arms = [];
@@ -228,12 +267,17 @@ function rigBody(e, impulse) {
     const a = node(side.arm, A * 0.97, 0.61, 0, 0, true);
     const elbow = node(side.fore, L * 1.1, 0.27);
     const wrist = node(side.hand, G * 1.18, 0.17);
-    const palm = node(side.hand, q.hand * 0.88, 0.12, -q.hand * 1.44, 0);
+    // The quadruped bears on the broad pad inside its foreclaws. The
+    // span from the wrist to the underside of this pad is 110 units.
+    const palm = e.low
+      ? node(side.hand, 49, 0.12, -61, 22)
+      : node(side.hand, q.hand * 0.88, 0.12, -q.hand * 1.44, 0);
     const u = segment(side.arm, a, elbow, A * 0.93);
     const foreRest = hingeFrame(side.humerus, side.fore, wrist, 1);
     const v = segment(side.fore, elbow, wrist, Q * 0.93, foreRest);
     joints.at(-1).rest = side.humerus.align.clone().multiply(side.radius.undo);
     const w = segment(side.hand, wrist, palm, 0, side.radius.align);
+    const hand = joints.at(-1);
     brace(a, wrist, (u + v) * 0.34, 0.73);
     // An angular stop expressed as the diagonal across the two links.
     // A fraction of their combined length allowed short hands to fold
@@ -308,6 +352,7 @@ function rigBody(e, impulse) {
       elbow,
       wrist,
       palm,
+      hand,
       side: side.s,
       plane: fold.normalize(),
       previousAxis: along,
@@ -352,12 +397,14 @@ function rigBody(e, impulse) {
     sheared: false,
     slump: 0,
     history: new Map(),
+    lastThud: -Infinity,
     bearing: new Map(),
     supports: new Set(),
     version: -1,
     age: 0,
     solid: 1,
     settled: 0,
+    braced: 0,
     sleep: 0,
     still: false,
   };
@@ -375,7 +422,7 @@ function prepare(g, body) {
     x1 = -Infinity,
     z1 = -Infinity;
   for (const a of nodes) {
-    const r = a.r + 1;
+    const r = a.r + (a.sweep || 0) + 1;
     x0 = min(x0, a.p.x - r);
     x1 = max(x1, a.p.x + r);
     z0 = min(z0, a.p.z - r);
@@ -400,10 +447,21 @@ function prepare(g, body) {
       )
         continue;
       c.near.push(home);
+      // A walking pose can already be pressing into a wall. Unwind
+      // that depth over several ticks, otherwise the first constraint
+      // pass can wrench the shoulder around a stationary wrist.
+      if (body.age === step && !b.fixture && body.e.id !== "rider") {
+        delta.lerpVectors(c.a.prev, c.b.prev, c.t);
+        const depth = houseContact(b, delta, c.r, normal);
+        if (depth > 0.062) (c.initial ??= new Map()).set(home, depth);
+      }
     }
   }
 }
 
+// A shoulder can land far from the hand which tried to catch the fall.
+// Keep those two patches of street separate while sharing their thud.
+const coreImpact = Symbol("trunk on street");
 function record(body, c, b, n, depth) {
   if (body.e.id === "rider") return;
   if (!b?.fixture && body.age < 0.034) return;
@@ -414,12 +472,16 @@ function record(body, c, b, n, depth) {
   // before it can catch the body. Glancing blows elsewhere can still sound.
   if (speed < 1.65 && !b?.fixture) return;
   const energy = Math.max(b?.fixture ? 3 : 0, 0.5 * body.mass * c.weight * max(0, speed) ** 2);
-  if (energy < 2.5 || energy <= (body.hits.get(b)?.energy || 0)) return;
+  // A soft recovery step before the torso lands still supports the
+  // ankle. Reserve the impact shake for a hard stomp or the body strike.
+  if (!b && !body.landedAt && energy < 6 && speed < 4 && c.a.name.startsWith("foot")) return;
+  const key = !b && n.y > 0.9 && c.a.offset ? coreImpact : b;
+  if (energy < 2.5 || energy <= (body.hits.get(key)?.energy || 0)) return;
   const at = point.clone().addScaledVector(n, depth - c.r);
   // Only the normal component breaks a support. Preserve the
   // remaining momentum to carry the detached material along the slide.
-  const drift = b && !b.fixture ? delta.clone().addScaledVector(n, speed).clampLength(0, 12) : null;
-  body.hits.set(b, { normal: n.clone(), point: at, energy, speed, drift });
+  const drift = delta.clone().addScaledVector(n, speed).clampLength(0, 12);
+  body.hits.set(key, { normal: n.clone(), point: at, energy, speed, drift, radius: c.r });
 }
 
 function resolve(body, c, b, n, depth) {
@@ -455,6 +517,7 @@ function resolve(body, c, b, n, depth) {
   }
   const loaded = c.t > 0.36 ? c.b : c.a;
   loaded.lastTouch = body.age;
+  if (n.y > 0.44) loaded.supportAt = body.age;
   loaded.stamp = Math.min(loaded.stamp, body.age);
   const speed = -delta.lerpVectors(c.a.v, c.b.v, c.t).dot(n);
   if (speed > loaded.impact) {
@@ -487,7 +550,7 @@ function collide(body, district) {
       resolve(body, c, null, normal, depth);
     }
     for (const home of c.near) {
-      const depth = houseContact(district.block(home), point, c.r, normal);
+      const depth = houseContact(district.block(home), point, c.r, normal) - compression(body, c, home);
       if (depth <= 0) continue;
       if (home.fixture && body.e.id !== "rider") record(body, c, home, normal, depth);
       else resolve(body, c, home, normal, depth);
@@ -495,10 +558,16 @@ function collide(body, district) {
   }
 }
 
+function compression(body, c, home) {
+  if (!c.initial || body.age > 0.059) return 0;
+  return (c.initial.get(home) || 0) * (1 - smooth(body.age / 0.059));
+}
+
 function impacts(g, body) {
-  for (const [home, hit] of body.hits) {
-    const last = body.history.get(home);
-    const { energy, normal, point } = hit;
+  for (const [surface, hit] of body.hits) {
+    const home = surface === coreImpact ? null : surface;
+    const last = body.history.get(surface);
+    const { energy, normal, point, drift, radius } = hit;
     const same = last && body.age - last.at < 0.31;
     // One impulse, even if the same chest lands on several contact samples.
     // A follow-through from a heavier segment can still break the support.
@@ -507,9 +576,17 @@ function impacts(g, body) {
     const stage = home ? g.district.hit(home, point, normal, load, hit.speed, hit.drift) : 0;
     if (stage >= 2) body.sheared = true;
     if (home?.fixture && !stage) continue;
-    body.history.set(home, { energy, at: body.age });
+    body.history.set(surface, { energy, at: body.age });
     if (same && !stage) continue;
-    g.emit("impact", point, min(1.6, max(0.32, sqrt(energy / 88))), body.e.id, { home, normal, stage });
+    const sameThud = !home && body.age - body.lastThud < 0.31;
+    if (!home && !sameThud) body.lastThud = body.age;
+    g.emit(sameThud ? "scuff" : "impact", point, min(1.6, max(0.32, sqrt(energy / 88))), body.e.id, {
+      home,
+      normal,
+      stage,
+      drift,
+      radius,
+    });
   }
   body.hits.clear();
   // A heavy torso can settle gently on the next roof after its first
@@ -555,6 +632,7 @@ function preparePairs(g) {
     for (let j = 0; j < i; j++) {
       const b = bodies[j];
       if ((a.still && b.still) || !a.box.intersectsBox(b.box)) continue;
+      const start = pairs.length;
       for (const ca of a.contacts) {
         for (const cb of b.contacts) {
           const r = ca.r + cb.r;
@@ -562,6 +640,7 @@ function preparePairs(g) {
           pairs.push({ a, b, ca, cb, r });
         }
       }
+      if (pairs.length > start) crossing(g, a, b, pairs, start);
     }
   }
   return pairs;
@@ -656,7 +735,7 @@ function guideAnkle(leg, rotation, relax) {
   const shin = foot.parentFrame;
   facing.copy(direction).applyQuaternion(shin.bind).applyQuaternion(rotation);
 }
-function ankleHinge({ ankle, knee, toe, facing }, tempo) {
+function ankleHinge({ ankle, knee, toe, facing }, rate) {
   axis.subVectors(ankle.p, knee.p).normalize();
   sideAxis.crossVectors(facing, axis);
   if (sideAxis.lengthSq() < 0.04) return;
@@ -668,7 +747,6 @@ function ankleHinge({ ankle, knee, toe, facing }, tempo) {
   const theta = Math.atan2(x, z);
   if (Math.abs(theta) <= 0.42) return;
   const r = Math.hypot(x, z);
-  const rate = 0.015 / tempo;
   const wish = theta + clamp(0.12 * (clamp(theta, -0.42, 0.42) - theta), -rate, rate);
   delta
     .copy(sideAxis)
@@ -682,7 +760,7 @@ function ankleHinge({ ankle, knee, toe, facing }, tempo) {
 // the last palm direction by the change in forearm direction, leaving
 // ordinary flexion free. A hard hit can move the wrist and palm together.
 const priorPalm = new V();
-function wristInertia({ elbow, wrist, palm }) {
+function wristInertia({ elbow, wrist, palm }, supported = false) {
   oldAxis.subVectors(wrist.prev, elbow.prev).normalize();
   newAxis.subVectors(wrist.p, elbow.p).normalize();
   priorPalm.subVectors(palm.prev, wrist.prev).applyQuaternion(turn.setFromUnitVectors(oldAxis, newAxis));
@@ -692,12 +770,16 @@ function wristInertia({ elbow, wrist, palm }) {
   if (!r) return;
   priorPalm.setLength(r);
   delta.sub(priorPalm);
-  const soft = r * 0.128;
+  const soft = r * (supported ? 0.202 : 0.128);
   const speed = delta.lengthSq();
   if (speed <= soft * soft) return;
-  delta.multiplyScalar((0.56 * (1 - soft / Math.sqrt(speed))) / (palm.w + wrist.w));
+  // Once a palm bears against paving the wrist must yield instead of
+  // trying to roll the hand through the ground on the final iteration.
+  const free = supported && palm.impact >= wrist.impact ? 0.067 * palm.w : palm.w;
+  delta.multiplyScalar((0.56 * (1 - soft / Math.sqrt(speed))) / (free + wrist.w));
   wrist.p.addScaledVector(delta, wrist.w);
-  palm.p.addScaledVector(delta, -palm.w);
+  palm.p.addScaledVector(delta, -free);
+  return true;
 }
 
 function hinge(base, mid, end, plane, arm = false) {
@@ -735,6 +817,12 @@ function hinge(base, mid, end, plane, arm = false) {
 function repair(body, district) {
   for (let pass = 0; pass < 16; pass++) {
     let strained = false;
+    for (const arm of body.arms) {
+      // Contact can outlast the downward velocity by a tick. On that
+      // first rebound the palm is still loaded while the forearm falls.
+      const loaded = arm.palm.lastTouch === body.age || arm.palm.impact || arm.wrist.impact;
+      if (loaded && wristInertia(arm, true)) strained = true;
+    }
     for (const l of body.links) {
       const ratio = l.a.p.distanceToSquared(l.b.p) / (l.max * l.max);
       if (ratio < 0.957 || ratio > 1.043) {
@@ -752,7 +840,9 @@ function repair(body, district) {
         if (
           point.y < c.r - tolerance ||
           c.near.some(
-            (home) => !home.fixture && houseContact(district.block(home), point, c.r, normal) > tolerance,
+            (home) =>
+              !home.fixture &&
+              houseContact(district.block(home), point, c.r, normal) > tolerance + compression(body, c, home),
           )
         ) {
           strained = true;
@@ -773,6 +863,10 @@ function solve(g) {
   let count = 8;
   for (const body of g.falls) {
     body.age += step;
+    // A planted hind paw can start outside the unweighted ankle cone.
+    // Let the foot unload before drawing its toes back into line.
+    const unload = body.e.low ? smooth(body.age / (0.095 * body.tempo)) : 1;
+    body.turnRate = (0.015 * unload) / body.tempo;
     body.e.dead = body.temporary ? 0 : body.age - (body.finishedAt || 0);
     body.solid = 1 - smooth((body.e.dead - fadeAt) / (clearAt - fadeAt));
     body.settled = body.still ? 1 : body.landedAt ? smooth((body.age - body.landedAt - 0.14) / 0.37) : 0;
@@ -786,7 +880,7 @@ function solve(g) {
       for (const b of body.supports) if (b.e && (!b.e.fall || !b.still)) body.still = false;
     }
     predict(g, body);
-    if (!body.still && g.falls.length > 1) contacts(body);
+    if (!body.still) contacts(body);
   }
   const people = standingContacts(g);
   const pairs = g.falls.length > 1 ? preparePairs(g) : null;
@@ -798,7 +892,7 @@ function solve(g) {
       limitHips(body);
       for (const l of body.legs) {
         if (!body.e.low) hinge(l.leg, l.knee, l.ankle, l.plane);
-        ankleHinge(l, body.tempo);
+        ankleHinge(l, body.turnRate);
       }
       for (const a of body.arms) {
         hinge(a.shoulder, a.elbow, a.wrist, a.plane, true);
@@ -810,7 +904,10 @@ function solve(g) {
       fitTorso(body);
     }
   }
-  for (const s of people) s.pairs.length = 0;
+  for (const s of people) {
+    if (s.strongest) shareCollision(g, s);
+    s.pairs.length = 0;
+  }
   people.length = 0;
   // A rigid shoulder or an ankle under load can press back into a
   // neighbour on the last pass. Clear residual overlap without adding
@@ -836,6 +933,7 @@ function solve(g) {
       impacts(g, body);
       finish(body);
       carryFrames(body);
+      loadPads(body, step, g.district);
       contacts(body);
     }
 }
@@ -855,6 +953,11 @@ function predict(g, body) {
     a.p.addScaledVector(a.v, step);
   }
   prepare(g, body);
+  if (body.age < 0.17) {
+    for (const row of body.limits)
+      if (row.compression)
+        row.min = row.limit - row.compression * (1 - smooth(body.age / (0.089 * body.tempo)));
+  }
   for (const leg of body.legs) {
     guideKnee(leg, body.pelvis.rotation);
     guideAnkle(leg, body.pelvis.rotation, smooth(body.age / (body.tempo * 0.3)));
@@ -866,12 +969,44 @@ function predict(g, body) {
 function finish(body) {
   const { nodes, age } = body;
   let movement = 0;
+  // When a brace slides off a broken wall, planted toes can still
+  // support the lower leg. The free trunk must keep falling under gravity.
+  let release = body.slump * 0.9;
+  if (body.sheared && body.settled && body.touching && !body.supports.size) {
+    let support = max(body.head.lastTouch, body.landedAt);
+    for (const n of body.core) support = max(support, n.lastTouch);
+    for (const a of body.arms) support = max(support, a.elbow.lastTouch, a.wrist.lastTouch, a.palm.lastTouch);
+    release = max(
+      release,
+      0.98 *
+        smooth((age - support - 0.21) / 0.14) *
+        smooth((body.chest.p.y - body.hip.p.y) / (0.11 * body.e.h)) *
+        body.settled,
+    );
+  }
   const k = body.landedAt && body.touching ? smooth((age - body.landedAt - 0.09) / 0.57) : 0;
   for (const a of nodes) {
     // Unwind any initial overlap from an animated strike without turning
     // that correction into a launch velocity.
     delta.subVectors(a.p, a.prev).multiplyScalar(1 / step);
     if (age < 0.045 && (body.e.id !== "rider" || !a.impact)) delta.sub(a.v).clampLength(0, 1.6).add(a.v);
+    // Ease out the correction while the leg leaves a pinned shoulder.
+    // Opening it in one tick gave the whole arm the boot's exit speed.
+    else if (body.pinned && age < 0.12 && !a.impact && delta.lengthSq() > a.v.lengthSq()) {
+      const release = smooth((age - 0.045) / 0.075);
+      delta
+        .sub(a.v)
+        .clampLength(0, 1.6 / (1 - release))
+        .add(a.v);
+    }
+    // A passing hand can catch a falling arm on several adjacent
+    // capsules. Project all of them, but bound the acceleration from
+    // that one catch until the elbow has cleared the hand.
+    if (a.caught && age - a.caught < 3 * step && !a.impact && delta.lengthSq() > a.v.lengthSq())
+      delta
+        .sub(a.v)
+        .clampLength(0, 1.1 * body.tempo)
+        .add(a.v);
     // A partial rebound on hard contact. Only the approaching joint
     // bounces. A planted foot must not slow the other foot in midair.
     if (a.impact > 4.8 && age > 0.055) {
@@ -880,7 +1015,7 @@ function finish(body) {
     }
     // Soil and rubble can slow the contacting arm without arresting
     // the legs above it. Fade out that damping as each joint breaks free.
-    const support = 1 - body.slump * 0.9 * smooth((age - a.lastTouch - 0.01) / 0.08);
+    const support = 1 - release * smooth((age - a.lastTouch - 0.01) / 0.08);
     const damping = 0.99965 - 0.046 * k * support;
     const grip = k * support * smooth(1 - delta.length() / (2 * body.tempo));
     a.v
@@ -888,6 +1023,21 @@ function finish(body) {
       .multiplyScalar(damping - 0.11 * grip)
       .clampLength(0, 54);
     movement += a.mass * a.v.lengthSq();
+  }
+  // A forward fall can finish on the forehead, forearm and a folded
+  // knee without either shoulder ever reaching the paving. Wait for
+  // sustained upward support and a slow trunk, not a glancing head hit.
+  if (!body.landedAt && age > 0.12) {
+    const since = age - 0.035;
+    const braced =
+      body.head.supportAt > since &&
+      body.legs.some((leg) => leg.knee.supportAt > since) &&
+      body.arms.some(
+        (arm) => arm.palm.supportAt > since || arm.elbow.supportAt > since || arm.wrist.supportAt > since,
+      ) &&
+      Math.max(body.chest.v.lengthSq(), body.hip.v.lengthSq()) < (3.1 * body.tempo) ** 2;
+    body.braced = braced ? body.braced + step : 0;
+    if (body.braced > 0.1) body.landedAt = age;
   }
   const supported =
     body.supports.size > 0 ||
@@ -912,6 +1062,10 @@ export function startFall(g, e, impulse) {
     return e.fall;
   }
   const body = rigBody(e, impulse);
+  // The joints hand their current motion to the body above. Standing
+  // up later must not replay a punch or a loaded elbow from this pose.
+  e.pressure = null;
+  e.pose.blows = null;
   e.pose.impacts = null;
   if (e.id === "beast") body.grasp = { wind: e.wind, smash: e.smash, show: e.pose.show };
   e.fall = body;
@@ -933,7 +1087,7 @@ export function pendingLanding(g) {
 export const fadeAt = 5.15,
   clearAt = 6.45;
 export function advanceFalls(g, dt, keep = false) {
-  if (!g.falls.length && !g.district.timber.size && !g.district.loose.length && !g.district.collapsing.size)
+  if (!g.falls.length && !movingTrees(g.district) && !g.district.loose.length && !g.district.collapsing.size)
     return;
   // Fixed ticks are shared across bodies. Neither display refresh nor
   // the length of the hit-stop changes the elasticity of a joint.
@@ -943,8 +1097,8 @@ export function advanceFalls(g, dt, keep = false) {
     g.fallTime -= step;
     if (g.district.collapsing.size) g.district.settle(step, g, spillMarket);
     if (g.falls.length) solve(g);
-    if (g.district.timber.size) dropTrees(g.district, step);
-    if (g.district.loose.length) dropMarket(g.district, step);
+    if (movingTrees(g.district)) dropTrees(g.district, step, g);
+    if (g.district.loose.length) dropMarket(g.district, step, g);
   }
   for (let i = g.falls.length - 1; i >= 0; i--) {
     const body = g.falls[i];

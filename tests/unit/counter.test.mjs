@@ -31,6 +31,28 @@ test("Dodge advice respects a cleared swipe without hiding a return into its pat
   }
 });
 
+test("The rear edge of a swipe narrows next to the shoulder, even just before contact", () => {
+  for (const mode of ["hunt", "swarm"]) {
+    const g = new Run({ mode, intro: true });
+    const { e, p } = g;
+    p.cable = "titan";
+    p.hooked = e;
+    e.dir.set(0, 0, 1);
+    e.vel.set(0, 0, 0);
+    p.pos.copy(e.pos).setY(12);
+    p.pos.z -= 2.5;
+    p.vel.set(0, 0, 5);
+    assert.ok(clearedSwipe(p, e, 0.13), mode);
+    // At the outer edge a Titan sweeps behind the plane of its chest.
+    p.pos.x += e.normal ? 8.8 : 12;
+    p.vel.z = 7.8;
+    assert.ok(!clearedSwipe(p, e, 0.13), mode);
+    p.pos.x = e.pos.x;
+    p.vel.z = 19;
+    assert.ok(!clearedSwipe(p, e, 0.13), "turning back into the palm");
+  }
+});
+
 for (const start of [0, 5]) {
   test(
     "Parry • a timed " +

@@ -1,6 +1,27 @@
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { pi } from "../shared.mjs";
+import { pi, smooth } from "../shared.mjs";
+
+// A passer can put the bottle directly between the lens and a running
+// scout. Keep the aiming ray and the ground shadow still. Fade only
+// while the bottle sits on the line of sight to the moving legs.
+export function supplyOpacity(pos, foot, eye) {
+  const x = eye.x - foot.x,
+    z = eye.z - foot.z;
+  const dx = pos.x - foot.x,
+    dz = pos.z - foot.z;
+  const len = Math.hypot(x, z);
+  if (len < 0.01) return 1;
+  const along = (x * dx + z * dz) / len;
+  if (along <= 0 || along >= len + 0.46) return 1;
+  const t = Math.min(1, along / len);
+  const width = Math.abs(x * dz - z * dx) / len;
+  const near = smooth((1.05 - width) / 0.67) * smooth(along / 0.76) * smooth((len + 0.46 - along) / 0.46);
+  const bottom = foot.y + 0.18;
+  const height = bottom + (eye.y - bottom) * t - pos.y;
+  const above = smooth((1.12 - height) / 0.65) * smooth((height + 1.15 * (1 - t) + 0.3) / 0.45);
+  return 1 - 0.87 * near * above;
+}
 
 // The pressure bottle, bands, foot and valve share one draw call. The
 // enamel stripe and the ring around the base stay visible at night.
@@ -67,12 +88,16 @@ export function canister(scene) {
       parts === metal
         ? new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.39, roughness: 0.44 })
         : new T.MeshBasicMaterial({ vertexColors: true });
+    material.transparent = true;
     const mesh = new T.Mesh(mergeGeometries(parts), material);
     mesh.castShadow = mesh.receiveShadow = parts === metal;
     rack.add(mesh);
   }
-  return (supply) => {
+  return (supply, foot, eye) => {
     rack.visible = !!supply && !supply.spent;
-    if (rack.visible) rack.position.copy(supply.pos);
+    if (!rack.visible) return;
+    rack.position.copy(supply.pos);
+    const opacity = supplyOpacity(supply.pos, foot, eye);
+    for (const part of rack.children) part.material.opacity = opacity;
   };
 }

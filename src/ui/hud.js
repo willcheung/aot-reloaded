@@ -410,6 +410,8 @@ export function HUD() {
       else if (k.type === "counter")
         popup(g, k.id === "stone" ? "Boulder shattered" : "Parry", "+" + k.number + " pts", 0.83);
       else if (k.type === "block") popup(g, "Guard", null, 0.47);
+      else if (k.type === "guard" && k.id === "wall")
+        popup(g, "Path blocked", "Move clear of the wall", 0.91);
       else if (k.type === "guard")
         popup(
           g,

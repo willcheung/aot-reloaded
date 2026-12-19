@@ -97,13 +97,20 @@ function cityHit(district, origin, dir, far) {
 // Test both sides of an over-the-shoulder shot. A high camera must not
 // let a line from the gear travel through the ridge under the reticle.
 export function clearShot(district, from, to) {
+  return !obstruction(district, from, to);
+}
+
+// Leave a small margin at the point itself, where an embedded hook is
+// expected to touch. A sliding cable guide uses a much tighter margin.
+export function obstruction(district, from, to, trim = 0.24) {
   ray.subVectors(to, from);
   const span = ray.length();
-  if (span <= 0.24) return true;
+  if (span <= trim) return null;
   ray.divideScalar(span);
+  const limit = span - trim;
   return district.firstTree
-    ? !district.firstTree(from, ray.x, ray.z, span - 0.24)
-    : !cityHit(district, from, ray, span - 0.24);
+    ? district.firstTree(from, ray.x, ray.z, limit)?.tree
+    : cityHit(district, from, ray, limit)?.object;
 }
 
 export function castLine(district, origin, dir, pilot) {

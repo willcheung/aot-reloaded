@@ -2,6 +2,7 @@ import { V, clamp, decay, lerp, smooth } from "../shared.mjs";
 
 const { min, max, sin, cos, hypot } = Math;
 export const flightCeiling = 68;
+export const groundResponse = 14;
 // One equipped tank and a single spare on the ground. Costs are in points on the 100-point gauge.
 // Long forest crossings have the biggest reserve. The time trial only has
 // to cover one 20-gate lap. Discrete bursts cost the same in every mode.
@@ -43,6 +44,7 @@ export function resetTraversal(p) {
   p.edge = p.ignition = p.kick = p.climbing = p.diving = p.slide = p.skate = 0;
   p.jet = p.plunge = p.crouch = p.pinDown = false;
   p.springSide = p.bankSide = 1;
+  p.kickNormal = null;
   p.pin = p.sight = p.preview = p.aimRay = p.hooked = null;
   p.primaryPin = false;
   p.counter = null;
@@ -85,6 +87,7 @@ function leap(g, p, input) {
     vel.y = clamp(14.5 + max(0, vel.y) * 0.49 - min(0, incoming) * 0.18, 14.5, 24);
     p.springSide = n.x * cos(p.yaw) + n.z * sin(p.yaw) < 0 ? 1 : -1;
     p.kick = 0.47;
+    p.kickNormal = n;
     p.grip = max(p.grip, 0.18);
     p.dash = 0;
     breakLine(p);

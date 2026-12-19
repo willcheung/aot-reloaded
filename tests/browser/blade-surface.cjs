@@ -16,7 +16,17 @@ const assert = require("node:assert/strict");
   try {
     const page = await browser.newPage({ offline: true });
     await page.addScriptTag({ content: code });
-    const { passes, contacts, maxError, minHand, timing } = await page.evaluate(() => surfaceStudy.run());
+    const { passes, contacts, maxError, minHand, timing, night, collar, shoulder } = await page.evaluate(() =>
+      surfaceStudy.run(),
+    );
+    // One War Hammer approach is denied by her guard at night.
+    assert.equal(night.passes, 11);
+    assert.equal(collar.cuts, 12 + night.passes);
+    assert.equal(collar.samples, collar.cuts * 4);
+    assert.ok(collar.maxError < 0.008, "skin error " + collar.maxError);
+    assert.equal(shoulder.passes, 3);
+    assert.equal(shoulder.contacts, 3);
+    assert.ok(shoulder.maxError < 0.08 && shoulder.minHand > 0.085);
     assert.equal(passes, (7 + 9) * 6 * 2);
     assert.equal(contacts, passes * 2 - 2); // Two low passes lead with a single blade.
     assert.equal(timing.passes, 9 * 2 * 2 * 2); // Both arms and sides, two more click timings.
@@ -34,6 +44,14 @@ const assert = require("node:assert/strict");
       timing.passes,
       "timing trials,",
       timing.minHand.toFixed(3),
+      "m min hand clearance,",
+      collar.samples,
+      "recoil samples,",
+      collar.maxError.toFixed(4),
+      "m max collar error,",
+      shoulder.passes,
+      "shoulder passes,",
+      shoulder.minHand.toFixed(3),
       "m min hand clearance",
     );
   } finally {

@@ -18,7 +18,8 @@ function make(stage) {
   const h = e.h;
   const x = wall ? tower.x - tower.w * 0.5 - Math.min(0.4 * h, 12.5) : roof ? 1.2 : -0.49 * h;
   // Place the camera on an interior street with a clear view of the stride.
-  const z = wall ? tower.z : roof ? 24 : -73.5;
+  // Leave room for the full backswing of the longest hand in the street.
+  const z = wall ? tower.z : roof ? 24 : e.id === "beast" ? -74.84 : -73.5;
   // The widest arm spans take a glancing approach to clear both facades.
   const broad = e.id === "beast" || e.id === "colossal";
   e.yaw = e.low ? -0.18 : wall ? -0.87 : roof ? 0.42 : broad ? 0.18 : 1.29;
@@ -97,18 +98,49 @@ export function frameFall(g, stage, cam, key) {
     site = stage.site;
   const tall = clamp((0.98 - cam.aspect) / 0.56, 0, 1);
   const wide = 1 - tall;
+  const age = body ? body.age / body.tempo : 0;
+  const handoff = smooth(age / 0.29);
   const pivot = new V(g.x, h * (e.low ? 0.25 : 0.52), g.z);
-  if (e.low && !body) pivot.y += e.pos.y;
-  const center = body ? body.hip.p.clone().lerp(body.head.p, 0.28) : e.heart.clone();
-  center.lerp(pivot, body ? 0.34 - (e.low ? 0.29 : 0.117) * smooth(body.age / 1.16) : 0.64);
+  // Keep the same chest sightline for the release frame, including
+  // the height of a mid-air pounce. Then frame the trunk as it turns.
+  const center = e.heart.clone().lerp(pivot, 0.64);
+  if (e.low) center.y += e.pos.y * 0.64;
+  if (body) {
+    const trunk = body.hip.p.clone().lerp(body.head.p, 0.28);
+    trunk.lerp(pivot, 0.34 - (e.low ? 0.29 : 0.117) * smooth(body.age / 1.16));
+    center.lerp(trunk, handoff);
+  }
   center.x += h * (site === 1 ? 0.054 : 0.16) * (1 - smooth((g.clock - startTime) * 0.83));
   center.y -= h * (e.low ? 0.014 : 0.098);
+  // Frame the hands during the catch, then move closer as the body
+  // folds. Tie the move to physical time so single-frame seeks match.
+  const follow = smooth((age - 0.29) / 1.04);
+  const giant = smooth((h - 28) / 15);
+  const lean = smooth((age - 0.08) / 0.51) * (1 - smooth((age - 0.67) / 0.56));
+  if (site === 0 && !e.low) center.y += h * lean * 0.048;
   const dropped = 1 - smooth((center.y / h - 0.13) / 0.39);
   center.y = Math.max(h * 0.079, center.y);
-  if (site === 2) center.x *= e.low ? 0.93 : 0.62;
-  const yaw = stage.yaw + (site === 2 ? 0.29 : site === 1 ? (e.h > 36 ? 0.51 : 0.24) : 0);
+  if (site === 2) center.x *= e.low ? 0.93 : 0.62 + 0.31 * follow;
+  // Swing into the avenue while the body drops. The two largest
+  // silhouettes reach beyond the corner at the end of the street.
+  const aisle = 0.34 * (1 - follow) - 0.31 * follow * smooth((h - 22) / 4);
+  // The long counterarm swings directly toward the roof camera.
+  // Track the palm through its arc, then hold it in the foreground.
+  let arc = 0,
+    dip = 0;
+  const reach = site === 0 && e.id === "beast";
+  if (reach && body) {
+    const drop = smooth((age - 1.17) / 1.04);
+    arc = (0.42 - 0.09 * drop) * wide * smooth((age - 0.1) / 1.3);
+    dip = 0.19 * wide * drop;
+    center.lerp(body.arms[0].palm.p, (0.21 + 0.26 * drop) * wide * smooth((age - 0.37) / 0.95));
+  }
+  const yaw = stage.yaw + (site === 2 ? aisle : site === 1 ? (e.h > 36 ? 0.51 : 0.02) : arc);
   const pitch = clamp(
-    (site === 2 ? 0.42 + dropped * 0.479 : 0.239 + dropped * 0.28) + stage.pitch + (e.low ? 0.118 : 0),
+    (site === 2 ? 0.29 + dropped * 0.74 : 0.21 + dropped * 0.21 + giant * follow * 0.51) +
+      stage.pitch +
+      dip +
+      (e.low ? 0.118 : 0),
     -0.27,
     1.37,
   );
@@ -116,6 +148,7 @@ export function frameFall(g, stage, cam, key) {
   const tan = Math.tan((fov * pi) / 360);
   let distance =
     (h * (e.low ? 1.09 : 1.38) * (1 + (0.48 + 0.36 * dropped + (e.low ? 0.29 : 0)) * tall)) / (2 * tan);
+  distance *= 1 - wide * (e.low ? 0.12 : site === 2 ? 0.21 : 0.216) * follow;
   if (body && tall > 0) {
     const right = new V(Math.cos(yaw), 0, -Math.sin(yaw));
     let leftEdge = Infinity,
@@ -132,14 +165,15 @@ export function frameFall(g, stage, cam, key) {
     const need = ((rightEdge - leftEdge) * 0.58) / (tan * cam.aspect) + h * 0.12;
     distance += blend * Math.max(0, need - distance);
   }
+  if (reach) distance *= 1 + (0.23 - 0.19 * smooth((age - 1.24) / 0.9)) * smooth((1.52 - cam.aspect) / 0.51);
   // Show both the strike and the crown while the pressure travels down
   // the tower. Ease back to the Titan as the last masonry lands in frame.
   if (g.tower) {
     const t = g.tower;
-    const reveal = 1 - smooth((g.clock - 1.7) / 2.32);
+    const reveal = 1 - smooth((g.clock - 1.96) / 1.86);
     const top = t.h + t.rise + 1.7;
-    const height = Math.max(h * 1.33, top * 1.39);
-    const target = new V((g.x + t.x) / 2, top * 0.435, t.z);
+    const height = Math.max(h * 1.33, top * 1.23);
+    const target = new V((g.x + t.x) / 2, top * 0.47, t.z);
     center.lerp(target, reveal * clamp((top - h * 0.96) / 15, 0, 1));
     const span = ((t.x - g.x + t.w * 0.58 + h * 0.4) * 1.23) / cam.aspect;
     distance += reveal * Math.max(0, Math.max(height, span) / (2 * tan) - distance);
@@ -150,6 +184,9 @@ export function frameFall(g, stage, cam, key) {
   const x = Math.sin(yaw),
     z = Math.cos(yaw);
   const subjects = body ? [body.chest.p, body.head.p, body.hip.p] : [e.heart];
+  if (body && handoff < 1) {
+    for (let i = 0; i < subjects.length; i++) subjects[i] = e.heart.clone().lerp(subjects[i], handoff);
+  }
   let tilt = pitch;
   // Shorten the horizontal arm as the eye rises, keeping the figure at
   // the same scale even when the orbit has to clear a neighbouring house.
@@ -172,7 +209,7 @@ export function frameFall(g, stage, cam, key) {
       }
     }
     if (need <= 0 || tilt >= 1.38) break;
-    tilt = Math.min(1.38, tilt + clamp(need / distance, 0.038, 0.26));
+    tilt = Math.min(1.38, tilt + clamp(need / distance, 0.003, 0.26));
   }
   cam.up.set(0, 1, 0);
   cam.lookAt(center);

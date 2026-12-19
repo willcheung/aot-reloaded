@@ -3,6 +3,7 @@ import { roster, cast } from "./characters/blueprints.mjs";
 import { viewport } from "./render/engine.js";
 import { controller } from "./ui/input.mjs";
 import { menuNavigation } from "./ui/padmenu.js";
+import { leaderboard } from "./ui/leaderboard.js";
 import { HUD } from "./ui/hud.js";
 import { sightline } from "./ui/sightline.mjs";
 import { drawingDesk } from "./ui/drawing.js";
@@ -66,8 +67,22 @@ function saved(key, fallback) {
 function save(key, value) {
   try {
     localStorage.setItem("bellfall.2." + key, JSON.stringify(value));
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
 }
+const scores = leaderboard({
+  read: saved,
+  write: save,
+  sound,
+  reduced: () => prefs.reduced,
+  play(selection) {
+    Object.assign(mode, selection);
+    displayMenu();
+    begin();
+  },
+});
 const getMode = () => mode.mode === "clash";
 const inGlade = () => mode.mode === "hunt" && mode.forest;
 const recordKey = () => "elderwood.1." + (mode.night ? "night" : "day");
@@ -96,6 +111,7 @@ function on(id, f) {
   });
 }
 function change(next) {
+  scores.close();
   state = next;
   body.dataset.screen = next;
   const menu = next === "menu",
@@ -426,6 +442,10 @@ function initMenu() {
     },
   });
   on("inspect", inspect);
+  on("scores", () => {
+    interaction();
+    page("scores");
+  });
   on("forgeOpen", openForge);
   desk = drawingDesk({
     touch,
@@ -494,6 +514,7 @@ function begin() {
   if (run.swarm) run.swarm.drawing = drawingForm(saved("drawing", null));
   if (run.you?.id === "war") run.you.drawing = drawingForm(saved("drawing", null));
   change("play");
+  scores.start(run);
   // Start and Restart are user gestures. Request capture before rendering the first frame.
   if (!run.you && !touch && !inputs.usingPad()) inputs.pointer.setFree(true);
   world.launchGame(run, prefs.reduced, prefs.ghost && run.trial ? savedFlight(run.trial.record) : null);
@@ -763,6 +784,9 @@ function page(next) {
     }
   }
   document.querySelector(".window").classList.toggle("workshop", next === "forge");
+  $("panel").dataset.view = next;
+  show("arcade", false);
+  show("playCourse", false);
   show("workbench", next === "forge");
   show("guide", next === "guide");
   show("options", next === "options");
@@ -775,6 +799,7 @@ function page(next) {
   show("instructions", pause);
   show("preferences", pause);
   $("heading").textContent = {
+    scores: "High scores",
     guide: "Field guide",
     forge: "The Forge",
     options: "Settings",
@@ -906,6 +931,7 @@ function page(next) {
       pane.append(n);
     }
   }
+  if (result || next === "scores") scores.show(mode, result ? run : null, touch);
   document.querySelector(".window").scrollTop = 0;
 }
 function pause() {
@@ -926,6 +952,12 @@ function menuKeys(ev) {
   const code = ev.code;
   if (state === "loading") return;
   if (code === "Tab") return;
+  if (state === "panel" && view === "result" && scores.key(ev)) return;
+  if (state === "menu" && code === "KeyH" && !$("scores").hidden) {
+    ev.preventDefault();
+    $("scores").click();
+    return;
+  }
   if (state === "gallery") {
     viewer.key(ev);
     return;
@@ -1005,7 +1037,9 @@ function padMenu(input) {
   if (state !== "panel") return;
   if (view === "stores") return navigate(input, state, false);
   if (tap(1)) return view === "result" ? home() : back();
+  if (view === "scores" && tap(9)) return $("playCourse").click();
   if (tap(9)) return back();
+  if ((view === "result" || view === "scores") && scores.pad(input)) return;
   if (view === "forge") {
     desk.pad(input);
     if (state !== "panel") return;
@@ -1025,6 +1059,7 @@ function drawRun(dt, input = {}) {
   world.frame(run, ev, prefs.reduced);
   sightline(run, world.cam);
   gameUI.draw(run, world.cam, ev, prefs.hints, inputs.usingPad());
+  scores.chase(run);
   if (run.result) page("result");
   else if (run.swarm?.interlude) page("stores");
 }

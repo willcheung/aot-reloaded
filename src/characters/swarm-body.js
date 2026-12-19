@@ -1,4 +1,4 @@
-import { lerp, pi, tau, smooth } from "../shared.mjs";
+import { V, lerp, pi, tau, smooth } from "../shared.mjs";
 
 const { sin, cos, exp, abs } = Math;
 const bump = (x, y, x0, y0, w, h) => exp(-(((x - x0) / w) ** 2 + ((y - y0) / h) ** 2));
@@ -13,6 +13,8 @@ export function swarmBody({ p, table, sides, chain, section, indices, emit }) {
     [U, A, E, L, F, Q, D, G] = p.arm,
     [J, K, Y, M, C, X, Z, O] = p.leg;
   const { hips, spine, chest, neck: throat } = table;
+  const cuffs = new Map();
+  const shoulders = [];
   const vertices = [],
     triangles = [];
   function point(x, y, z, shade, bones) {
@@ -64,11 +66,13 @@ export function swarmBody({ p, table, sides, chain, section, indices, emit }) {
   const middle = lerp(rib, hip, 0.574);
   function trunk(y, cut = false) {
     const [, radius, depth, z] = section(torso, y);
+    // The axilla travels under the rising arm. Leave a little space
+    // between the rib cage and the inside of the upper arm at rest.
     return circle(32, (a, j) => {
       if (cut && ((j > 5 && j < 11) || (j > 21 && j < 27))) return null;
       const u = sin(a),
         c = cos(a),
-        x = radius * u,
+        x = radius * u - u * A * 0.164 * bump(abs(u), y, 1, pit, 0.151, A * 0.78),
         s = abs(x);
       let height = z + c * depth,
         light = 1;
@@ -162,7 +166,7 @@ export function swarmBody({ p, table, sides, chain, section, indices, emit }) {
       hips,
     ]);
   });
-  for (const { s, arm, fore, hand, thigh, shin, foot } of sides) {
+  for (const { s, arm, fore, hand, thigh, shin, foot, deltoid } of sides) {
     // Trace each shoulder clockwise from its front midpoint. Reuse every
     // boundary vertex so a raised hand never opens a crack under the arm.
     const at = (row, col) => collar[row][s === 1 ? col : 32 - col];
@@ -172,10 +176,12 @@ export function swarmBody({ p, table, sides, chain, section, indices, emit }) {
     for (let i = 0; i < 6; i++) sleeve.push(at(i, 11));
     for (let j = 11; j > 5; j--) sleeve.push(at(6, j));
     for (let i = 6; i > 3; i--) sleeve.push(at(i, 5));
+    const rings = [sleeve];
+    shoulders.push({ rings, s, arm, fore, deltoid });
     for (const [offset, y, rx, ry, rz, weight] of [
-      [-0.095, 0.068, 0.338, 1.153, 1.133, 0.27],
-      [0.237, 0.289, 0.65, 1.207, 1.177, 0.565],
-      [0.425, 0.681, 0.801, 0.919, 1.036, 0.844],
+      [-0.04, 0.017, 0.283, 1.102, 1.133, 0.27],
+      [0.307, 0.174, 0.58, 1.086, 1.177, 0.565],
+      [0.483, 0.607, 0.739, 0.819, 1.036, 0.844],
     ]) {
       const next = circle(24, (a) => {
         const u = sin(a),
@@ -185,44 +191,54 @@ export function swarmBody({ p, table, sides, chain, section, indices, emit }) {
           shoulder + A * (y - ry * u),
           c * A * rz,
           1 - 0.264 * smooth((-u - 0.16) / 0.74),
-          [chest, arm, weight],
+          weight < 0.5 ? [chest, deltoid, 2 * weight] : [deltoid, arm, 2 * weight - 1],
         );
       });
       stitch(sleeve, next, s);
       sleeve = next;
+      rings.push(next);
     }
     const armPath = [[arm], [fore, elbow, L * 1.42], [hand, wrist, G * 0.93]];
     const start = shoulder + 1.266 * A;
+    const upperMid = lerp(start, elbow, 0.436);
     const sections = [
       [start, lerp(U, E, (start - shoulder) / (elbow - shoulder)), A * 0.82, A * 0.91, 0],
-      [lerp(start, elbow, 0.436), lerp(U, E, 0.689), A * 0.801, A * 0.944, 1],
+      [upperMid, lerp(U, E, (upperMid - shoulder) / (elbow - shoulder)), A * 0.801, A * 0.944, 1],
       [elbow - 0.57 * L, E - 0.17 * L, L * 1.103, L * 1.165, -2],
       [elbow, E, L, L * 1.112, -3],
       [lerp(elbow, wrist, 0.175), lerp(E, F, 0.59), Q * 0.957, Q * 1.034, 1],
       [lerp(elbow, wrist, 0.346), F, Q, Q * 1.117, 2],
       [lerp(elbow, wrist, 0.71), lerp(F, D, 0.611), lerp(Q, G, 0.659), lerp(Q, G, 0.566), 4],
       [wrist, D, G, G * 1.147, 5],
-      [wrist + 0.39 * G, D, 0.869 * G, 0.945 * G, 6],
     ];
+    // On the short, thick arms a fixed slope can fold the inside of
+    // the deltoid into a single crease. Leave room between muscle rings.
+    const interval = (wrist - start) / 21;
+    const taper = Math.min((elbow - start) / interval, Math.max(4, (1.19 * A) / interval));
+    const slope = Math.min(0.452 * A, 0.38 * interval * taper);
     for (let k = 0; k <= 21; k++) {
-      const y = lerp(start, sections.at(-1)[0], k / 21);
+      const y = lerp(start, wrist, k / 21);
       const [, x, w, d, z] = section(sections, y);
       const next = circle(24, (a) => {
         const u = sin(a),
           c = cos(a);
         const crease = bump(y, c, elbow, 0.95, L * 0.23, 0.565);
-        const dy = -u * A * 0.452 * (1 - smooth(k / 4));
+        const dy = -u * slope * (1 - smooth(k / taper));
         return point(
           s * (x + u * w),
           y + dy,
           z + c * (d - 1.98 * crease),
           0.998 - 0.185 * crease,
-          chain(y + dy, armPath),
+          k === 0 ? [deltoid, arm, 0.894] : chain(y + dy, armPath),
         );
       });
       stitch(sleeve, next, s);
       sleeve = next;
+      if (k < 4) rings.push(next);
     }
+    // The palm builder circles both wrists in the same direction.
+    // The sleeve on the opposite side has mirrored winding.
+    cuffs.set(hand, s > 0 ? sleeve : [sleeve[0], ...sleeve.slice(1).reverse()]);
     const rim = circle(17, (_, i) => band[(s * i + 32) % 32]).concat(seam);
     let thighRing = rim;
     const h = knee - hip;
@@ -304,4 +320,52 @@ export function swarmBody({ p, table, sides, chain, section, indices, emit }) {
   const startIndex = emit(vertices[0]);
   for (let i = 1; i < vertices.length; i++) emit(vertices[i]);
   for (const i of triangles) indices.push(startIndex + i);
+  for (const rim of cuffs.values()) for (let i = 0; i < rim.length; ++i) rim[i] += startIndex;
+  // The skin folds onto itself in the armpit of the rest pose. Measure
+  // the tangents with the arm out and carry those normals back to rest.
+  // The skinning shader can then turn them as one continuous surface.
+  function shoulderNormals(normals) {
+    const raised = ["Howl", "Bank", "Sway", "Waddle"].includes(p.gait);
+    for (const { rings, s, arm, fore, deltoid } of shoulders) {
+      // Measure at roughly 72° abduction with a 45° shoulder turn.
+      // The blended 2-D rotation has columns (c,r) and (-r,c).
+      const angle = (bone) => (bone === arm || bone === fore ? 1.247 * s : bone === deltoid ? 0.79 * s : 0);
+      const opened = rings.map((ring) =>
+        ring.map((i) => {
+          const {
+            x,
+            y,
+            z,
+            bones: [a, b = a, t = 0],
+          } = vertices[i];
+          const c = lerp(cos(angle(a)), cos(angle(b)), t);
+          const r = lerp(sin(angle(a)), sin(angle(b)), t);
+          const dx = x - s * U;
+          const dy = shoulder - y;
+          return { c, r, pos: new V(c * dx - r * dy, c * dy + r * dx, z) };
+        }),
+      );
+      const along = new V(),
+        around = new V(),
+        normal = new V(),
+        known = new V();
+      for (let k = 1; k < opened.length - 1; k++) {
+        const row = opened[k];
+        const n = row.length;
+        const strength = (raised ? 0.969 : 0.381) * (1 - smooth((k - 4) / 3));
+        for (let j = 0; j < n; j++) {
+          const { c, r } = row[j];
+          along.subVectors(opened[k + 1][j].pos, opened[k - 1][j].pos);
+          around.subVectors(row[(j + 1) % n].pos, row[(j - 1 + n) % n].pos);
+          const { x, y, z } = normal.crossVectors(along, around).multiplyScalar(s);
+          // Undo the shader's normal transform up to a scalar.
+          normal.set(c * x + r * y, c * y - r * x, z * (c * c + r * r)).normalize();
+          const index = startIndex + rings[k][j];
+          known.fromBufferAttribute(normals, index).lerp(normal, strength).normalize();
+          normals.setXYZ(index, known.x, known.y, known.z);
+        }
+      }
+    }
+  }
+  return { cuffs, shoulderNormals };
 }

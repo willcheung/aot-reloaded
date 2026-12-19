@@ -1,12 +1,16 @@
 import { foregroundClearance } from "../render/lens.js";
-import { trees, plant, stemRadius, parapets, scatterStones } from "./grove.mjs";
+import { moveInstance } from "../render/instances.js";
+import { trees, arenaTrees, stemRadius, parapets, scatterStones, movingTrees } from "./grove.mjs";
+import { perimeter } from "./perimeter.mjs";
 import { towerParts, stoneColors } from "./tower.mjs";
 import { towerArt } from "../render/tower-art.js";
+import { fragmentShapes } from "../render/fragments.js";
 import { damagedStreets } from "./ruins.js";
+import { isSlate, roofFrame } from "./shingles.mjs";
 import { frontage, streetlife, moveCargo } from "./streetlife.js";
 import * as T from "three";
 import { blocks, launch, arcade, roofs, designRoof, outskirts, fortification } from "./ward.mjs";
-import { lerp, V, pi, tau, random } from "../shared.mjs";
+import { lerp, V, pi, tau, random, smooth } from "../shared.mjs";
 import { textures } from "../render/assets.js";
 import { windowlight } from "../render/windowlight.js";
 
@@ -52,6 +56,7 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
       uv.setXY(i, (index % 2) * 0.5 + 0.003 + u * 0.494, (index < 2 ? 0.5 : 0) + 0.003 + v * 0.494);
     }
     geo.userData.paint = new T.MeshStandardMaterial({ map, roughness: 0.95, bumpMap: map, bumpScale: 0.052 });
+    if (!arena && map === textures.market) foregroundClearance(geo.userData.paint, sight, 3.52, 4.28);
     return geo;
   }
   const facades = [0, 1, 2, 3].map((i) => tile(i, textures.facade, frontage(i)));
@@ -73,12 +78,9 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
   const lights = new T.BoxGeometry();
   lights.userData.paint = new T.MeshBasicMaterial({ color: 0xffac52 });
   function home(b, far = false) {
-    let { x, z, w, d, h, rise, axis, type, tone } = b,
-      swap = axis === "x",
-      len = swap ? d : w,
-      width = swap ? w : d;
-    let yaw = swap ? pi * 0.5 : 0,
-      c = Math.cos(yaw),
+    const { x, z, w, d, h, rise, type, tone } = b;
+    const { length: len, width, yaw, half, angle, span, ridge } = roofFrame(b);
+    const c = Math.cos(yaw),
       s = Math.sin(yaw);
     let color = new T.Color(1, 0.97, 0.94).multiplyScalar(tone);
     part = "face";
@@ -99,16 +101,13 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
     const detail = far ? null : arena ? designRoof(b, rand) : roofs.get(b);
     const tint = detail?.tint ?? [1, 0.87 + rand() * 0.13, 0.8 + rand() * 0.2, 0.63 + rand() * 0.44];
     let rcol = new T.Color(tint[0], tint[1], tint[2]).multiplyScalar(tint[3]);
-    if (b.type === 3 && Math.sin(x * z) > 0.13) rcol.multiply(new T.Color(0.32, 0.55, 0.76));
-    let half = width / 2 + 0.32,
-      angle = Math.atan(rise / half),
-      span = Math.hypot(half, rise);
+    if (isSlate(b)) rcol.multiply(new T.Color(0.32, 0.55, 0.76));
     let n = far ? 1 : 2;
     for (let side of [-1, 1]) {
       local(0, side * (width * 0.5 + 0.19), h - 0.086, len + 0.47, 0.19, 0.23, unit, dark);
       local(side * len * 0.5, 0, h, width, rise, 1, wedge, 0xddd0b9, 0, (side * pi) / 2);
       for (let j = 0; j < n; j++) {
-        let length = (len + 0.73) / n;
+        const length = ridge / n;
         local(
           (j - (n - 1) * 0.5) * length,
           side * half * 0.5,
@@ -288,22 +287,16 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
         );
       }
     }
-    for (let i = 0; i < 480; i++) {
-      let a = rand() * tau,
-        r = rand() * 24 + 57,
-        h = 0.49 + rand() ** 2 * 5;
-      ledge(
-        rand() < 0.6 ? 0x99806b : 0xa8a299,
-        r * Math.sin(a),
-        h * 0.21,
-        r * Math.cos(a),
-        1.3 + rand() * 2.7,
-        h,
-        1 + rand() * 2,
-        rand(),
-        a,
-      );
+    for (const { chunks } of perimeter()) {
+      owner = chunks[0];
+      part = "market";
+      const { start, size, color, pitch, yaw } = owner;
+      ledge(color, start.x, start.y, start.z, 2 * size.x, 2 * size.y, 2 * size.z, pitch, yaw);
     }
+    owner = null;
+    part = "";
+    // Resume the original sequence at the first distant house.
+    rand = random(1036186749);
   }
   for (const b of outskirts) home(b, true);
   for (let j = -11; j <= 11; j++)
@@ -316,8 +309,8 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
     }
   box(0x837567, 0, -0.91, 0, 378, 1, 378);
   ramparts();
-  const grove = arena ? plant(rand, true) : trees;
-  if (!arena) rand = random(1048366257);
+  const grove = arena ? arenaTrees : trees;
+  rand = random(arena ? 1174752264 : 1048366257);
   const stems = new Map();
   for (let t of [0, 1, 2]) {
     const l = [0.01, 0.4, 0.65][t],
@@ -335,10 +328,8 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
     for (const tree of grove) {
       if (tree.t !== t) continue;
       const { x, z, h } = tree;
-      if (!arena) {
-        owner = tree;
-        part = "stem";
-      }
+      owner = tree;
+      part = "stem";
       const radius = stemRadius(tree);
       instance(cyl, 0x49352a, x, h * 0.255, z, radius, h * 0.51, radius);
       for (const yaw of tree.turns)
@@ -353,7 +344,16 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
     (...args) => instance(stone, ...args),
     (...args) => box(dark, ...args),
   );
-  streetlife(instance, tile, unit, stone, wall, arena, (o, p) => {
+  // Separate the awning posts and merchandise from structural timber.
+  // Losing sight of a target under a canopy should never hide a wall.
+  const lumber = arena ? unit : unit.clone(),
+    goods = arena ? stone : stone.clone();
+  if (!arena) {
+    const paint = white.clone();
+    foregroundClearance(paint, sight, 3.52, 4.28);
+    lumber.userData.paint = goods.userData.paint = paint;
+  }
+  streetlife(instance, tile, lumber, goods, wall, arena, (o, p) => {
     owner = o;
     part = p;
   });
@@ -379,18 +379,21 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
     m.receiveShadow = true;
     scene.add(m);
   }
-  const repair = damagedStreets(scene, pieces, facades);
+  const repair = damagedStreets(scene, pieces, facades, fragmentShapes());
   const stemMatrix = new T.Matrix4(),
     shift = new T.Matrix4(),
     hinge = new T.Matrix4(),
     axis = new V();
   const bent = new Map();
+  let settled;
   function lean(district) {
+    if (district && settled === district && bent.size === district.timber.size && !movingTrees(district))
+      return;
+    settled = district && !movingTrees(district) ? district : null;
     for (const [tree] of bent)
       if (!district?.timber.has(tree)) {
         for (const { mesh, index, matrix } of stems.get(tree)) {
-          mesh.setMatrixAt(index, matrix);
-          mesh.instanceMatrix.needsUpdate = true;
+          moveInstance(mesh, index, matrix);
         }
         bent.delete(tree);
       }
@@ -404,8 +407,12 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
       hinge.multiply(shift.makeTranslation(-tree.x, 0, -tree.z));
       for (const { mesh, index, matrix } of stems.get(tree)) {
         stemMatrix.multiplyMatrices(hinge, matrix);
-        mesh.setMatrixAt(index, stemMatrix);
-        mesh.instanceMatrix.needsUpdate = true;
+        // Flatten the crown into the paving as the branches yield.
+        // Only the billboard's sideways axis bends. Its centre line
+        // still follows the trunk used by the physical contact solver.
+        if (mesh.geometry instanceof T.PlaneGeometry)
+          stemMatrix.elements[1] *= 1 - 0.91 * smooth((angle - 1.02) / 0.51);
+        moveInstance(mesh, index, stemMatrix);
       }
     }
   }

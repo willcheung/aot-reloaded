@@ -9,7 +9,7 @@ export function menuNavigation() {
   function rows(screen, forge) {
     if (screen === "menu") {
       return [
-        "#inspect,#audio,#settings",
+        "#scores,#inspect,#audio,#settings",
         ".modeGroup button",
         "#terrain button",
         "#faces button",
@@ -20,6 +20,11 @@ export function menuNavigation() {
       ]
         .map(group)
         .filter((r) => r.length);
+    }
+    if (get("panel").dataset.view === "scores") {
+      return [group("#boardFilters button"), group("#moreScores"), [get("resume"), get("playCourse")]].filter(
+        (row) => row.length,
+      );
     }
     if (forge) {
       const tiles = group("#designChoices button");

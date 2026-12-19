@@ -1,7 +1,19 @@
 // Follow the controller on the simulation clock. Nothing here steers a
 // cable, extends a hit window, spends gas or changes the camera.
+import { secondsToLanding } from "../world/approach.mjs";
+import { samplePace, sprintRate, trackStep } from "../animation/scout-pace.mjs";
+import { curve } from "../animation/tracks.mjs";
+import { wallBearing } from "../animation/scout-wall.mjs";
+import { startLanding, stepLanding, landingSpeed } from "../animation/scout-landing.mjs";
+import { stepTravel } from "../animation/scout-flow.mjs";
+import { stepExpression } from "../animation/scout-expression.mjs";
+import { swingBearing } from "../animation/scout-rigging.mjs";
+import { aerialBeats } from "../animation/scout-flight.mjs";
+import { advanceWake } from "./slipstream.mjs";
+import { followHooks, pinPair } from "./cables.mjs";
+import { projectCollar } from "../characters/collar.mjs";
 import { guidedPoint } from "./zones.mjs";
-import { V, clamp, decay, deltaAngle, lerp, pi, sat, smooth } from "../shared.mjs";
+import { V, clamp, decay, deltaAngle, lerp, pi, tau, sat, smooth } from "../shared.mjs";
 
 const pulse = (u) => Math.sin(pi * sat(u));
 export const strikeDuration = 0.158;
@@ -16,6 +28,23 @@ export function resetFlight(p) {
     age: 0,
     descentAge: 0,
     lineAge: 0,
+    jumpAge: 2,
+    jumpSide: 1,
+    evadeAge: 2,
+    evadeSide: 1,
+    lateral: 0,
+    drive: 0,
+    arc: 0,
+    punch: 0,
+    reelAge: 0,
+    releaseAge: 1,
+    releaseSide: 1,
+    releaseDrive: 0,
+    catchLoad: 0,
+    reelStretch: 0,
+    reelGather: 0,
+    reelSwing: 0,
+    reelSweep: 0,
     lineLoad: 0,
     lineBrake: 0,
     tension: 0,
@@ -29,7 +58,21 @@ export function resetFlight(p) {
     stretchRate: 0,
     burstRate: 0,
     climb: 0,
+    jetSide: 1,
     dive: 0,
+    diveAge: 0,
+    unroll: 0,
+    brake: 0,
+    brakeRate: 0,
+    climbAge: 0,
+    slideAge: 0,
+    slideSide: 1,
+    skid: 0,
+    preparation: 0,
+    touchdown: 0,
+    touchdownRate: 0,
+    bladeGap: 1,
+    bladeGuard: 0,
     tensionRate: 0,
     hangRate: 0,
     inclineRate: 0,
@@ -73,6 +116,10 @@ export function resetFlight(p) {
     brace: 0,
     prep: 0,
     prepRate: 0,
+    drawAge: 0,
+    low: 0,
+    flank: 0,
+    clearance: 0,
     wind: [new V(), new V(), new V()],
     action: null,
     outgoing: null,
@@ -104,6 +151,7 @@ function advanceStroke(f, p, e, dt) {
   const special = pass?.move && !pass.age;
   const strike = p.swing && p.swing < f.swung;
   if (special || strike || (p.swing && !f.swung)) {
+    if (a?.exit?.roll && a.cancel == null) a.cancel = a.age;
     f.outgoing = a;
     const move = pass?.move || "strike";
     a = f.action = {
@@ -113,12 +161,37 @@ function advanceStroke(f, p, e, dt) {
       dir: (pass?.dir ?? f.hand) * (pass?.second ? -1 : 1),
       double: !!pass?.double,
       paired: !!pass?.paired,
+      zone: pass?.zone ?? p.zone ?? 0,
+      speed: pass?.speed ?? p.vel.length(),
+      clearance: f.clearance,
+      inverted: pass ? 0 : f.dive,
+      ground: p.ground && !pass,
       reach: pass?.reach || 0,
       low: !!pass && (pass.direct ? !!pass.low : !!e.low),
       locked: !!pass,
+      prone: !!pass?.direct && !pass.zone,
       heading: pass?.heading ?? pi - e.yaw,
       height: pass?.level != null ? -pass.level : pass?.low || (e.low && !pass?.direct) ? -0.51 : 0.84,
     };
+    // A slash in open air has no contact to constrain the wrist.
+    // Remember the incoming angle once, even when releasing the line
+    // during the cut. A fresh target pass owns its own contact solve.
+    a.flying =
+      !pass &&
+      !p.counter &&
+      !p.ground &&
+      !p.land &&
+      p.free &&
+      p.cable !== "titan" &&
+      f.weight > 0.58 &&
+      f.dive < 0.13 &&
+      !f.rollAngle &&
+      a.speed > 14;
+    if (a.flying) a.lift = clamp((p.pitch || 0) * 1.09 + p.vel.y / 32, -1, 1);
+    a.corner =
+      pass && move === "strike"
+        ? smooth((Math.abs(deltaAngle(f.yaw, a.heading)) - 1.24) / 1.1) * smooth((a.speed - 29) / 17)
+        : 0;
     a.end = a.duration + release(a);
     f.hand = -a.dir;
   }
@@ -129,18 +202,46 @@ function advanceStroke(f, p, e, dt) {
       a.end = a.duration + release(a);
     }
     a.age = pass.age;
+    if (pass.slope != null) {
+      a.slope = pass.slope;
+      a.reach = pass.reach;
+      a.height = 0.84 - Math.sin(a.slope) * (1.04 + a.reach);
+    }
     a.heading += deltaAngle(a.heading, pass.heading ?? pi - e.yaw);
-    if (a.low && a.move === "crosscut") a.height = clamp(e.nape.y - p.pos.y, -1.4, -0.42);
+    if (a.low && a.move === "crosscut") {
+      const height = clamp(e.nape.y - p.pos.y, -1.4, -0.42);
+      a.level = lerp(a.level ?? height, height, decay(37, dt));
+      a.height = height;
+    }
   }
   return a;
 }
+// A fast approach carries steady angular momentum through the middle
+// three quarters of the draw. Ease into and out of that velocity in an
+// eighth of the available time. The contact tick remains fixed.
+const fastEntry = curve([
+  [0, 0],
+  [1 / 8, 1 / 14, 8 / 7],
+  [7 / 8, 13 / 14, 8 / 7],
+  [1, 1],
+]);
 // Weight the incoming and outgoing actions independently. A fast second
 // input can arrive before the first recovery has finished.
 export function strokeWeight(a) {
   if (!a) return 0;
-  const enter = a.move === "strike" ? 0.129 : a.move === "crosscut" ? 0.173 : 0.149;
+  // A free slash out of an inverted power dive must first bring the
+  // shoulders back over the belt. Finish before the original hit tick.
+  const enter =
+    a.move === "strike"
+      ? 0.129 + 0.013 * (a.corner || 0) + 0.02 * (a.inverted || 0)
+      : a.move === "crosscut"
+        ? 0.173
+        : 0.149;
   const cancel = a.cancel == null ? 1 : 1 - smooth((a.age - a.cancel) / 0.14);
-  return cancel * smooth(a.age / enter) * (1 - smooth((a.age - a.duration - 0.027) / (release(a) - 0.027)));
+  const t = a.age / enter;
+  const fast = a.move === "strike" && !a.ground && a.speed > 24 ? smooth((a.speed - 24) / 18) : 0;
+  const draw = fast ? lerp(smooth(t), fastEntry(t), fast) : smooth(t);
+  return cancel * draw * (1 - smooth((a.age - a.duration - 0.027) / (release(a) - 0.027)));
 }
 export function firstContact(a) {
   return a.duration * firstContactFraction(a);
@@ -160,8 +261,14 @@ function response(f, angle, speed, target, rate, dt) {
   f[angle] = target + (offset + slope * dt) * drag;
   f[speed] = (f[speed] - rate * slope * dt) * drag;
 }
-function lineResponse(f, attached, dt) {
-  response(f, "pull", "pullRate", attached ? 1 : 0, attached ? 29 : 17.8, dt);
+function lineResponse(f, cable, dt) {
+  // The outgoing cast still has angular velocity when a second hook
+  // arrives. Feed the belt the changing reel pressure, so a new catch
+  // cannot bring an overhead blade to a dead stop on its input frame.
+  const reels = cable === "titan" ? null : f.reels;
+  const pull = reels ? reels.manual : cable ? 1 : 0;
+  const rate = reels ? (cable ? 23 : 14.5) : cable ? 29 : 17.8;
+  response(f, "pull", "pullRate", pull, rate, dt);
   f.sleeve = lerp(f.sleeve, f.pull, decay(20, dt));
   f.glove = lerp(f.glove, f.sleeve, decay(17, dt));
 }
@@ -174,9 +281,14 @@ const rope = new V(),
 function suspension(f, p, e, dt) {
   let point;
   if (p.cable === "roof") {
-    const [left, right] = p.roof;
+    const [a, b] = p.roof;
+    const left = a?.line?.guide ?? a;
+    const right = b?.line?.guide ?? b;
     point = left && right ? rope.copy(left).lerp(right, 0.5) : left || right;
-  } else if (p.cable === "titan" && e) point = guidedPoint(p, e);
+  } else if (p.cable === "titan" && e) {
+    point = guidedPoint(p, e);
+    pinPair((f.sockets ??= [new V(), new V()]), p, e);
+  }
   let rise = 0,
     across = 0,
     load = 0,
@@ -225,23 +337,117 @@ function suspension(f, p, e, dt) {
   f.follow = lerp(f.follow, f.sidePull, decay(8.1, dt));
 }
 
-export function advanceFlight(p, e, dt) {
+// Crossing an eave can raise the support height by an entire storey in
+// one tick. Spot the landing several metres ahead of a fast dive. Only
+// the animation sees this estimate. Contacts still use the actual roof.
+function spotLanding(p, f, district, dt) {
+  const { pos, vel } = p;
+  const down = -vel.y;
+  let remaining = Infinity;
+  let preview = 0;
+  if (p.plunge && down > 4) {
+    remaining = (pos.y - p.floor) / down;
+    if (district && Math.hypot(vel.x, vel.z) > 5.2) {
+      for (let i = 1; i <= 4; i++) {
+        const t = 0.069 * i;
+        if (remaining < t) break;
+        const y = district.surface(pos.x + t * vel.x, pos.z + t * vel.z, 0.29);
+        if (y < p.floor + 0.73 || y > pos.y) continue;
+        remaining = Math.min(remaining, Math.max(t, (pos.y - y) / down));
+        preview = 0.84 * smooth(1 - remaining / 0.29);
+      }
+    }
+  }
+  // Keep a sword raised for a moment as the rear foot leaves a roof.
+  // Approaching the next eave, sample the blade's line ahead of the
+  // controller so the shoulder can lift before the support changes.
+  const gap = pos.y - (p.surface ?? p.floor);
+  let bladeGap = gap;
+  if (district && gap > 0.07 && vel.x * vel.x + vel.z * vel.z > 49) {
+    for (let i = 1; i <= 3; i++) {
+      const t = i * 0.024;
+      const height = district.surface(pos.x + t * vel.x, pos.z + t * vel.z, vel.y > 0 ? 0.46 : 0.29);
+      const step = pos.y + t * vel.y - height;
+      if (step < -0.55 || step > 0.66) continue;
+      bladeGap = Math.min(bladeGap, Math.max(0, step) + 4.6 * t);
+    }
+  }
+  // A fast climb can briefly lose the roof between successive probes.
+  // Let the arm rest only when the elbow has cleared the whole eave.
+  const leave = f.push && !p.ground ? smooth(f.age / 0.051) : 1;
+  const reach = dt * (7 + 0.17 * Math.max(0, vel.y)) * leave;
+  f.bladeGap = Math.min(1, gap, clamp(bladeGap, f.bladeGap - dt * 21, f.bladeGap + reach));
+  // One low roof sample can arrive between two clear ones. Carry the
+  // shoulder through the gap and retain bladeGap for exact tip clearance.
+  const guard = smooth((0.96 - f.bladeGap) / 0.69);
+  f.bladeGuard = lerp(f.bladeGuard, guard, decay(guard > f.bladeGuard ? 46 : 34, dt));
+  const unroll = smooth(1 - remaining / 0.53);
+  f.unroll = lerp(f.unroll, unroll, decay(unroll ? 26 : 12, dt));
+  response(f, "brake", "brakeRate", preview, preview ? 37 : 17, dt);
+}
+
+const landingSite = { support: null };
+export function advanceFlight(p, e, dt, district, input) {
   const f = p.flightState,
     v = p.vel;
+  // Narrow the two trailing edges on approach and hold them tucked
+  // until the tips have passed the supply valve.
+  const spare = district?.supply;
+  f.narrow = 0;
+  if (spare && !spare.spent && p.pos.distanceToSquared(spare.pos) < 3.6 ** 2) {
+    const toX = spare.pos.x - p.pos.x,
+      toZ = spare.pos.z - p.pos.z;
+    const across = Math.abs(toX * v.z - toZ * v.x) / Math.max(1, Math.hypot(v.x, v.z));
+    f.narrow = smooth((3.6 - p.pos.distanceTo(spare.pos)) / 1.5) * smooth((1.44 - across) / 0.29);
+  }
   const a = advanceStroke(f, p, e, dt);
+  // Crossing a roof edge can replace the ground plane in one tick.
+  // Read the trajectory early enough to reach with one foot first.
+  // A dive has its own high-speed unroll and braking path below.
+  const approach =
+    !p.ground &&
+    !p.pass &&
+    !p.plunge &&
+    !p.dash &&
+    !p.cable &&
+    !p.stun &&
+    v.y < -3 &&
+    f.dive < 0.04 &&
+    f.weight > 0.35;
+  const toFloor = approach ? secondsToLanding(p, district, landingSite) : Infinity;
+  const pot = toFloor < 0.27 && landingSite.support?.fixture === "chimney";
+  f.aimStack = pot && !input?.x && !input?.z ? landingSite.support : null;
+  const prepare =
+    smooth((0.398 - toFloor) / 0.327) * smooth((-v.y - 3) / 11) * smooth((Math.hypot(v.x, v.z) - 7) / 17);
+  response(f, "touchdown", "touchdownRate", prepare, 31, dt);
+  f.preparation = lerp(f.preparation, Math.max(p.prepare || 0, 0.86 * f.touchdown), decay(52, dt));
   const atPart = p.finishedPass;
   if (atPart && a?.locked) {
     const point = atPart.contact;
+    if (atPart.slope != null) {
+      a.slope = atPart.slope;
+      a.reach = atPart.reach;
+    }
     a.age = a.duration;
     a.exit = atPart.follow;
     if (a.exit) a.end = a.duration + followTime.delay + followTime.turn * followTime.settle;
     a.height = point.y - p.pos.y;
     a.heading += deltaAngle(a.heading, Math.atan2(point.x - p.pos.x, p.pos.z - point.z));
   }
+  // Aim the cutting edge at the outside of a folding collar. Sample the
+  // approach as well as contact, then carry that offset through release.
+  if (a?.locked && !a.zone && a.move === "strike" && !a.prone && (p.pass || atPart) && e) {
+    if (e.model.profile.collar) projectCollar(e.model, e.nape, (a.collar ??= new V())).sub(e.nape);
+    if (e.low) {
+      const elevation = (e.nape.y - e.pivot.y) / Math.max(1e-6, e.nape.distanceTo(e.pivot));
+      a.pawDrop = 0.115 * smooth((0.405 - elevation) / 0.132);
+    }
+  }
   p.finishedPass = null;
   // A glancing roof contact can outlast a pass by one tick.
   f.skim = !!p.land && (!!p.pass || !!atPart || f.skim);
-  if ((p.land && !f.skim) || p.stun) {
+  const brake = a?.exit?.roll && (p.skate || (p.plunge && p.pos.y - p.floor < 3 - 0.52 * v.y));
+  if ((p.land && !f.skim) || p.stun || brake) {
     if (a && a.cancel == null) a.cancel = a.age;
     if (f.outgoing && f.outgoing.cancel == null) f.outgoing.cancel = f.outgoing.age;
   }
@@ -251,7 +457,14 @@ export function advanceFlight(p, e, dt) {
     // Capture the last descent frame. Once grounded, vertical speed is
     // zero and the normal flight controller releases its brace rapidly.
     if (!f.unplant || f.landing > p.land)
-      f.approach = { drop: f.descent, prepare: p.prepare, age: p.dropAge };
+      f.approach = {
+        drop: f.descent,
+        prepare: f.preparation,
+        age: p.dropAge,
+        stance: p.land,
+        stop: startLanding(f, p, input, dt),
+      };
+    if (p.ground) f.approach.stance = p.land;
     f.landing = p.land;
     f.unplant = 1;
   } else if (f.unplant > 0) {
@@ -261,9 +474,10 @@ export function advanceFlight(p, e, dt) {
     f.unplant = Math.max(0, f.unplant - dt / 0.11);
     if (!f.unplant) f.approach = null;
   }
+  stepLanding(f, p, input, dt);
   // Aim into a pass before its closest point. A bearing taken from a
   // near-zero radius turns wildly when the scout crosses the target.
-  let face = p.yaw;
+  let face = wallBearing(f, p, district, dt, swingBearing(f, p, p.yaw), input);
   if (a?.locked && a.move !== "vault") {
     const time = strokeTime(a);
     const lock = smooth((time + 0.24) / 0.17) * (1 - smooth((time - 0.07) / 0.19));
@@ -276,13 +490,48 @@ export function advanceFlight(p, e, dt) {
   // Keep the pelvis moving through reversals. A short lead on the head
   // and different response times for the trailing leg and arms give the
   // silhouette a sense of weight when changing direction.
+  const steering = p.ground && !a && !p.stun && !p.cable && !p.dash && !p.skate && (!e || p.dist >= 5);
+  const revise = steering && f.setoff?.cancel && f.lane != null;
+  const redirect = revise || (steering && f.cutback?.cancel && (input?.x || input?.z));
+  const corner = steering && f.running && Math.hypot(v.x, v.z) > 2.6;
+  if (corner || redirect) face = Math.atan2(v.x, -v.z);
+  // When the first step is abandoned, the direction of the remaining
+  // momentum can point to the wrong side of a half-turn. Spot the new
+  // lane while the run accelerates into it.
+  if (revise) face = f.lane + deltaAngle(f.lane, face) * smooth((Math.hypot(v.x, v.z) - 4.2) / 3.7);
+  const gather = f.gatherStep;
+  if (steering && gather && !gather.redirect && !gather.release) {
+    // Let the boots close under the waist before reorienting to the view.
+    // The small resting steps can then keep up with the shoulders.
+    const gap = deltaAngle(gather.yaw, face);
+    const arc = smooth((gather.age - 0.312) / (0.274 + Math.abs(gap) * 0.14));
+    face = gather.yaw + gap * arc;
+  }
   const diff = deltaAngle(f.yaw, face);
-  const rate = clamp(diff * 24, -10.8, 10.8);
-  f.turn = lerp(f.turn, rate, decay(37, dt));
+  // A loaded line can take the fighter past the shoulder facing
+  // the opposite way. Complete the turn over the draw so the wrist
+  // can still reach the nape at the original contact time.
+  const spin = a?.corner && !a.zone && !a.low ? a.corner * (1 - smooth((strokeTime(a) + 0.026) / 0.062)) : 0;
+  const limit = revise ? 23 : redirect || corner ? 17.2 : 10.8 + 13.8 * spin;
+  const rate = clamp(diff * (corner ? 33 : 24 + 9 * spin), -limit, limit);
+  f.turn = lerp(f.turn, rate, decay(redirect ? 68 : corner ? 55 : 37 + 15 * spin, dt));
+  const turn = f.cutback || f.setoff;
+  if (dt && turn?.lock) {
+    f.turn = lerp(f.turn, deltaAngle(f.yaw, turn.face) / dt, turn.lock);
+  }
   f.yaw += f.turn * dt;
+  // Carry sprint posture through the temporary loss of speed in a
+  // lateral cut. Releasing movement still enters the ordinary stop.
+  const bend = corner ? smooth((Math.abs(f.turn) - 2) / 7) * smooth((f.run - 0.39) / 0.34) : 0;
+  f.cornerLoad = lerp(f.cornerLoad || 0, bend, decay(bend ? 25 : 17, dt));
   // Reeling out of free fall resets the controller's drop timer.
   // Keep the arm and leg phases running until the pose has faded.
-  f.descentAge = p.drop > 0.001 ? (f.descentAge || Math.max(0, p.dropAge - dt)) + dt : 0;
+  // On a brief rehook keep the old descent moving until it fades. A
+  // true second descent after a boost gets a fresh catch, even if a tiny
+  // fraction of the previous fall is still present.
+  if (p.dropAge > 0 && p.dropAge <= dt * 1.5 && f.descent < 0.048) f.descentAge = p.dropAge;
+  else if (p.drop > 0.001 || f.descent > 0.001) f.descentAge += dt;
+  else f.descentAge = 0;
   const air = p.ground && !p.pass ? 0 : 1;
   const along = v.x * Math.sin(f.yaw) - v.z * Math.cos(f.yaw);
   const reach = p.cable === "roof" ? +!!p.roof[0] - +!!p.roof[1] : p.dir;
@@ -293,9 +542,13 @@ export function advanceFlight(p, e, dt) {
   wind[0].lerp(v, decay(24, dt));
   wind[1].lerp(wind[0], decay(13, dt));
   wind[2].lerp(wind[1], decay(10, dt));
+  advanceWake(f, dt);
   f.age = air ? f.age + dt : 0;
   f.lineAge = p.cable ? f.lineAge + dt : 0;
+  samplePace(f, p, input, dt);
+  aerialBeats(f, p, dt, district);
   suspension(f, p, e, dt);
+  followHooks(f, p, dt);
   // The hand follows the tension after the line has disappeared.
   // A second hook can arrive before the first braking arc is over.
   f.lineLoad = lerp(f.lineLoad, pulse(f.lineAge / 0.67), decay(32, dt));
@@ -304,16 +557,26 @@ export function advanceFlight(p, e, dt) {
   // Propulsion should not accelerate a half-completed running stride.
   // A skid carries both boots together. Don't run a 35 m/s sprint cycle
   // underneath a slide or spin the knees as it blends out.
-  f.strideSpeed = air || p.skate ? f.strideSpeed * Math.exp(-dt * 14) : Math.min(10.3, Math.hypot(v.x, v.z));
-  f.gait += f.strideSpeed * dt * 1.49;
-  response(f, "weight", "weightRate", air, air ? 21 : 24, dt);
+  // Finish the push over the ball of the foot. A ledge can remove
+  // support in one tick, but the running arms and knees still have
+  // momentum. Ease them out as the harness takes the weight.
+  const release = air && f.push ? smooth(f.age / (f.push.cruise ? 0.074 : 0.032)) : 1;
+  if (f.push) f.push.release = release;
+  f.strideSpeed =
+    air || p.skate
+      ? f.strideSpeed * Math.exp(-dt * 14 * release)
+      : landingSpeed(Math.hypot(v.x, v.z), f.approach?.stop?.run);
+  f.gait += f.strideSpeed * dt * (f.cadence ? tau / f.cadence.span : sprintRate);
+  response(f, "weight", "weightRate", air * release, air ? 21 : 24, dt);
   f.weight = sat(f.weight);
   // Carry the current arm spread for a moment when a fresh hook or
   // boost interrupts a fall. The physics and input remain instantaneous.
   f.descent = lerp(f.descent, p.drop || 0, decay(36, dt));
-  const pace = sat(f.strideSpeed / 9) * (1 - air);
+  const balancing = f.footing?.stack && !input?.x && !input?.z;
+  const pace = air ? f.run * (1 - release) : balancing ? 0 : sat(f.strideSpeed / 9);
   f.accelerate = lerp(f.accelerate, clamp((pace - f.run) * 1.65, -1, 1), decay(11, dt));
   f.run = lerp(f.run, pace, decay(air ? 8 : 15, dt));
+  trackStep(f, p, dt);
   f.shift = lerp(f.shift, clamp(f.turn / 7, -1, 1) * f.run, decay(8, dt));
   f.bankLoad = lerp(
     f.bankLoad,
@@ -325,9 +588,23 @@ export function advanceFlight(p, e, dt) {
   f.lift = lerp(f.lift, clamp(v.y / 16, -1, 1), decay(9, dt));
   response(f, "burst", "burstRate", p.dash ? 1 : 0, p.dash ? 40 : 17, dt);
   f.bank = lerp(f.bank, clamp(p.lean * 0.82 - f.turn * 0.09, -1, 1), decay(10, dt));
+  // An impact resets the traversal controls before their pose has faded.
+  // Keep the old bank through that release, including a canceled dive.
+  const sideOfJet = p.bankSide ?? p.springSide ?? 1;
+  const jetActive = Math.max(f.climb, f.dive) > 0.01;
+  if (!jetActive) f.jetSide = sideOfJet;
+  else if (!p.stun) f.jetSide = lerp(f.jetSide, sideOfJet, decay(23, dt));
+  f.climbAge = p.jet || f.climb > 0.025 ? f.climbAge + dt : 0;
+  f.diveAge = p.plunge || f.dive > 0.025 ? f.diveAge + dt : 0;
+  spotLanding(p, f, district, dt);
+  // A wall kick can reverse springSide before the old skid fades out.
+  // Keep that skid on its planted leg until the transfer is complete.
+  if (!f.slideAge) f.slideSide = p.springSide || 1;
+  f.skid = Math.min(p.slide || 0, f.skid + dt * 9.6);
+  f.slideAge = p.slide > 0.001 || f.brake > 0.001 ? f.slideAge + dt : 0;
   f.climb = lerp(f.climb, p.climbing || 0, decay(24, dt));
   f.dive = lerp(f.dive, p.diving || 0, decay(29, dt));
-  lineResponse(f, !!p.cable, dt);
+  lineResponse(f, p.cable, dt);
   response(f, "flinch", "flinchRate", (p.stun || 0) * 2.4, 35, dt);
   f.shoulderLoad = lerp(f.shoulderLoad, f.bankLoad, decay(15, dt));
   f.counter = lerp(f.counter, f.bank, decay(9, dt));
@@ -340,5 +617,17 @@ export function advanceFlight(p, e, dt) {
   // Load the back shoulder before committing to the pass. Maintain
   // that side for the first frames after letting go of the cable.
   const close = onLine ? smooth((10.5 - p.dist) / 5.5) : 0;
-  response(f, "prep", "prepRate", close * p.dir, onLine ? 27 : a?.locked ? 12 : 20, dt);
+  // Anticipate the selected target but keep the committed swing on its
+  // original line. Cycling zones can happen right in the middle of a draw.
+  const zone = p.zone;
+  f.drawAge = Math.abs(f.prep) > 0.025 ? f.drawAge + dt : 0;
+  f.low = lerp(f.low, zone === 1 || zone === 2 || (!zone && e?.low) ? 1 : 0, decay(15, dt));
+  f.flank = lerp(f.flank, zone === 3 || zone === 4 ? 1 : 0, decay(15, dt));
+  f.clearance = lerp(f.clearance, smooth((p.pos.y - p.floor - 1.4) / 6), decay(9, dt));
+  // During a target switch, the free arm must first cross the body.
+  // Keep speed continuous as the old guard unwinds through neutral.
+  const winding = onLine && f.prep * p.dir < 0 && close > 0.08;
+  response(f, "prep", "prepRate", close * p.dir, onLine ? (winding ? 16 : 27) : a?.locked ? 12 : 20, dt);
+  stepTravel(f, p, dt);
+  stepExpression(f, dt, strokeWeight(f.action));
 }

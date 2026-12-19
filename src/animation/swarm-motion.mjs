@@ -1,8 +1,10 @@
 import { Quaternion } from "three";
-import { V, smooth, clamp } from "../shared.mjs";
+import { V, smooth, clamp, tau, lerp } from "../shared.mjs";
+import { curve } from "./tracks.mjs";
 import { articulateArms } from "./anatomy.mjs";
 import { follow } from "./limbs.mjs";
 import { reach } from "./reach.mjs";
+import { streetWeight } from "./street-stride.mjs";
 
 const { sin, cos } = Math;
 // Bend forward, bank, head pitch, head roll, body yaw, side sway, jaw flex.
@@ -74,10 +76,27 @@ export function streetPosture(m, t, p, effort) {
     );
   const breath = 0.5 + 0.5 * sin(t * (gait === "Prance" ? 6.7 : 3.1) + face + 0.18 * step);
   mandible.rotation.x = open * ((breath - 0.47) * 0.93 + 0.69 * effort + 0.15 * walk * step);
+  streetWeight(m, p, mix);
 }
 
 // Animate wrists in shoulder-relative space, using actual arm lengths. Each
 // reach is solved before combat IK takes over, so a silly walk can still grab.
+// Keep the hand high for a beat as the shoulder changes direction. Pull
+// sharply through the passing pose, then let the weight of the hand lead.
+const pendulum = curve(
+  [
+    [0, 0],
+    [0.12, 0.74],
+    [0.233, 1],
+    [0.367, 0.84],
+    [0.53, -0.19],
+    [0.677, -0.95],
+    [0.794, -1],
+    [0.886, -0.83],
+    [1, 0],
+  ],
+  { loop: true },
+);
 const socket = new V(),
   goal = new V(),
   pole = new V(),
@@ -95,7 +114,7 @@ function point(m, side, x, y, z) {
   hand.quaternion.copy(rot);
 }
 export function streetArms(m, t, p, effort) {
-  const { walk = 0, phase = 0 } = p;
+  const { walk = 0, phase = 0, loose = 1 } = p;
   const { gait, face } = m.profile;
   // Reaching from a raised hand to a lowered arm can put the wrist
   // right through the elbow. Solve both poses before blending the arcs.
@@ -115,9 +134,17 @@ export function streetArms(m, t, p, effort) {
   for (const limb of m.sides) {
     const { s, arm, fore, hand } = limb;
     // Let the hands trail the shoulders, including on the two uneven runs.
-    const arc = phase - (gait === "Trudge" ? 0.46 : 0.24) - 0.05 * s;
-    const u = s * sin(arc) * walk,
+    const lag = gait === "Trudge" ? 0.46 + 0.15 * loose : 0.24 + 0.01 * loose;
+    const arc = phase - lag - (0.05 + 0.054 * loose) * s;
+    const u = lerp(s * sin(arc), pendulum(arc / tau + (s < 0 ? 0.5 : 0)), loose) * walk,
       v = s * cos(arc) * walk;
+    // When the line tightens, cut off the wide arm arcs at the shoulder.
+    // Losing the extra wrist lag keeps the scout clear on the way out.
+    const drive = walk * loose;
+    const swing = u * loose;
+    const across = v * loose;
+    const drag = s * drive * sin(arc - 0.84);
+    const lift = cos(phase * 2 - 1.35) * drive;
     const float = sin(t * 2.1 + s * 0.41 + face) + 0.6 * walk * cos(arc * 2 + s * 0.36);
     const side = s === 1;
     let x,
@@ -128,70 +155,70 @@ export function streetArms(m, t, p, effort) {
       out = 0.75;
     switch (gait) {
       case "Pout": // Pump bent elbows, fists close to the ribs.
-        x = -0.049 + 0.085 * v;
-        y = -0.45 - 0.28 * u;
-        z = 0.59 - 0.32 * u;
-        elbow = -0.39;
+        x = -0.049 + 0.085 * v + 0.187 * swing;
+        y = -0.45 - 0.28 * u - 0.065 * swing - 0.078 * drag - 0.031 * drive;
+        z = 0.59 - 0.32 * u - 0.179 * swing - 0.233 * drive;
+        elbow = -0.39 + 0.179 * swing;
         back = -1;
         out = 0.84;
         break;
       case "Sway": // One hand reaches the horizon while the other drops.
-        x = 0.84 + 0.081 * v;
-        y = 0.12 + s * 0.32 + 0.28 * u;
-        z = 0.1 - 0.23 * v;
+        x = 0.84 + 0.081 * v - 0.03 * across;
+        y = 0.12 + s * 0.32 + 0.28 * u + 0.04 * swing + 0.15 * across;
+        z = 0.1 - 0.23 * v - 0.05 * across + 0.136 * drag;
         elbow = 0.08;
         back = -0.84;
         out = 0.24;
         break;
       case "Howl": // Both hands overhead, deliberately different heights.
-        x = 0.54 - 0.145 * v;
-        y = 0.58 + 0.147 * u + 0.113 * s;
-        z = 0.14 - 0.26 * v;
+        x = 0.54 - 0.145 * v - 0.081 * across - 0.091 * swing;
+        y = 0.58 + 0.147 * u + 0.057 * swing + 0.113 * s + 0.025 * lift;
+        z = 0.14 - 0.26 * v - 0.127 * across - 0.118 * swing;
         elbow = -0.59;
         back = -0.72;
         out = 0.82;
         break;
       case "Prance": // Two pointing hands, elbows in, loose wrists.
-        x = 0.563 + 0.089 * v;
-        y = 0.067 - 0.064 * s - 0.114 * u;
-        z = 0.392 - 0.134 * u;
+        x = 0.563 + 0.089 * v + 0.054 * across + 0.03 * lift;
+        y = 0.067 - 0.064 * s - 0.114 * u - 0.108 * swing + 0.109 * drive;
+        z = 0.392 - 0.134 * u - 0.068 * swing;
         elbow = -1;
         out = 0.21;
         back = -0.22;
         break;
       case "Drift":
-        x = 0.22 + 0.14 * v;
-        y = side ? -0.8 + 0.16 * v : -0.14 - 0.28 * u;
-        z = side ? 0.22 - 0.41 * u : 0.81 - 0.08 * v;
+        x = 0.22 + 0.14 * v + 0.044 * across + 0.17 * drag;
+        y = side ? -0.8 + 0.16 * v + 0.08 * across : -0.14 - 0.28 * u - 0.128 * swing;
+        z = side ? 0.22 - 0.41 * u - 0.16 * swing : 0.81 - 0.08 * v - 0.116 * across - 0.14 * drive;
         elbow = -0.8;
         break;
       case "Trudge":
-        x = 0.18;
-        y = -0.974 + 0.035 * u;
-        z = 0.021 - 0.224 * u;
+        x = 0.18 + 0.073 * across;
+        y = -0.974 + 0.035 * u - 0.016 * swing;
+        z = 0.021 - 0.224 * u - 0.112 * swing + 0.082 * drag;
         elbow = -0.96;
         back = -0.73;
         break;
       case "Waddle":
-        x = side ? 0.27 : 0.64;
-        y = (side ? 0.65 : -0.23) + 0.177 * u;
-        z = 0.28 - 0.25 * v;
+        x = side ? 0.27 - 0.089 * across : 0.64 + 0.147 * drag;
+        y = (side ? 0.65 : -0.23) + 0.177 * u + 0.03 * swing + 0.066 * lift;
+        z = 0.28 - 0.25 * v - 0.061 * across - 0.137 * swing;
         elbow = side ? -0.33 : 0.52;
         back = -0.85;
         out = 0.91;
         break;
       case "Scuttle":
-        x = 0.58 - 0.185 * v;
-        y = -0.19 + 0.18 * u;
-        z = -0.61 + 0.24 * u;
+        x = 0.58 - 0.185 * v - 0.027 * across;
+        y = -0.19 + 0.18 * u + 0.134 * swing - 0.14 * drive;
+        z = -0.61 + 0.24 * u - 0.596 * swing + 0.314 * drive;
         elbow = 0.8;
         back = -0.7;
         out = 0.92;
         break;
       case "Bank":
-        x = 0.9 - 0.084 * v;
-        y = 0.125 * s + 0.25 * u;
-        z = -0.21 - 0.28 * v;
+        x = 0.9 - 0.084 * v - 0.007 * across;
+        y = 0.125 * s + 0.25 * u + 0.086 * swing + 0.103 * drag;
+        z = -0.21 - 0.28 * v - 0.051 * across;
         elbow = 0.19;
         back = -1;
         out = 0.21;
@@ -207,14 +234,18 @@ export function streetArms(m, t, p, effort) {
     pole.set(s * out, elbow, back).applyQuaternion(m.root.quaternion);
     reach(arm, fore, hand, goal, 1, pole, 0.105);
     if (gait === "Prance") {
-      point(m, limb, s * (0.35 + 0.18 * v), 1, 0.21 + 0.17 * u);
+      point(m, limb, s * (0.32 + 0.15 * v), 1, 0.21 + 0.144 * u);
       hand.rotateY(s * (0.61 + 0.17 * u));
     } else if (gait === "Howl" || (gait === "Waddle" && side)) {
       point(m, limb, s * (0.23 + 0.34 * v), 1, 0.28 + 0.22 * u);
       hand.rotateY(s * (gait === "Waddle" ? 0.51 + 0.15 * u : 0.68));
-    } else if (gait === "Bank" || gait === "Sway") point(m, limb, s * 0.87, -0.51 + 0.38 * u, -0.25);
-    else if (gait === "Pout") point(m, limb, -s * 0.43, 0.18 - 0.36 * u, 1);
-    else hand.rotateZ(s * (0.16 * float + 0.26 * v));
+    } else if (gait === "Bank" || gait === "Sway")
+      point(m, limb, s * 0.87, -0.51 + 0.56 * drag + 0.38 * (u - swing), -0.25 - 0.26 * across);
+    else if (gait === "Pout") point(m, limb, -s * 0.43, 0.18 - 0.36 * u - 0.07 * swing, 1);
+    else {
+      hand.rotateZ(s * (0.16 * float + 0.26 * v - 0.221 * drag));
+      hand.rotateX(0.288 * drag - 0.228 * lift);
+    }
   }
   articulateArms(m);
   if (frames)

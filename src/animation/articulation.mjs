@@ -10,20 +10,42 @@ const X = new V(1, 0, 0),
   Y = new V(0, 1, 0);
 const down = new V(0, -1, 0);
 
+// Angles here are authored relative to neutral. With a high guard and
+// the other arm trailing a dodge, two shoulder poses can be more than
+// half a turn apart. Shortest-path slerp then flips shoulders through
+// the back on the next frame. Split at the authored arc's midpoint.
+const middle = new Quaternion();
+function blendPose(from, to, w) {
+  if (w >= 1) return from.copy(to);
+  if (w <= 0) return from;
+  if (from.dot(to) >= 0) return from.slerp(to, w);
+  middle.set(from.x + to.x, from.y + to.y, from.z + to.z, from.w + to.w).normalize();
+  if (w < 0.5) return from.slerp(middle, w * 2);
+  return from.copy(middle).slerp(to, w * 2 - 1);
+}
 export function joint(b, w, x, y = 0, z = 0) {
   if (w >= 1) b.rotation.set(x, y, z, "YXZ");
-  else b.quaternion.slerp(rotation.setFromEuler(euler.set(x, y, z, "YXZ")), w);
+  else {
+    rotation.setFromEuler(euler.set(x, y, z, "YXZ"));
+    if (b.name === "hips" || b.name.startsWith("arm")) blendPose(b.quaternion, rotation, w);
+    else b.quaternion.slerp(rotation, w);
+  }
 }
 // A raised arm swings forward, opens away from the ribs and can turn its
 // bend plane. Carry the wrist along that arc. Keep the prop fixed in the
 // glove throughout, including while the hand rolls over on follow-through.
 export function armPose(side, w, raise, open, bend, sweep = 0, swivel = 0, roll = 0, flex = 0, cant = 0) {
-  const { s, arm, fore, hand } = side;
-  const { humerus, radius } = side;
+  const { s } = side;
   rotation
     .setFromEuler(euler.set(-raise, s * sweep, s * open, "YXZ"))
     .multiply(q.setFromAxisAngle(Y, s * swivel));
-  arm.quaternion.slerp(rotation.multiply(humerus.undo), w);
+  directArm(side, w, rotation, bend, roll, flex, cant);
+}
+// A stroke authored in the direction of travel can supply the upper
+// arm's orientation directly. Use the same elbow, forearm and grip.
+export function directArm(side, w, aim, bend, roll, flex, cant) {
+  const { s, arm, fore, hand, humerus, radius } = side;
+  blendPose(arm.quaternion, rotation.copy(aim).multiply(humerus.undo), w);
   rotation.copy(humerus.align).multiply(q.setFromAxisAngle(X, -bend)).multiply(radius.undo);
   fore.quaternion.slerp(rotation, w);
   rotation.copy(radius.align).multiply(q.setFromEuler(euler.set(flex, s * roll, s * cant, "YXZ")));
@@ -112,11 +134,11 @@ export function makeSpin(shape, turns, axisFor, stop) {
       j = clamp(Math.floor(f), 0, steps - 1);
     return lerp(cumulative[j], cumulative[j + 1], f - j) * turns * tau;
   }
-  function spin(m, t, d, w) {
+  function spin(m, t, d, w, turn = m.bones.hips.quaternion) {
     shape(m, t, d, w);
     if (t <= 0 || t >= stop) return;
     const angle = phase(t) * (turns === 1 ? 1 : d);
-    m.bones.hips.quaternion.premultiply(q.setFromAxisAngle(axisFor(t, d), angle));
+    turn.premultiply(q.setFromAxisAngle(axisFor(t, d), angle));
   }
   spin.phase = phase;
   return spin;

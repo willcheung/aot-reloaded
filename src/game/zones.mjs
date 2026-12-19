@@ -1,3 +1,4 @@
+import { carryFromNeck } from "../world/upper-body.mjs";
 import { V, clamp, decay, lerp, smooth } from "../shared.mjs";
 
 // Anatomical left is +X on a rig facing +Z. Keep it independent of the
@@ -50,6 +51,14 @@ export function clearLane(district, from, to, radius = 0.08) {
   return true;
 }
 
+function gearFits(body, px, py, pz, room) {
+  for (const { at, r } of body.contacts) {
+    const y = clamp(at.y, py + 0.29, py + 1.51) - at.y;
+    if ((px - at.x) ** 2 + (pz - at.z) ** 2 + y * y < (r + room) ** 2) return false;
+  }
+  return true;
+}
+
 // Test the scout's capsule on a short arc around a prone neck. A raised
 // shoulder, the back of the skull, or the ground can close this lane.
 // Select a clear approach before offering the blue prompt.
@@ -62,9 +71,10 @@ export function proneOpening(p, e, district, travel) {
   // Wait for it to slow to within the gear clearance. From overhead,
   // the blade can follow the fall. Recheck actual contact in either case.
   const clearance = 0.394;
-  // Leave room for the belt to bank into the lane. Once aligned, use
-  // its normal width so a slight twist does not flicker the prompt.
-  const room = p.ready ? clearance : 0.55;
+  // Once aligned the belt fits through a narrower opening. Keep one
+  // shoulder of extra room during a fast dive, when the head can
+  // turn across the path before the blade reaches it.
+  const room = (p.ready ? clearance : 0.55) + 0.28 * smooth((body.neck.v.length() - 10) / 7);
   const sideOn = tmp.y < 0.54;
   if (tmp.y < -0.52 || (sideOn && travel > clearance)) return false;
   const x = p.pos.x - e.nape.x,
@@ -79,21 +89,39 @@ export function proneOpening(p, e, district, travel) {
       pz = e.nape.z + 1.04 * dz,
       py = e.nape.y + 0.51;
     if (district.surface(px, pz, 0.34) > py - 0.45) continue;
-    let clear = true;
-    for (const { at, r } of body.contacts) {
-      const y = clamp(at.y, py + 0.29, py + 1.51) - at.y;
-      if ((px - at.x) ** 2 + (pz - at.z) ** 2 + y * y < (r + room) ** 2) {
-        clear = false;
-        break;
-      }
-    }
-    if (clear) {
+    if (gearFits(body, px, py, pz, room)) {
       p.zoneAxis.set(dx, 0, dz);
       return true;
     }
   }
   return false;
 }
+
+// A rolling shoulder or roof corner can block an open approach
+// between the click and contact. Swing clear of the obstruction,
+// staying on the exposed side and within half a step of the entry.
+export function followNape(e, pass, district, dt, nape = e.nape) {
+  const { fall } = e;
+  const y = nape.y + 0.51;
+  const x = nape.x + 1.04 * pass.axis.x,
+    z = nape.z + 1.04 * pass.axis.z;
+  if (district.surface(x, z, 0.45) <= y - 0.64 && gearFits(fall, x, y, z, 0.33)) return;
+  const start = (pass.approach ??= pass.heading);
+  tmp.set(0, 0, -1).transformDirection(e.model.bones.neck.matrixWorld);
+  for (const offset of [0.12, -0.12, 0.24, -0.24, 0.36, -0.36, 0.48, -0.48]) {
+    const a = start + offset;
+    const dx = -Math.sin(a),
+      dz = Math.cos(a);
+    if (tmp.y < 0.54 && dx * tmp.x + dz * tmp.z < 0.02) continue;
+    const px = nape.x + 1.04 * dx,
+      pz = nape.z + 1.04 * dz;
+    if (district.surface(px, pz, 0.45) > y - 0.64 || !gearFits(fall, px, y, pz, 0.33)) continue;
+    pass.heading += clamp(a - pass.heading, -7 * dt, 7 * dt);
+    pass.axis.set(-Math.sin(pass.heading), 0, Math.cos(pass.heading));
+    return;
+  }
+}
+
 export function locatePart(p, e) {
   const { zone, zonePoint: target, zoneAxis: axis } = p;
   const m = e.model,
@@ -233,9 +261,19 @@ export function reelPart(g, p, e, input, dt) {
     tmp.set(radial.z * orbit * clearance + d * radial.x, 0, -radial.x * orbit * clearance + d * radial.z);
     wish.lerp(tmp, behind);
   }
-  wish.multiplyScalar(5.2).clampLength(0, speed);
+  // Once she has the opening, the reel takes up slack only outside
+  // a narrow band. Chasing one exact point made the pilot oscillate
+  // with every neck correction when a heavy body rolled on the roof.
+  // Keep reeling normally if the neck turns away or the line stretches.
+  const settle = e.fall && p.ready ? 1 - smooth((p.dist - 2.66) / 1.27) : 0;
+  const slack = 0.76 * settle;
+  const draw = Math.max(0, distance - slack) / Math.max(1e-6, distance);
+  wish.multiplyScalar((5.2 + 1.5 * settle) * draw).clampLength(0, speed);
+  if (settle) wish.addScaledVector(e.fall.neck.v, 0.24 * settle);
   if (!prone) wish.addScaledVector(e.vel, 0.78);
-  const k = decay(p.dist < 9 ? 14 : 8.4, dt);
+  const carry = e.pose.rise && carryFromNeck(p, e);
+  if (carry) wish.addScaledVector(carry, 0.87).clampLength(0, speed * 1.25);
+  const k = decay(p.dist < 9 ? 14 + 7 * settle : 8.4, dt);
   vel.x = lerp(vel.x, wish.x, k);
   vel.z = lerp(vel.z, wish.z, k);
   let height = target.y - 0.79 + (prone ? 0.98 : 0);
@@ -249,7 +287,16 @@ export function reelPart(g, p, e, input, dt) {
       if (roof > 0) height = Math.max(height, roof + 1.25);
     }
   }
-  vel.y = lerp(vel.y, clamp((height - pos.y) * 5.23, -27, 37), decay(11, dt));
+  const dy = height - pos.y;
+  const trim = dy - clamp(dy, -slack, slack);
+  // Keep feeding the vertical speed of a falling anchor into the
+  // reel as it pulls away. Losing that term at the edge of focus
+  // made the belt hang in place until the strike prompt vanished.
+  // A roof on the way down must still take priority.
+  const sink =
+    e.fall && height < target.y + 0.4 ? Math.min(0, e.fall.neck.v.y) * smooth((-dy - 0.35) / 1.5) : 0;
+  const vertical = (settle ? 0.24 * settle * e.fall.neck.v.y : carry?.y || 0) + 0.24 * sink;
+  vel.y = lerp(vel.y, clamp(trim * (5.23 + 1.47 * settle) + vertical, -27, 37), decay(11 + 10 * settle, dt));
   p.lean = lerp(p.lean, dir * clamp((p.dist - 2) / 11, 0, 0.86), decay(8, dt));
 }
 

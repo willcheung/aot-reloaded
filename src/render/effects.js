@@ -1,11 +1,17 @@
+import { tethers } from "./tethers.js";
+import { ribbon } from "./ribbon.js";
+import { traceBlow, strikeSpray } from "./duel-fx.mjs";
+import { vaporRing } from "./steam.mjs";
 import { through } from "./spline.js";
 import { exhaust } from "./exhaust.js";
 import { bladeImpact } from "./blade-impact.js";
+import { bootContact, scuff } from "./boot-dust.mjs";
 import { strokeTime } from "../game/flight.mjs";
 import { bolt } from "./bolt.js";
 import { manifestations } from "./hardening.js";
+import { updateBatch } from "./instances.js";
 import { fieldstone } from "../world/roost.js";
-import { stonePose, stoneFrame, stoneFlight } from "../animation/boulder.mjs";
+import { pickupStone, stoneFrame, stoneFlight } from "../animation/boulder.mjs";
 import { footprintOf } from "../game/forge.mjs";
 import * as T from "three";
 import { V, pi, tau, clamp, smooth, sat, lerp, random } from "../shared.mjs";
@@ -14,90 +20,8 @@ const { abs, min, max, pow, cos, sin } = Math;
 const UP = new V(0, 1, 0),
   eye = new V(),
   right = new V(),
-  zero = new V(),
-  dir = new V();
-const rng = random(951923);
+  zero = new V();
 
-function ribbon(scene, count, color, fade, add = true, edge = false) {
-  const geo = new T.BufferGeometry();
-  const pts = new T.BufferAttribute(new Float32Array(count * 6), 3);
-  let uv = [],
-    indices = [];
-  for (let i = 0; i < count; i++) {
-    uv.push(i / (count - 1), -1, i / (count - 1), 1);
-    let s = 2 * i;
-    if (i) indices.push(s - 2, s - 1, s, s - 1, s, s + 1);
-  }
-  geo.setIndex(indices);
-  geo.setAttribute("position", pts);
-  geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
-  const uniforms = { rgb: { value: new T.Color(color) }, power: { value: 1 }, trailing: { value: fade } };
-  let mat = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: T.DoubleSide,
-    blending: add ? T.AdditiveBlending : T.NormalBlending,
-    uniforms,
-    vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    defines: edge ? { BLADE_TRAIL: 1 } : {},
-    fragmentShader: `varying vec2 v;uniform vec3 rgb;uniform float power,trailing;
- void main(){
-  #ifdef BLADE_TRAIL
-  float rim=1.-smoothstep(.02,.17,abs(v.y-.51));
-  float k=.67*rim+.45*(1.-smoothstep(.05,1.,abs(v.y)));
-  #else
-  float k=1.-smoothstep(.28,1.,abs(v.y));
-  #endif
-  float a=k*power*mix(1.,pow(max(0.,1.-v.x),1.65),trailing);
-  gl_FragColor=vec4(rgb,a);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
- }`,
-  });
-  const mesh = new T.Mesh(geo, mat);
-  mesh.renderOrder = 3;
-  mesh.frustumCulled = false;
-  scene.add(mesh);
-  return {
-    mesh,
-    pts,
-    draw(a) {
-      uniforms.power.value = a;
-      mesh.visible = a > 0.002;
-      pts.needsUpdate = true;
-    },
-  };
-}
-function line(scene) {
-  const n = 15;
-  let base = ribbon(scene, n, 0x161a20, 0, false),
-    shine = ribbon(scene, n, 0xf4fbff, 0);
-  return (a, b, q, t) => {
-    if (!b) {
-      base.draw(0);
-      shine.draw(0);
-      return;
-    }
-    let height = a.distanceTo(b);
-    dir.copy(b).sub(a).normalize();
-    right.copy(dir).cross(zero.copy(eye).sub(a)).normalize();
-    for (let i = 0; i < n; i++) {
-      let u = (i / (n - 1)) * q;
-      let pos = zero.lerpVectors(a, b, u);
-      pos.y -= sin(pi * u) * (0.023 * height * (1 - q) + 0.018 + 0.021 * sin(56 * t + u * 11));
-      const w = clamp(pos.distanceTo(eye) * 0.00257, 0.016, 0.076);
-      for (let j = 0; j < 2; j++) {
-        let s = j ? 1 : -1,
-          r = w * s;
-        base.pts.setXYZ(2 * i + j, pos.x + right.x * r, pos.y + right.y * r, pos.z + right.z * r);
-        r = w * (0.44 + s * 0.45);
-        shine.pts.setXYZ(2 * i + j, pos.x + right.x * r, pos.y + right.y * r, pos.z + right.z * r);
-      }
-    }
-    base.draw(1);
-    shine.draw(0.48);
-  };
-}
 function gustTrails(scene) {
   const gusts = [0, 1, 2].map(() => ribbon(scene, 56, 0x7deadd, 0.6));
   let vortex = null;
@@ -139,7 +63,7 @@ function trail(scene, blade = false) {
     len = blade ? 0.122 : 0.143;
   const strip = ribbon(scene, n, 0xffe3a7, 1, true, blade);
   const hist = [];
-  return (pt, other, t, weight, tint) => {
+  return (pt, other, t, weight, tint, power = 1.45) => {
     strip.mesh.material.uniforms.rgb.value.setHex(tint || 0xffe3a7);
     if (!pt) {
       hist.length = 0;
@@ -171,7 +95,7 @@ function trail(scene, blade = false) {
       strip.pts.setXYZ(2 * i, pos.x + right.x, pos.y + right.y, pos.z + right.z);
       strip.pts.setXYZ(2 * i + 1, pos.x - right.x * 0.22, pos.y - right.y * 0.22, pos.z - right.z * 0.22);
     }
-    strip.draw(blade ? 1.02 : 1.45);
+    strip.draw(blade ? 1.02 : power);
   };
 }
 function sprites(scene, capacity, glow) {
@@ -244,7 +168,7 @@ function pile(scene, geo, material, num, shadow = false) {
       m.visible = n > 0;
       m.count = n;
       n = 0;
-      m.instanceMatrix.needsUpdate = true;
+      if (m.visible) updateBatch(m);
     },
   };
 }
@@ -264,34 +188,40 @@ function halo(scene) {
   scene.add(obj);
   return obj;
 }
-export function effects(host) {
+export function effects(host, scoutSight) {
+  let rng = random(951923),
+    boot = random(47957);
   let scene = new T.Group();
   host.add(scene);
   scene.visible = false;
   const lightning = bolt(scene);
-  const streaks = [line(scene), line(scene)],
+  const lines = tethers(scene),
     wake = exhaust(scene),
     slash = [trail(scene, true), trail(scene, true)];
   const sparks = sprites(scene, 320, true),
     smoke = sprites(scene, 240, false);
-  const forge = manifestations(scene),
+  const forge = manifestations(scene, scoutSight),
     rings = Array.from({ length: 22 }, () => halo(scene));
   const spin = trail(scene);
+  const playerBlow = trail(scene),
+    rivalBlow = trail(scene);
   const gust = gustTrails(scene),
     contact = bladeImpact(scene);
   let glint = new T.PointLight(0xffa232, 0, 16, 1.3);
   scene.add(glint);
+  const impacts = new T.Group();
+  scene.add(impacts);
   const glitter = pile(
-    scene,
+    impacts,
     new T.OctahedronGeometry(),
     new T.MeshBasicMaterial({ color: new T.Color(3.1, 1.39, 0.32) }),
     320,
   );
   const chip = fieldstone(true);
-  const rubble = pile(scene, chip.geo, chip.material, 128, true);
+  const rubble = pile(impacts, chip.geo, chip.material, 128, true);
   const field = fieldstone();
   const rock = stoneFrame();
-  let stone = pile(scene, field.geo, field.material, 5, true);
+  let stone = pile(impacts, field.geo, field.material, 5, true);
   let pieces = [],
     waves = [],
     lastPuff = -1,
@@ -326,7 +256,17 @@ export function effects(host) {
       spawn(pt, t, 12, "spark", 0.68);
       spawn(pt, t, 12, "dust", 0.88);
     }
-    if (type === "ice" && k.data) forge.event(k, t);
+    if (type === "ice" && k.data) {
+      // A cage emerges in a ring around the target. Throw chips and
+      // dust from the base of each growing strand instead of obscuring
+      // the player with every particle at the centre of the ring.
+      forge.event(k, t, (root, delay) => {
+        position.copy(root).setY(0.11).applyAxisAngle(UP, k.data.yaw).add(pt);
+        const at = t + 0.25 * delay;
+        spawn(position, at, 2, "rock", 1.21);
+        spawn(position, at, 1, "dust", 2.4);
+      });
+    }
     if (type === "splinter" || type === "bellDrop") {
       spawn(pt, t, number === 1 ? 8 : 27, "dust", number === 1 ? 0.6 : 1.14);
       if (type === "bellDrop") spawn(pt, t, 9, "spark", 0.62);
@@ -384,6 +324,20 @@ export function effects(host) {
       decay = type === "break" ? 0.94 : 0.59;
       return;
     }
+    if (k.data?.impact) {
+      const { impact } = k.data;
+      const size = strikeSpray(pieces, rng, t, pt, impact);
+      glint.position.copy(pt);
+      glint.color.setHex(impact.blocked ? 0x98ddff : 0xffa232);
+      decay = impact.blocked ? 0.27 : impact.heavy ? 0.91 : 0.54;
+      waves.push({
+        p: pt,
+        t,
+        r: size * (impact.blocked ? 3.32 : 5.26),
+        type: impact.blocked ? "guard" : "blow",
+      });
+      return;
+    }
     if (type === "break" || type === "hit" || type === "block" || type === "hurt") {
       let big = g.you ? 2.19 : 1;
       spawn(pt, t, 70, "spark", big);
@@ -394,18 +348,27 @@ export function effects(host) {
       waves.push({ p: pt, t, r: big * 4.15, type: "cut" });
     }
     if (type === "pulse" || type === "steam" || type === "ice" || type === "rock") {
-      spawn(pt, t, 43, "rock", 1.77);
-      spawn(pt, t, 29, "dust", 3.32);
+      if (type !== "steam" && !(type === "ice" && k.data)) {
+        spawn(pt, t, 43, "rock", 1.77);
+        spawn(pt, t, 29, "dust", 3.32);
+      }
       waves.push({ p: pt, t, r: number, type });
     }
+    if (bootContact(pieces, boot, g, k)) return;
+    if (type === "scoop") spawn(pt, t, 7, "dust", 1.27);
     if (type === "land" || type === "dash" || type === "jump" || type === "spring" || type === "slide")
       spawn(pt, t, 11, "dust", g.you ? 2.38 : 0.49);
     if (type === "spawn" && g.you) spawn(pt, t, 26, "dust", 3);
   }
   function clear() {
+    rng = random(951923);
+    boot = random(47957);
     forge.clear();
     gust.clear();
     contact.clear();
+    lines.clear();
+    playerBlow(null);
+    rivalBlow(null);
     spin(null);
     scene.visible = false;
     for (let i = 0; i < 2; i++) {
@@ -417,6 +380,7 @@ export function effects(host) {
     lastPuff = -1;
     last = 0;
     decay = 0;
+    glint.color.setHex(0xffa232);
     glint.intensity = 0;
   }
   function draw(g, cam, hero, closeUp = false, reduced = false) {
@@ -434,6 +398,12 @@ export function effects(host) {
     gust.draw(t);
     contact.draw(g, cam, reduced);
     wake.draw(g, cam, hero, reduced, sparks);
+    if (you || g.down) lines.clear();
+    else lines.draw(p, e, hero, eye, t, sparks, reduced);
+    if (you) {
+      traceBlow(playerBlow, you, t, reduced);
+      traceBlow(rivalBlow, e, t, reduced);
+    }
     const kicker =
       g.swarm?.captain?.id === "female"
         ? g.swarm.captain
@@ -452,26 +422,16 @@ export function effects(host) {
       );
     } else spin(null);
     if (!you) {
-      const puff = t - lastPuff >= 0.02;
-      if (puff) lastPuff = t;
-      if (p.skate && puff && p.slide > 0.22) {
-        spawn(position.copy(p.pos).addScaledVector(UP, 0.07), t, 2, "dust", 0.31);
+      if (p.skate && !g.down && p.slide > 0.22 && t - lastPuff >= 0.033) {
+        lastPuff = t;
+        hero.sides[0].foot.getWorldPosition(position);
+        hero.sides[1].foot.getWorldPosition(other);
+        if (other.y < position.y) position.copy(other);
+        position.y = p.pos.y;
+        scuff(pieces, boot, g, position, (p.slide * Math.hypot(p.vel.x, p.vel.z)) / 29, true);
       }
       for (let i = 0; i < 2; i++) {
-        let side = hero.sides[i],
-          b =
-            p.cable === "titan"
-              ? p.zone
-                ? p.zonePoint
-                : e.fall
-                  ? e.nape
-                  : other.lerpVectors(e.collar[i], e.pins[i], smooth((Math.abs(p.angle) - 1.32) / 1.32))
-              : p.cable === "roof"
-                ? p.roof[i]
-                : null;
-        const q = smooth((b?.line?.age ?? p.hookTime) / 0.132);
-        streaks[i](side.port.getWorldPosition(position), b, q, t);
-        if (b && q > 0.94) sparks.add(b, p.cable === "roof" ? 0.5 : 0.41, 2.11, 1.31, 0.6, 0.93);
+        const side = hero.sides[i];
         const a = p.flightState?.action;
         const move = a?.move;
         const spin = move === "vault" || move === "cyclone";
@@ -517,7 +477,6 @@ export function effects(host) {
       }
     } else {
       for (let i = 0; i < 2; i++) {
-        streaks[i](null, null);
         slash[i](null);
       }
     }
@@ -534,7 +493,7 @@ export function effects(host) {
         ring.scale.setScalar(r * (0.72 + 0.28 * wind));
         ring.material.color.setHex(ent === you ? 0x61cdef : 0xff4422);
         ring.material.opacity = 0.17 + 0.39 * wind;
-        if (id === "beast") stone.place(stonePose(ent.model, rock, smooth(wind / 0.16)));
+        if (id === "beast") stone.place(pickupStone(ent.model, rock, wind, ent.pose.stoneSource));
         else {
           if (id === "war") sparks.add(ent.handL, ent.h * 0.34, 0.49, 1.19, 2.11, wind * 1.56);
           else sparks.add(ent.palm, ent.h * 0.31, 2.84, 0.75, 0.19, wind * 0.64);
@@ -549,21 +508,35 @@ export function effects(host) {
     for (let i = waves.length - 1; i >= 0; i--) {
       const { p, t: start, type, r } = waves[i],
         age = t - start;
-      let u = sat(age / (type === "cut" ? 0.27 : type === "ice" ? 1.25 : 0.88));
+      const strike = type === "blow" || type === "guard";
+      let u = sat(age / (strike ? 0.166 : type === "cut" ? 0.27 : type === "ice" ? 1.25 : 0.88));
       if (u >= 1) {
         waves.splice(i, 1);
         continue;
       }
+      if (type === "steam") vaporRing(p, r, u, smoke, reduced);
       let ring = rings[n++];
       if (!ring) continue;
       ring.visible = true;
       ring.position.copy(p);
       ring.position.y += 0.15;
-      if (type === "cut") ring.quaternion.copy(cam.quaternion);
+      if (type === "cut" || strike) ring.quaternion.copy(cam.quaternion);
       else ring.rotation.set(-pi / 2, 0, 0);
-      ring.material.color.setHex(type === "ice" ? 0x95e3ff : type === "gust" ? 0x86f2dc : 0xffb25a);
+      ring.material.color.setHex(
+        type === "guard"
+          ? 0x9deaff
+          : type === "blow"
+            ? 0xffefcf
+            : type === "steam"
+              ? 0xfff3db
+              : type === "ice"
+                ? 0x95e3ff
+                : type === "gust"
+                  ? 0x86f2dc
+                  : 0xffb25a,
+      );
       ring.scale.setScalar(r * (1 - (1 - u) ** 2));
-      ring.material.opacity = 0.74 * (1 - u) ** 2;
+      ring.material.opacity = (strike ? 0.38 : 0.74) * (1 - u) ** 2;
     }
     // Keep a clear cone between the lens and the body. Smoke crossing it
     // fades, but the part peeling away from either side is still visible.
@@ -574,13 +547,18 @@ export function effects(host) {
       let b = pieces[i],
         age = t - b.t,
         u = age / b.life;
+      if (age < 0) continue;
       if (u >= 1) {
         pieces.splice(i, 1);
         continue;
       }
       position.copy(b.loc).addScaledVector(b.v, age * (1 - u * 0.32));
       let k = b.w * (1 - u);
-      if (b.kind === "dust") {
+      if (b.kind === "scuff") {
+        const radius = (0.51 + u * 1.66) * b.w;
+        const alpha = (reduced ? 0.19 : 0.37) * (1 - u) ** 1.91;
+        smoke.add(position, radius, b.tint[0], b.tint[1], b.tint[2], alpha);
+      } else if (b.kind === "dust") {
         position.y += age * 1.51;
         const gray = b.w < 0.65 ? 0.84 : 0.56;
         const delta = other.subVectors(position, eye);
@@ -595,9 +573,11 @@ export function effects(host) {
         position.y -= 13.8 * age * age;
         if (position.y < 0) continue;
         if (b.kind === "spark") {
-          sparks.add(position, 0.28 * k, 3, 0.83, 0.17, 0.97);
+          if (b.cold) sparks.add(position, 0.34 * k, 0.49, 1.41, 2.6, 0.85);
+          else sparks.add(position, 0.28 * k, 3, 0.83, 0.17, 0.97);
           glitter.add(position, 0.029 * k, 0.161 * k, 0.026 * k, b.a + u * 2, b.a - u * 6, u * 5);
-        } else
+        } else {
+          if (!you) k *= smooth((position.distanceTo(eye) - 0.38) / 1.21);
           rubble.add(
             position,
             (0.24 + 0.08 * sin(b.a * 7)) * k,
@@ -607,9 +587,10 @@ export function effects(host) {
             b.a + u * 2,
             u * 3 + b.a,
           );
+        }
       }
     }
     for (let batch of [sparks, smoke, glitter, stone, rubble]) batch.finish();
   }
-  return { draw, event, clear };
+  return { draw, event, clear, impacts };
 }

@@ -124,7 +124,9 @@ export function scoutLens(g, stage, cam, key) {
   // Pass around the *outside* shoulder at the apex. Cyclone crosses
   // a second runner on its way out, so keep the camera on the street side.
   if (i === 0) yaw += 1.23 * smooth((t - 0.37) / 0.88);
-  if (i === 1) yaw += 0.81 * smooth((t - 0.14) / 0.89);
+  // After the return cut, trail the outside boot down the roof seam.
+  // Start the arc before the near parapet can push the lens straight up.
+  if (i === 1) yaw += 0.81 * smooth((t - 0.14) / 0.89) - 2.88 * smooth((t - 1.76) / 1.39);
   if (i === 2) yaw += 0.45 * smooth((t - 0.25) / 0.81) - 0.67 * smooth((t - 1.29) / 0.81);
   // Follow the second catch across the street. Finish looking along
   // the ridge so the tiles cannot obscure the crouch and boots.
@@ -177,8 +179,8 @@ export function scoutLens(g, stage, cam, key) {
   // Fit the view by changing focal length once the street runs out.
   // Backing up the camera any farther would put the canopy in the shot.
   const framing = (size * Math.max(aspect, fit)) / stage.zoom;
-  const distance = wide ? Math.min(framing, size * 0.827) : framing;
-  const follow = i === 2 ? 0.35 * smooth((t - 1.28) / 0.92) : 0;
+  const distance = Math.min(framing, wide ? size * 0.827 : 8.75);
+  const follow = i === 2 ? 0.35 * smooth((t - 1.28) / 0.92) : i === 1 ? 0.143 * smooth((t - 1.97) / 0.71) : 0;
   const pitch = clamp(
     (i === 6
       ? cutPitch
@@ -213,7 +215,10 @@ export function scoutLens(g, stage, cam, key) {
   cam.position.y += distance * Math.sin(tilt);
   cam.up.set(0, 1, 0);
   cam.lookAt(aim);
-  cam.fov = wide ? (360 * Math.atan((Math.tan((23 * Math.PI) / 180) * framing) / distance)) / Math.PI : 46;
+  cam.fov =
+    distance < framing
+      ? (360 * Math.atan((Math.tan((23 * Math.PI) / 180) * framing) / distance)) / Math.PI
+      : 46;
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
   key.visible = true;

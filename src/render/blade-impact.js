@@ -2,23 +2,26 @@
 // surface at contact and travel independently. Keep both in two fixed
 // buffers so swarms don't spawn meshes or compile shaders during a hit.
 import * as T from "three";
+import { collarPosition } from "../characters/collar.mjs";
 import { V, clamp, random, smooth, sat } from "../shared.mjs";
 
+const segments = 10;
 function streaks(parent, glow) {
-  const capacity = 100;
+  // Two simultaneous impacts. Per impact, reserve three bands per
+  // blade plus room for the spark fan and eight two-layer rays.
+  const capacity = glow ? 2 * (6 * segments + 58) : 48;
   const geo = new T.BufferGeometry();
   const pos = new T.BufferAttribute(new Float32Array(capacity * 12), 3).setUsage(T.DynamicDrawUsage);
   const color = new T.BufferAttribute(new Float32Array(capacity * 16), 4).setUsage(T.DynamicDrawUsage);
-  const indices = [],
-    uv = [];
+  const indices = [];
+  const uv = new T.BufferAttribute(new Float32Array(capacity * 8), 2).setUsage(T.DynamicDrawUsage);
   for (let i = 0; i < capacity; i++) {
     const n = i * 4;
     indices.push(n, n + 1, n + 2, n + 2, n + 1, n + 3);
-    uv.push(-1, -1, -1, 1, 1, -1, 1, 1);
   }
   geo.setAttribute("position", pos);
   geo.setAttribute("ink", color);
-  geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  geo.setAttribute("uv", uv);
   geo.setIndex(indices);
   const mat = new T.ShaderMaterial({
     transparent: true,
@@ -53,7 +56,50 @@ function streaks(parent, glow) {
   const side = new V(),
     eye = new V();
   let n = 0;
+  const track = Array.from({ length: segments + 1 }, () => ({ center: new V(), side: new V() }));
+  const bend = new V(),
+    tangent = new V();
+  function band(rgb, alpha, width) {
+    for (let i = 0; i < segments; i++) {
+      for (let j = i; j <= i + 1; j++) {
+        const { center, side } = track[j];
+        const u = (2 * j) / segments - 1;
+        const w = width * (1 - u * u * 0.83);
+        for (let s = -1; s <= 1; s += 2) {
+          pos.setXYZ(n, center.x + s * w * side.x, center.y + s * w * side.y, center.z + s * w * side.z);
+          uv.setXY(n, u, s);
+          color.setXYZW(n, rgb[0], rgb[1], rgb[2], alpha);
+          n++;
+        }
+      }
+    }
+  }
   return {
+    // Sweep toward the edge of the skin and taper off in the wrist's
+    // plane. Adjacent quads share the same center, tangent and UV at
+    // their join, so a pause never reveals a chain of individual dots.
+    sweep(cam, at, along, outward, across, span, width, power, fade, reverse, hard) {
+      if (fade <= 0.008 || n + segments * 12 > capacity * 4) return;
+      bend
+        .copy(outward)
+        .multiplyScalar(-0.24)
+        .addScaledVector(across, reverse ? 0.245 : -0.22);
+      for (let i = 0; i <= segments; i++) {
+        const t = (2 * i) / segments - 1,
+          { center, side } = track[i];
+        center
+          .copy(at)
+          .addScaledVector(along, t * span)
+          .addScaledVector(bend, span * t * t);
+        tangent.copy(along).addScaledVector(bend, 2 * t);
+        side.crossVectors(tangent, eye.subVectors(cam.position, center)).normalize();
+        if (i && side.dot(track[i - 1].side) < 0) side.negate();
+      }
+      const w = width * (0.66 + 0.34 * power) * (reverse ? 0.81 : 1);
+      band(hard ? ice : fire, fade * 0.82, w * 0.414 * fade);
+      band(hard ? steel : flare, fade * 1.23, w * 0.13);
+      band(white, fade * 1.35, w * 0.046);
+    },
     line(cam, at, along, length, width, rgb, alpha) {
       if (alpha <= 0.008 || n === capacity * 4) return;
       side.crossVectors(along, eye.subVectors(cam.position, at)).normalize();
@@ -65,6 +111,7 @@ function streaks(parent, glow) {
             at.y + a * along.y + s * side.y,
             at.z + a * along.z + s * side.z,
           );
+          uv.setXY(n, a < 0 ? -1 : 1, s < 0 ? -1 : 1);
           color.setXYZW(n, ...rgb, alpha);
           n++;
         }
@@ -73,12 +120,14 @@ function streaks(parent, glow) {
       mesh.visible = !!n;
       if (!n) return;
       geo.setDrawRange(0, n * 1.5);
-      pos.needsUpdate = color.needsUpdate = true;
+      pos.needsUpdate = color.needsUpdate = uv.needsUpdate = true;
       n = 0;
     },
   };
 }
 
+const ice = [0.14, 0.48, 1.15],
+  steel = [1.67, 2.18, 2.95];
 const flare = [3.8, 1.56, 0.54],
   fire = [1.8, 0.238, 0.023],
   white = [4, 3.85, 2.37];
@@ -137,29 +186,30 @@ export function bladeImpact(scene) {
         life: (light ? 0.14 : 0.27) + 0.23 * seed(),
       });
     }
-    // The nape alone gets a short radial flare. Its rays point along
-    // the back of the neck and disperse well before the scout rolls out.
+    // Scatter the glints along the two cutting edges. A round flash
+    // as wide as the neck can hide both wrists during hit-stop.
     const rays = [];
     if (cut.zone === 0)
-      for (let j = 0; j < 12; j++) {
-        const angle = ((j + 0.68 * seed()) * Math.PI) / 6;
+      for (let j = 0; j < 8; j++) {
+        const angle = (j % 2) * Math.PI + (seed() - 0.5) * 1.04 + (j % 4 < 2 ? 0 : 0.21);
         rays.push({
+          second: !!cut.second && j % 4 >= 2,
           x: Math.cos(angle),
           y: Math.sin(angle),
           z: 0.16 + 0.51 * seed(),
-          length: (j % 3 === 0 ? 2.16 : 1.02) + seed() * 1.48,
-          delay: 0.018 * seed(),
-          size: 0.027 + 0.067 * seed(),
+          length: (j < 2 ? 1.26 : 0.56) + seed() * 0.83,
+          delay: 0.013 * seed(),
+          size: 0.017 + 0.029 * seed(),
         });
       }
     if (active.length >= 2) active.shift();
-    active.push({ cut, bone, points, rays, start: k.time, width });
+    active.push({ cut, bone, model: source.model, points, rays, start: k.time, width });
   }
 
   function draw(g, cam, reduced) {
     const amount = reduced ? 0.42 : 1;
     for (let i = active.length - 1; i >= 0; i--) {
-      const { cut, bone, points, rays, start, width } = active[i];
+      const { cut, bone, model, points, rays, start, width } = active[i];
       // A little motion continues through hit stop. The world-space wake
       // still holds still on pause and during a paused inspection replay.
       const age = Math.max(0, 0.57 * (g.time - cut.time) + 0.43 * (g.total - start));
@@ -167,42 +217,42 @@ export function bladeImpact(scene) {
         active.splice(i, 1);
         continue;
       }
-      const tail = cut.move === "crosscut" ? 0.37 : 0.182;
+      const tail = cut.move === "crosscut" ? 0.37 : cut.zone ? 0.182 : 0.125;
       const fade = 1 - smooth(age / tail);
       if (fade > 0) {
         edge.copy(cut.edge).transformDirection(bone.matrixWorld);
         normal.copy(cut.normal).transformDirection(bone.matrixWorld);
         across.crossVectors(edge, normal);
         const u = smooth((age + 0.037) / 0.129);
-        crossing
-          .copy(cut.center)
-          .sub(bone.userData.ref)
-          .applyMatrix4(bone.matrixWorld)
-          .addScaledVector(normal, width * 0.26);
+        if (cut.skin) collarPosition(model, cut.skin, crossing);
+        else crossing.copy(cut.center).sub(bone.userData.ref).applyMatrix4(bone.matrixWorld);
+        crossing.addScaledVector(normal, width * 0.26);
         at.copy(crossing)
           .addScaledVector(across, cut.offset * cut.extent)
           .addScaledVector(edge, (u - 0.34) * width);
-        const span = width * (1.61 + 1.78 * u) * (cut.zone ? 0.79 : 1.09);
-        const opacity = amount * fade;
-        hot.line(cam, at, edge, span, 0.43 * width * fade, fire, opacity * 0.95);
-        hot.line(cam, at, edge, span * 0.965, 0.129 * width, flare, opacity * 1.53);
-        hot.line(cam, at, edge, span * 0.946, 0.047 * width, white, opacity * 1.43);
-        if (!reduced && rays.length && age < 0.155) {
+        const span = width * (1.61 + 1.78 * u) * (cut.zone ? 0.79 : 0.87);
+        const opacity = amount * fade * (cut.zone || cut.move === "crosscut" ? 1 : 0.72);
+        hot.sweep(cam, at, edge, normal, across, span, width, cut.force, opacity, false, cut.hard);
+        if (cut.second) {
+          other.copy(cut.second).transformDirection(bone.matrixWorld);
+          fork.crossVectors(other, normal);
+        }
+        if (!reduced && rays.length && age < 0.114) {
           flareBase.copy(crossing).addScaledVector(normal, 0.087 * width);
           for (const r of rays) {
             const t = age - r.delay;
             if (t <= 0) continue;
-            const u = smooth(t / 0.067);
-            const burn = (1 - smooth((t - 0.032) / 0.102)) * (0.31 + 0.69 * smooth(t / 0.026));
+            const u = smooth(t / 0.05);
+            const burn = (1 - smooth((t - 0.021) / 0.076)) * (0.31 + 0.69 * smooth(t / 0.026));
             const length = width * r.length * (0.32 + u * 0.68);
             ray
-              .copy(edge)
+              .copy(r.second ? other : edge)
               .multiplyScalar(r.x)
-              .addScaledVector(across, r.y)
+              .addScaledVector(r.second ? fork : across, r.y)
               .addScaledVector(normal, r.z)
               .normalize();
             tip.copy(flareBase).addScaledVector(ray, length * (0.26 + t * 4.6));
-            hot.line(cam, tip, ray, length * 0.59, r.size * width * 2.7, fire, burn * 0.81);
+            hot.line(cam, tip, ray, length * 0.59, r.size * width * 2.7, cut.hard ? ice : fire, burn * 0.79);
             hot.line(cam, tip, ray, length * 0.52, r.size * width * 0.79, white, burn * 1.45);
           }
         }
@@ -211,15 +261,23 @@ export function bladeImpact(scene) {
         // During the contact hold the effect clock moves at 43% speed.
         if (cut.second && age > 0.007) {
           const travel = smooth((age - 0.007) / 0.054);
-          other.copy(cut.second).transformDirection(bone.matrixWorld);
-          fork.crossVectors(other, normal);
           crossing
             .addScaledVector(fork, cut.secondOffset * cut.extent)
             .addScaledVector(other, (travel - 0.45) * width * 0.73);
-          const acrossSpan = width * (1.14 + 1.91 * travel) * (cut.zone ? 0.83 : 1);
-          hot.line(cam, crossing, other, acrossSpan, 0.35 * width * fade, fire, opacity * 0.91);
-          hot.line(cam, crossing, other, acrossSpan * 0.96, 0.086 * width, flare, opacity * 1.36);
-          hot.line(cam, crossing, other, acrossSpan * 0.93, 0.034 * width, white, opacity * 1.32);
+          const acrossSpan = width * (1.14 + 1.91 * travel) * (cut.zone ? 0.83 : 0.84);
+          hot.sweep(
+            cam,
+            crossing,
+            other,
+            normal,
+            fork,
+            acrossSpan,
+            width,
+            cut.force,
+            opacity,
+            true,
+            cut.hard,
+          );
         }
         if (!reduced) {
           at.addScaledVector(across, 0.106 * width).addScaledVector(edge, -0.16 * span);

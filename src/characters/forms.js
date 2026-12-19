@@ -1,14 +1,21 @@
+import { scoutBoot } from "./scout-boot.mjs";
 import { swarmBody } from "./swarm-body.js";
+import { scoutFitting, coatWeights } from "./scout-fitting.mjs";
+import { scoutGlove } from "./scout-glove.mjs";
 import { eyelids, mikasaHead } from "./mikasa.js";
 import { swarmHead } from "./swarm-head.js";
 import { streetMaterial } from "./swarm-skin.js";
 import { groom } from "./groom.js";
-import { talons, fangs } from "./talons.js";
-import { joinGrip } from "./palm.js";
+import { titanHinges } from "./titan-hinges.mjs";
+import { armProfile, armSkin } from "./arm-skin.mjs";
+import { bossHead, iris } from "./boss-head.js";
+import { talons } from "./talons.js";
+import { chain, joinGrip } from "./palm.js";
 import { fist } from "./fists.js";
 import { bareFoot } from "./feet.js";
 import { rig } from "../animation/rig.mjs";
-import { throwingDigits } from "../animation/boulder.mjs";
+import { pointsWithIndex } from "../animation/digits.mjs";
+import { throwingHand } from "./throwing-hand.js";
 import * as T from "three";
 import { pi, tau, clamp, lerp, smooth, sat, random } from "../shared.mjs";
 import { textures, relief } from "../render/assets.js";
@@ -41,13 +48,20 @@ function grain() {
   map.needsUpdate = true;
   return (grainTexture = map);
 }
-function portraitMat(map, faceMap) {
+function portraitMat(map, faceMap, id) {
   const key = map;
   if (atlasMaterial.has(key)) return atlasMaterial.get(key);
   let m = new T.MeshStandardMaterial({ map, roughness: 0.74, metalness: 0.025 });
-  if (map === textures.mikasa) m.userData.eyelid = { value: 0 };
+  if (map === textures.mikasa) {
+    m.userData.partLips = { value: 0 };
+    m.userData.eyelid = { value: 0 };
+    m.userData.gaze = { value: new T.Vector2() };
+  }
   m.onBeforeCompile = (shader) => {
     shader.uniforms.faces = { value: faceMap };
+    Object.assign(shader.uniforms, iris(id, faceMap.image));
+    shader.uniforms.spotEye = m.userData.gaze ?? { value: new T.Vector2() };
+    shader.uniforms.partLips = m.userData.partLips ?? { value: 0 };
     shader.uniforms.closeEye = m.userData.eyelid ?? { value: 0 };
     shader.uniforms.grainMap = { value: grain() };
     shader.uniforms.eyeLight = {
@@ -80,7 +94,8 @@ function portraitMat(map, faceMap) {
       );
     shader.fragmentShader =
       `
- uniform sampler2D faces;uniform float eyeLight;uniform float closeEye;
+ uniform vec4 eyeRegion,eyeReflect;
+ uniform sampler2D faces;uniform float eyeLight;uniform float closeEye;uniform float partLips;uniform vec2 spotEye;
  uniform sampler2D grainMap;
  varying vec3 vRest;
  varying vec3 vAxis;
@@ -93,7 +108,17 @@ function portraitMat(map, faceMap) {
           "#include <map_fragment>",
           `
  vec3 surface=mix(texture2D(map,vMapUv).rgb,texture2D(map,vB.xy).rgb,smoothstep(-.31,.31,-vB.z));
- if(vFace.z>2.5){
+ if(vFace.z>3.5){
+   // Beast's mane runs lengthwise from the crest to the outer
+   // shoulder. Fade fine fibres early at gameplay distances.
+   float x=vFace.x+.56*sin(8.1*vFace.y+vFace.x*.23)+.19*cos(16.8*vFace.y+vFace.x*.39);
+   float thin=1.-smoothstep(.25,1.5,fwidth(x));
+   vec3 fur=texture2D(grainMap,vec2(.014*x,.171*vFace.y+.023*x)).rgb-.5;
+   float strands=.46*sin(2.32*x)+.31*cos(4.98*x)+.23*sin(8.7*x);
+   float gloss=.5+.5*cos(10.1*(vFace.y-.45)+.41*x+fur.x);
+   float strand=max(.09,1.+thin*(.67*strands+.34*cos(.78*x))+dot(fur,vec3(.44,.92,.36)));
+   surface=surface*(.63+.58*strand)+vec3(.019,.009,.005)*gloss*gloss*(.77+thin*.61*strands);
+ }else if(vFace.z>2.5){
    // Cool blue-black cut, with a broad highlight swept along each lock.
    float x=vFace.x+.17*sin(7.*vFace.y+vFace.x*.29);
    float band=1.-smoothstep(.24,1.6,fwidth(x));
@@ -153,12 +178,29 @@ function portraitMat(map, faceMap) {
   float d=dot(spot,spot),power=.72*exp(-d/83.)+.113*exp(-d/355.);
   totalEmissiveRadiance+=power*(eyeLight<1.5?vec3(.09,1.,.51):vec3(1.,.075,.012));
  }
+ if(eyeRegion.w>0.&&vFace.z>.45&&vFace.z<1.5){
+  vec2 spot=vFace.xy-eyeRegion.xy;
+  spot.x-=sign(spot.x)*eyeRegion.z;
+  spot.y*=eyeReflect.w;
+  spot/=eyeRegion.w;
+  float d=length(spot);
+  float rim=(1.-smoothstep(.73,1.06,d))*smoothstep(.17,.4,d);
+  vec2 key=spot+vec2(.24,-.26);
+  float glint=.14*exp(-dot(key,key)/.043);
+  totalEmissiveRadiance+=eyeReflect.rgb*rim+vec3(glint);
+ }
  `,
         )
         .replace(
           "#include <roughnessmap_fragment>",
           `#include <roughnessmap_fragment>
  roughnessFactor=mix(roughnessFactor,.29,hardened);`,
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `// Suppress the skin highlight in the shadow beneath the teeth.
+ if(vShade<.2&&vFace.z>.52) outgoingLight*=mix(vec3(.34,.084,.062),vec3(1.),smoothstep(.04,.2,vShade));
+ #include <opaque_fragment>`,
         )
         .replace(
           "#include <metalnessmap_fragment>",
@@ -208,16 +250,6 @@ function section(rows, y) {
   });
 }
 const bump = (x, y, cx, cy, w, h) => Math.exp(-(((x - cx) / w) ** 2 + ((y - cy) / h) ** 2));
-const skulls = {
-  // atlas radius, eye level, mouth, chin, nose projection and jaw half width
-  attack: [266, 274, 517, 684, 0.41, 0.746],
-  jaw: [289, 302, 449, 592, 0.26, 0.926],
-  beast: [277, 280, 490, 634, 0.44, 0.81],
-  female: [181, 209, 350, 437, 0.34, 0.68],
-  armored: [176, 188, 338, 437, 0.34, 0.84],
-  war: [164, 186, 368, 438, 0.25, 0.85],
-  colossal: [153, 153, 325, 435, 0.42, 0.87],
-};
 const streetGeometry = new Map();
 export function makeFigure(id, slot = 0) {
   const skeleton = rig(id, slot, true),
@@ -237,16 +269,23 @@ export function makeFigure(id, slot = 0) {
     height = p.normal ? null : relief(map),
     portrait = p.normal || rider ? null : relief(faceMap),
     { width: tw, height: th } = map.image;
-  const { front, back, top, bottom, face, head: H } = p;
+  const { front, back, top, bottom, head: H } = p;
   const [chin, neck, shoulder, rib, waist, hip, seat, elbow, wrist, knee, ankle] = p.joints;
   const [S, P, R, W, B, N] = p.body,
     [U, A, E, L, F, Q, D, G] = p.arm,
     [J, K, Y, M, C, X, Z, O] = p.leg;
   const { root, bones: table, sides, ids, scale, list: bones } = skeleton;
   const { hips, spine, chest, neck: throat, head } = table;
+  if (rider) scoutFitting(skeleton);
+  else titanHinges(skeleton);
   // Each silhouette uses the same skeleton as its moving collision targets.
   function bind(geo) {
-    const material = p.normal ? streetMaterial(p, faceMap, grain()) : portraitMat(map, faceMap);
+    // The renderer clones the material to add per-actor effects. Both
+    // copies read this actor's uniform through the shader closure.
+    const streetLids = p.normal ? { value: new T.Vector2() } : null;
+    const material = p.normal
+      ? streetMaterial(p, faceMap, grain(), streetLids)
+      : portraitMat(map, faceMap, id);
     const mesh = new T.SkinnedMesh(geo, material);
     mesh.add(hips);
     mesh.bind(new T.Skeleton(bones));
@@ -255,7 +294,7 @@ export function makeFigure(id, slot = 0) {
     mesh.frustumCulled = false;
     root.add(mesh);
     root.scale.setScalar(p.height / 1.8);
-    return { id, root, bones: table, sides, mesh, scale, profile: p, headH: H * scale };
+    return { id, root, bones: table, sides, mesh, scale, profile: p, headH: H * scale, streetLids };
   }
   if (p.normal && streetGeometry.has(p)) return bind(streetGeometry.get(p));
   const vertices = [],
@@ -272,7 +311,7 @@ export function makeFigure(id, slot = 0) {
     uv.push(fx / tw, 1 - fy / th);
     rear.push(bx / tw, 1 - by / th, c);
     // Portrait weights in [0,1] sample the portrait atlas. Negative
-    // weights mark hardening and 2 stores lock coordinates.
+    // weights mark hardening and higher values select hair materials.
     if (blend < 0 || blend > 1) port.push(fa, fb, blend);
     else port.push(fa / faceMap.image.width, 1 - fb / faceMap.image.height, blend);
     ao.push(sh);
@@ -281,15 +320,14 @@ export function makeFigure(id, slot = 0) {
     weights.push((1 - t) * (1 - share), t * (1 - share), share, 0);
     return n;
   };
-  function chain(y, links) {
-    for (let i = 1; i < links.length; i++) {
-      let [j, mid, spread] = links[i];
-      if (y < mid + spread) return [links[i - 1][0], j, smooth((y - mid + spread) / (2 * spread))];
-    }
-    return [links.at(-1)[0]];
-  }
   function sweep(n, m, rows, sample, join = false, hole = null) {
-    if (Array.isArray(join)) return joinGrip(indices, n, m, sample, join, hole);
+    if (Array.isArray(join)) {
+      if (!p.normal) return joinGrip(indices, n, m, sample, join, hole);
+      // The street rig emits the sleeves alongside the torso. Match
+      // their existing end rings even after the head and legs are built.
+      const palm = (_, u, c, t) => sample(section(rows, rows.at(-1)[0] * t), u, c);
+      return joinGrip(indices, join.length, 10, palm, join);
+    }
     if (p.normal) {
       // A crowd can occupy the same frame. Keep the face profile and hands,
       // and use fewer sections on broad regions of the body.
@@ -334,8 +372,7 @@ export function makeFigure(id, slot = 0) {
     fibreV = 0,
   ) {
     if (p.normal) {
-      push(x, y, z, 0, 0, 0, 0, c, 0, 0, 0, shadow, attach);
-      return;
+      return push(x, y, z, 0, 0, 0, 0, c, 0, 0, 0, shadow, attach);
     }
     if (rider && ty < 178) {
       // Neck between the jaw and scarf. Never project a second face here.
@@ -351,9 +388,10 @@ export function makeFigure(id, slot = 0) {
     let d = clamp((l - 0.38) * 6, -2.5, 3) * detail;
     return push(x, y, z + c * d, fx, ty, bx, by, c, fibreU, fibreV, -crystal, shadow, attach);
   }
+  let cuffs, shoulderNormals;
   if (p.normal) {
     const emit = ({ x, y, z, shade, bones }) => push(x, y, z, 0, 0, 0, 0, 0, 0, 0, 0, shade, bones);
-    swarmBody({ p, table, sides, chain, section, indices, emit });
+    ({ cuffs, shoulderNormals } = swarmBody({ p, table, sides, chain, section, indices, emit }));
   } else {
     let bodyChain = [
       [throat],
@@ -400,6 +438,17 @@ export function makeFigure(id, slot = 0) {
       let x = w * u,
         s = Math.abs(x),
         v = c * d + z;
+      // Pull the throat beneath the chin so that an opening jaw can
+      // rotate behind the teeth. The first neck ring sits under the skull.
+      if (id === "colossal" || id === "armored" || id === "war") {
+        const inset = 1 - smooth((y - chin + H * 0.85) / (H * 0.58));
+        x *= 1 - 0.27 * inset;
+        v += inset * (0.24 * H - c * d * 0.38);
+        if (id === "colossal" && c > 0) {
+          const throat = 1 - smooth((y - chin - H * 0.23) / (H * 0.9));
+          v -= 0.47 * N * c * c * throat;
+        }
+      }
       let zone = (y - rib) / (hip - rib);
       if (c > 0) {
         let breast = (rider ? 12 : 16) * bump(s, y, P * 0.48, pec + 6, P * 0.42, (rib - shoulder) * 0.45);
@@ -438,15 +487,26 @@ export function makeFigure(id, slot = 0) {
       }
       if (y < shoulder) tx *= ape ? 0.88 : 0.91;
       if (y < neck && rider) tx *= 0.86;
+      // Project throat or fur under the mobile skull. Sampling the
+      // portrait on the body here leaves a second fixed row of teeth.
+      let skinY = y;
+      if (!rider && !cat && y < (ape ? 151 : neck + H * 0.46)) {
+        const low = ape ? 151 : neck + H * 0.46;
+        const high = ape ? 60 : chin - H * 0.85;
+        const occlusion = (low - y) / (low - high);
+        const mask = smooth((c + 0.21) / 0.72);
+        skinY += (ape ? 49 : chin + 3 - high) * occlusion * mask;
+        sh *= 1 - occlusion * 0.46 * mask;
+      }
       bodyPoint(
         x,
         y,
         v,
         c,
-        chain(y, bodyChain),
+        rider ? coatWeights(table, p, chain(y, bodyChain), x, y, c) : chain(y, bodyChain),
         sh,
         tx,
-        Math.min(seat - 7, cat ? Math.max(277, y) : y),
+        Math.min(seat - 7, cat ? Math.max(277, skinY) : skinY),
         rider ? 1.27 : 1.52,
       );
     });
@@ -459,96 +519,14 @@ export function makeFigure(id, slot = 0) {
   } else if (rider) {
     mikasaHead({ p, sweep, push, bones: table });
   } else {
-    const faceData = skulls[id];
-    const [fw, eyes, mouth, gy, pr, jaw] = faceData;
-    const topH = top + 2;
-    const headRows = [
-      [topH, 1, 1, -H * 0.13],
-      [top + 0.05 * ht, 0.49, 0.63, -0.12],
-      [top + 0.14 * ht, 0.79, 0.966, -0.106],
-      [top + 0.28 * ht, 0.97, 1.16, -0.066],
-      [top + 0.4 * ht, 1, 1.14, 0.02],
-      [top + 0.53 * ht, 0.958, 1.085, 0.085],
-      [top + 0.61 * ht, 0.941, 0.985, 0.18],
-      [top + 0.72 * ht, 0.865, 0.865, 0.275],
-      [top + 0.835 * ht, jaw, 0.713, 0.423],
-      [top + 0.939 * ht, jaw * 0.66, 0.505, 0.56],
-      [chin - 1, 0.274, 0.296, 0.676],
-      [chin + 1, 0.04, 0.04, 0.7],
-    ].map(([y, w, d, z], i) => [y, i ? w * H : 0.002, i ? d * H : 0.002, i ? z * H : z]);
-    sweep(88, 74, headRows, ([y, w, d, z], u, c, t) => {
-      let x = u * w,
-        v = z + c * d,
-        q = x / H,
-        xa = Math.abs(q);
-      let eye = cat ? 0.615 : face === 7 ? 0.49 : 0.53,
-        mt = cat ? 0.824 : 0.805;
-      let ty =
-        t < eye
-          ? lerp(10, eyes, t / eye)
-          : t < mt
-            ? lerp(eyes, mouth, (t - eye) / (mt - eye))
-            : lerp(mouth, gy, (t - mt) / (1 - mt));
-      if (cat && t < eye) ty = t < 0.42 ? lerp(16, 103, t / 0.42) : lerp(103, 302, (t - 0.42) / (eye - 0.42));
-      let px = updated ? [400, 1086, 1811][p.revised] + q * fw : ((face % 4) + 0.5) * 443.5 + q * fw,
-        py = updated ? ty : Math.floor(face / 4) * 443.5 + ty;
-      let sc = Math.max(0, c);
-      let nose = pr * 0.78 * bump(q, t, 0, 0.657, 0.176, 0.084) + 0.135 * bump(q, t, 0, 0.561, 0.135, 0.118);
-      let brow = 0.085 * bump(xa, t, 0.4, 0.46, 0.367, 0.044);
-      let socket = -0.087 * bump(xa, t, 0.388, eye, 0.21, 0.052);
-      let cheek = 0.114 * bump(xa, t, 0.53, 0.622, 0.26, 0.06);
-      let lips = 0.093 * bump(q, t, 0, mt, 0.47, 0.05) - 0.048 * bump(q, t, 0, mt, 0.45, 0.009);
-      let mandible = 0.11 * bump(q, t, 0, 0.93, 0.42, 0.052);
-      if (cat || ape) lips += (cat ? 0.054 : 0.139) * bump(q, t, 0, 0.75, 0.75, 0.154);
-      v += sc * H * (nose + brow + socket + cheek + lips + mandible);
-      let blend = smooth((c - 0.07) / 0.53) * smooth((t - 0.065) / 0.214);
-      if (face === 7 || face === 6) blend *= smooth((t - 0.18) / 0.14);
-      if (cat) blend = smooth((c + 0.06) / 0.44) * smooth((t - 0.29) / 0.122);
-      let depth = blend ? portrait(px, py) : height(front + x * 0.93, y);
-      v += sc * (depth - 0.4) * 3.2;
-      if (id === "war") {
-        // Keep the flutes pronounced when the player sees the lower mask edge-on.
-        let bars = smooth((t - 0.708) * 28) * smooth((1 - t) * 19) * smooth((c - 0.31) * 5);
-        v += bars * 2.2 * (depth - 0.27);
-      }
-      if (ape) v += H * 0.52;
-      let link = [head],
-        shade = 1.01;
-      if (cat) {
-        const hinge = smooth((c - 0.075) / 0.54);
-        let bite = smooth((t - 0.806) * 29);
-        link = [head, table.mandible, hinge * bite];
-        let interior = smooth((t - 0.788) * 38) * smooth((0.863 - t) * 41) * hinge;
-        v -= interior * 35;
-        shade *= 1 - interior * 0.995;
-        if (interior > 0.28) {
-          px = 945 + x * 0.11;
-          py = 305;
-        }
-      }
-      push(
-        x,
-        y,
-        v,
-        height.inset(front + x * 0.934, y, front),
-        y,
-        height.inset(back - x * 0.91, y, back),
-        y,
-        c,
-        px,
-        py,
-        blend,
-        shade,
-        link,
-      );
-    });
-    if (cat) fangs({ sweep, push, head, mandible: table.mandible });
+    bossHead({ id, p, table, height, portrait, section, sweep, push });
   }
-  for (let { s, arm, fore, hand, thigh, shin, foot, toes, fingers } of sides) {
+  for (const side of sides) {
+    const { s, arm, fore, hand, thigh, shin, foot, toes, fingers, claws } = side;
     if (!p.normal) {
       let armChain = [
-        [chest],
-        [arm, shoulder - A * 0.94, A * 0.9],
+        [rider ? table["scapula" + s] : chest],
+        [arm, shoulder - A * (rider ? 0.16 : 0.94), A * (rider ? 1.04 : 0.9)],
         [fore, elbow, L * 1.05],
         [hand, cat ? wrist - 0.81 * G : wrist, cat ? 1.13 * G : G],
       ];
@@ -569,7 +547,7 @@ export function makeFigure(id, slot = 0) {
         [lerp(elbow, wrist, 0.7), lerp(F, D, 0.54), lerp(Q, G, 0.56), lerp(Q, G, 0.51), 4],
         [wrist - G * 0.52, D - G * 0.077, G * 1.08, G * 1.21, 4],
         [wrist, D, G, G * 1.11, 5],
-        ...(rider || cat || ape
+        ...(rider || cat
           ? [
               [wrist + G * 0.53, D, G * 0.79, G * 0.87, 6],
               [wrist + G * 0.78, D, 2, 2, 6],
@@ -578,7 +556,8 @@ export function makeFigure(id, slot = 0) {
       ];
       for (let i = 1; i < rows.length; i++) rows[i][0] = Math.max(rows[i][0], rows[i - 1][0] + 0.5);
       const flex = id === "attack" ? 1 : id === "female" ? 0.6 : id === "war" || cat ? 0.47 : 0;
-      sweep(36, id === "attack" ? 113 : 59, rows, ([y, x, w, d, z], u, c) => {
+      const surface = !rider && armProfile(id, shoulder, elbow, wrist);
+      const paintArm = ([y, x, w, d, z], u, c, capOnly = false) => {
         const restWidth = w;
         if (flex) {
           // Keep the cap round when the upper arm rises. Offset the
@@ -617,22 +596,28 @@ export function makeFigure(id, slot = 0) {
         }
         let tx = s * x + u * w * (rider ? 0.87 : 0.88) * r;
         let ty = y;
-        if (!rider) {
+        if (surface) {
           // The top of a rounded deltoid must sample the full painted cap, not
           // a narrow row. Arc length also distributes pixels around the sides.
           const cap = smooth((shoulder + 0.29 * A - y) / (A * 1.12));
           const ring = (2 * Math.asin(clamp(u, -1, 1))) / pi;
           const circum = u * 0.51 + ring * 0.49;
-          tx = s * x + circum * restWidth * 0.913 * r;
+          const form = surface(y, s * u, c, s * circum);
+          w *= form.shape;
+          d *= form.shape;
+          sh *= form.shade;
+          tx = s * x + (circum * 0.913 * r + s * form.uv) * restWidth;
           tx = lerp(tx, s * U * 0.934 + circum * restWidth * 0.78, cap);
-          ty = y + cap * A * ((ape ? 0.39 : 0.201) + u * s * 0.107 + Math.abs(c) * 0.049);
+          ty = y + cap * A * ((ape ? 0.39 : 0.201) + u * s * 0.107 + Math.abs(c) * 0.049) + A * form.shear;
         }
         bodyPoint(
           x * s + u * w,
           y - lifted,
           z + c * (d + biceps * 4),
           c,
-          chain(y, armChain),
+          capOnly
+            ? [side.deltoid]
+            : armSkin(chain(y, armChain), side, (y - shoulder) / len, (y - elbow) / L, c),
           sh,
           tx,
           ty,
@@ -641,10 +626,26 @@ export function makeFigure(id, slot = 0) {
           s * x,
           plate,
         );
-      });
+      };
+      if (side.deltoid) {
+        // Cap the rotating humeral head with a separate shoulder muscle.
+        // It shares the arm's painted attachment, plates and UV projection.
+        const shoulderPad = [
+          [shoulder - A * 1.025, U * 0.94, 0.001, 0.001, 0],
+          [shoulder - A * 0.81, U * 0.97, A * 0.69, A * 0.66, 0],
+          [shoulder - A * 0.42, U, A * 0.985, A, 0],
+          [shoulder, U, A * 1.03, A * 1.09, 0],
+          [shoulder + A * 0.43, U, A * 0.91, A, 0],
+          [shoulder + A * 0.76, U, A * 0.62, A * 0.7, 0],
+          [shoulder + A * 0.98, U, 0.001, 0.001, 0],
+        ];
+        sweep(26, 16, shoulderPad, (row, u, c) => paintArm(row, u, c, true));
+      }
+      sweep(36, id === "attack" || id === "armored" ? 113 : 59, rows, (row, u, c) => paintArm(row, u, c));
     }
-    if (cat) talons({ s, hand, foot, toes, wrist, ankle, D, Z, push, sweep, bodyPoint });
-    else if (!rider && !ape && !p.normal) {
+    if (cat) talons({ s, hand, foot, toes, claws, wrist, ankle, D, Z, push, sweep, bodyPoint });
+    else if (rider) scoutGlove(sides[s === 1 ? 1 : 0], scale, D, wrist, sweep, bodyPoint);
+    else if (!ape || s < 0) {
       fist({
         s,
         hand,
@@ -656,219 +657,22 @@ export function makeFigure(id, slot = 0) {
         G,
         bodyPoint,
         sweep,
+        cuff: cuffs?.get(hand),
+        pointing: pointsWithIndex(p, s),
         wristStart: vertices.length / 3 - 36,
       });
-    } else {
-      let h = p.hand;
-      const palm = [
-        [wrist - G * 0.36, D, G * 0.8, G * 1.06, 5],
-        [wrist + G * 0.12, D, G * 1.06, G * 1.29, 6],
-        [wrist + h * 0.99, D + h * 0.11, h * 0.85, h * 1.1, 6],
-        [wrist + h * 1.44, D + h * 0.18, h * 0.82, h * 1.13, 6],
-        [wrist + h * 1.82, D + h * 0.23, h * 0.35, h * 0.79, 6],
-        [wrist + h * 1.9, D + h * 0.23, 1, 1, 6],
-      ];
-      sweep(28, 20, palm, ([y, x, w, d, z], u, c) => {
-        let tx = D + (x - D) * (ape ? -0.96 : 0.45) + u * w * s * 0.65;
-        const grip = ape && s === 1;
-        const t = (y - wrist) / h;
-        if (grip) {
-          // Carry the tendons along the back of the hand into the first
-          // joint and scallop the webbing between neighboring fingers.
-          const knuckles = Math.sin((c * d * Math.PI) / (0.604 * h)) ** 2;
-          const back = smooth(u) * smooth(t);
-          x -= h * back * (0.43 - 0.071 * knuckles);
-          y += h * (knuckles - 0.42) * 0.09 * smooth(t - 0.6);
-          tx = D - h * (0.31 + 0.37 * t + c * 0.46);
-        }
-        bodyPoint(
-          s * x + u * w,
-          y,
-          z + c * d,
-          c,
-          [hand],
-          grip ? 0.94 + 0.095 * u : 0.94,
-          tx * s,
-          grip ? wrist + h * (0.31 + 0.59 * t) : Math.min(wrist + 1.3 * h, y),
-          1,
-          0,
-          s * D,
-        );
+    } else
+      throwingHand({
+        hand,
+        fingers,
+        h: p.hand,
+        D,
+        wrist,
+        G,
+        bodyPoint,
+        sweep,
+        wristStart: vertices.length / 3 - 36,
       });
-      function digit(j, t) {
-        const d = fingers[j < 0 ? 4 : j];
-        if (!d) return [hand];
-        if (t < 0.23 || d.thumb) return [hand, d.knuckle, smooth(t / 0.23)];
-        return [d.knuckle, d.tip, smooth((t - 0.38) / 0.24)];
-      }
-      const tight = p.normal && (p.gait === "Pout" || (p.gait === "Waddle" && s < 0));
-      if (ape && s === 1) {
-        for (const [j, { links }] of fingers.entries()) {
-          const { base, width, length, joints, thumb } = throwingDigits[j];
-          const chainLinks = [[hand], ...links.map((bone, i) => [bone, joints[i].offset, width * 1.19])];
-          // Rounded pads with a slight swelling over each knuckle. The
-          // first ring is buried in the palm, even at full opposition.
-          sweep(20, 39, [[-width * 0.77], [length]], ([at], u, c, t) => {
-            const crease = Math.min(...joints.map(({ offset }) => Math.abs(at - offset)));
-            const joint = Math.exp(-((crease / (width * 0.68)) ** 2));
-            const fold = Math.exp(-(((crease - width * 0.56) / (width * 0.18)) ** 2));
-            const cap = Math.sqrt(1 - smooth((at - length + width * 0.8) / (width * 0.8)));
-            const pad = 0.096 * Math.sin(3 * pi * t) ** 2;
-            const nail = smooth((u - 0.58) * 3.3) * smooth((t - 0.823) / 0.047) * smooth((1 - t) / 0.051);
-            const radius = h * width * (1 - 0.218 * t + 0.178 * joint - 0.047 * fold + pad) * cap;
-            bodyPoint(
-              D + base.x * h + radius * (u + 0.087 * nail + 0.103 * joint),
-              wrist + (at - base.y) * h,
-              3 + base.z * h + radius * c,
-              c,
-              chain(at, chainLinks),
-              (0.94 + 0.13 * u - 0.19 * fold + 0.4 * nail) * (0.87 + 0.13 * smooth(t * 6)),
-              D - h * (0.33 + 0.14 * j + 0.38 * t) + u * radius * 0.89,
-              wrist + h * (0.65 + t * (thumb ? 0.83 : 1.18)),
-              0.32 * cap,
-              0,
-              D,
-            );
-          });
-        }
-      } else if (tight) {
-        // The knuckles turn under the palm. Use an arc frame for the bent fingers
-        // to avoid flattening them where they turn back toward the wrist.
-        for (let j = 0; j < 4; j++) {
-          const rz = (1.5 - j) * h * 0.537;
-          let radius = [0.673, 0.707, 0.666, 0.562][j];
-          sweep(13, 23, [[0], [1]], (_, u, c, t) => {
-            const q = t * pi * 1.048,
-              r = h * (0.287 + 0.036 * Math.cos(t * 5 * pi)) * (1 - 0.937 * smooth((t - 0.79) / 0.21));
-            const reach = h * radius;
-            let dx = (D + h * 0.666 - reach * (1 - Math.cos(q))) * s + r * u * Math.cos(q);
-            let y = wrist + h * (1.29 - 0.044 * j) + (reach + r * s * u) * Math.sin(q);
-            let z = 6 + rz + c * r;
-            bodyPoint(
-              dx,
-              y,
-              z,
-              c,
-              digit(j, t),
-              (0.87 + 0.11 * Math.cos(0.45 * j)) * (1 - 0.53 * c ** 4),
-              s * (D + h * 0.18) + r * u,
-              wrist + h * (0.7 + 0.23 * t) + r * c,
-              0.2,
-              0,
-              s * D,
-            );
-          });
-        }
-        sweep(15, 20, [[0], [1]], (_, u, c, t) => {
-          let r = h * 0.393 * (1 - 0.28 * t) * (1 - 0.96 * smooth((t - 0.74) / 0.26));
-          let x = s * (D - h * (0.099 + 1.01 * Math.sin(pi * t * 0.582))) + r * u;
-          let y = wrist + h * (0.57 + 1.031 * smooth(t)) + r * c;
-          let z = 6 + h * (0.814 + 0.33 * Math.sin(t * pi) - 0.986 * t);
-          bodyPoint(
-            x,
-            y,
-            z,
-            0.5,
-            digit(4, t),
-            1,
-            s * (D + h * 0.09) + r * u,
-            wrist + h * 0.89 + r * c,
-            0.28,
-            0,
-            s * D,
-          );
-        });
-      } else {
-        // The four fingers arc towards the palm. The opposable thumb has its own saddle.
-        const point = p.gait === "Prance" || (p.gait === "Waddle" && s > 0);
-        for (let j = -1; j < 4; j++) {
-          if (point && j < 0) {
-            // The raised thumb goes across the palm, so rotate its section
-            // with the knuckle instead of extruding it along the other digits.
-            sweep(26, 35, [[0], [1]], (_, u, c, t) => {
-              const radius =
-                h *
-                (0.409 - 0.145 * t + 0.025 * Math.cos(t * pi * 4)) *
-                Math.sqrt(1 - smooth((t - 0.808) / 0.192));
-              const x = s * (D - h * (0.163 + 0.365 * t)) + u * radius;
-              const y = wrist + h * (0.682 + 1.024 * t) - c * radius * 0.793;
-              const z = 6 + h * (0.636 + 1.424 * t - 0.126 * Math.sin(pi * t)) + c * radius * 0.609;
-              bodyPoint(x, y, z, c, digit(j, t), 0.87 + 0.105 * t);
-            });
-            continue;
-          }
-          let thumb = j < 0,
-            rz = thumb ? h * 0.37 : (1.46 - j) * h * 0.524;
-          let long = ape
-              ? thumb
-                ? 2.29
-                : [3.69, 4.08, 3.83, 3.22][j]
-              : thumb
-                ? 1.56
-                : rider
-                  ? 0.92
-                  : [1.86, 2.09, 1.97, 1.55][j],
-            base = thumb ? 0.43 : 1.3;
-          let rad = h * (ape ? 1.145 : 1) * (thumb ? 0.39 : j === 3 ? 0.251 : 0.29);
-          sweep(
-            point ? 24 : 10,
-            point ? 29 : 14,
-            [
-              [0, 1],
-              [1, 1],
-            ],
-            (_, u, c, t) => {
-              let q = smooth(t),
-                d = rad * (1 - 0.37 * q + 0.104 * Math.cos(4 * pi * t)) * (0.04 + 0.96 * smooth((1 - t) * 6));
-              let curl = ape
-                ? thumb
-                  ? 0.24 + t * 1.12
-                  : 0.15 + t * t * 0.54
-                : thumb
-                  ? 0.17 + q * 0.86
-                  : (rider ? 0.87 : 1.26) * q ** 1.72;
-              if (p.normal) {
-                if (point) {
-                  curl = j === 0 ? 0.075 * q : 1.21 * smooth(t * 1.49);
-                  d =
-                    rad *
-                    (1 - 0.154 * q + 0.074 * Math.cos(4 * pi * t)) *
-                    Math.sqrt(1 - smooth((t - 0.853) / 0.147));
-                } else curl = thumb ? 0.114 + q * 0.73 : (0.44 + 0.132 * j) * q;
-              }
-              let x =
-                s * (D + h * (thumb ? -0.18 : 0.31) - h * curl + (ape && !thumb ? (j - 1.5) * t * 8 : 0)) +
-                u * d;
-              let y = wrist + h * (base + long * (t - (ape ? 0.08 : rider ? 0.54 : 0.34) * t ** 3));
-              let z = 6 + rz * (ape ? 1 + t * 0.438 : 1) + c * d + (thumb ? h * t * (ape ? 1.68 : 0.82) : 0);
-              if (p.normal) {
-                if (point) {
-                  if (j === 0) y = wrist + h * (1.26 + 2.05 * t);
-                  if (j > 0) y = wrist + h * (1.26 + 0.83 * Math.sin(t * 2.94) - 0.09 * j * t);
-                } else if (!thumb) {
-                  y += h * 0.41 * t;
-                  z += h * (1.49 - j) * 0.223 * q;
-                }
-              }
-              let tx = s * (D + h * (ape ? -0.69 : 0.14)) + u * d * 0.9;
-              bodyPoint(
-                x,
-                y,
-                z,
-                c,
-                digit(j, t),
-                0.81 + 0.14 * (j % 2 === 0),
-                tx,
-                wrist + (ape ? 0.64 + t : 0.48 + t * 0.65) * h,
-                1,
-                0,
-                s * D,
-              );
-            },
-          );
-        }
-      }
-    }
     if (!p.normal) {
       const legChain = [
         [hips],
@@ -955,155 +759,25 @@ export function makeFigure(id, slot = 0) {
       });
       continue;
     }
-    let length = bottom - ankle;
-    let shoe = O * 1.31;
-    let footrows = [
-      [ankle - 8, Z, 1, 1, -2],
-      [ankle + 2, Z, O * 0.92, O * 1.16, 0],
-      [ankle + length * 0.33, Z, O * 1.1, O * 1.47, O * 0.18],
-      [ankle + length * 0.55, Z + 1, shoe * 0.84, O * 1.97, O * 0.66],
-      [ankle + length * 0.73, Z + 3, shoe, O * 2.38, O * 1.1],
-      [bottom - 4, Z + 4, shoe, O * 2.33, O * 1.13],
-      [bottom - 1, Z + 4, shoe * 0.94, O * 2.29, O * 1.13],
-      [bottom, Z + 4, 0.1, 0.1, O],
-    ];
-    sweep(32, 28, footrows, ([y, x, w, d, z], u, c) => {
-      let dx = u * w;
-      let tx = s * x + dx * (c >= 0 ? 0.875 : 0.76);
-      bodyPoint(s * x + dx, y, z + c * d, c, [foot], 0.9, tx, Math.min(bottom - 5, y), 0.9, 0, s * x);
-    });
+    scoutBoot(s, foot, Z, O, ankle, bottom, sweep, bodyPoint);
   }
   // Profile hair and ears remain volumetric when the player orbits the head.
-  const rand = random(292 + H);
-  function strand(start, end, width, tx, ty, color = 1, attach = head, depth = 0.6) {
-    const [x, y, z] = start,
-      [ex, ey, ez] = end;
-    // Each tapered lock samples a different strip of the supplied hair or mane.
-    const origin = 2 * 443.5 + 198 + (rand() - 0.5) * 44;
-    sweep(
-      7,
-      10,
-      [
-        [0, 0],
-        [1, 0],
-      ],
-      (_, u, c, t) => {
-        let w = width * (0.024 + 0.98 * Math.sin((t * 0.967 + 0.033) * pi) ** 0.68);
-        let x1 = lerp(x, ex, t) + u * w + Math.sin(pi * t * 2.21) * width * 0.46,
-          y1 = lerp(y, ey, t),
-          z1 = lerp(z, ez, t) + c * w * depth;
-        let px = tx + u * width * 0.55,
-          py = ty + (t - 0.5) * width * 1.38;
-        let dx = lerp(x, ex, 0.5) < 0 ? -1 : 1;
-        x1 += dx * Math.sin(pi * t) * 0.71 * width;
-        z1 += width * 0.7 * Math.sin(pi * t) * Math.sign(ez);
-        let tu = origin + u * (4 + width * 0.48) + t * 3;
-        let tv = lerp(6, 78, t);
-        push(
-          x1,
-          y1,
-          z1,
-          front + px,
-          py,
-          back - px,
-          py,
-          c,
-          tu,
-          tv,
-          0.79,
-          color * (0.87 + 0.37 * Math.sin(t * pi)),
-          [attach],
-        );
-      },
-    );
-  }
-  if (id === "armored") {
-    const count = 139;
-    for (let i = 0; i < count; i++) {
-      let a = (rand() - 0.5) * 3.71,
-        xx = Math.sin(a),
-        zz = -Math.cos(a),
-        elevation = rand();
-      const reach = 1.07;
-      let y1 = top + ht * (0.108 + elevation * 0.29);
-      let y2 = top + ht * (0.29 + rand() * 0.26);
-      let bright = 0.66 + 0.44 * rand();
-      let tx = xx * H * 0.74,
-        ty = top + ht * 0.15;
-
-      let endA = a + (rand() - 0.5) * 0.36;
-      let startR = H * (0.64 + elevation * 0.31);
-      strand(
-        [xx * startR, y1, zz * startR],
-        [
-          Math.sin(endA) * H * reach * (0.79 + rand() * 0.33),
-          y2,
-          -Math.cos(endA) * H * reach * (0.7 + rand() * 0.48) - H * 0.07,
-        ],
-        (0.026 + 0.091 * rand()) * H,
-        tx,
-        ty,
-        bright,
-        head,
-        1.47,
-      );
-    }
-  }
-  if (id === "armored") {
-    for (let i = 0; i < 149; i++) {
-      let a = rand() * tau,
-        s = Math.sin(a),
-        c = Math.cos(a);
-      let frontSide = c > 0;
-      let base = H * (0.33 + rand() * 0.34);
-      let mx = 0.33;
-      let reach = H * (0.952 + 0.16 * rand());
-      let zScale = frontSide ? 1.08 : 1.22;
-      let phase = rand() * 0.71;
-      let fan = 0.11;
-      let sweepA = a + fan * Math.sign(s) + 0.08 * Math.sin(a * 3);
-      let tx = H * 0.45 * s,
-        ty = top + ht * 0.19;
-      let x0 = s * base,
-        y0 = top + ht * (0.089 + phase * 0.125),
-        z0 = base * c - H * 0.1;
-      let x1 = Math.sin(sweepA) * reach,
-        y1 = top + ht * mx * (0.73 + rand() * 0.31),
-        z1 = Math.cos(sweepA) * reach * zScale;
-      strand(
-        [x0, y0, z0],
-        [x1, y1, z1],
-        H * (0.049 + 0.076 * rand()),
-        tx,
-        ty,
-        0.78 + 0.39 * rand(),
-        head,
-        1.27,
-      );
-    }
-  }
-  if (updated || id === "female")
-    groom({ sweep, push, head, H, top, front, back, id, sides, chest, spine, mandible: table.mandible });
-  if (id === "armored") {
-    for (let j = 0; j < 112; j++) {
-      let a = rand() * tau,
-        dx = Math.sin(a),
-        dz = Math.cos(a),
-        u = H * (0.1 + rand() * 0.21);
-      let start = [dx * u, top + ht * 0.041, -H * 0.144 + dz * u];
-      let end = [(dx * 0.92 + 0.14) * H, top + ht * (0.133 + rand() * 0.187), dz * H * 0.96 - H * 0.12];
-      strand(
-        start,
-        end,
-        H * (0.043 + 0.089 * rand()),
-        dx * H * 0.5,
-        top + ht * 0.19,
-        0.73 + 0.44 * rand(),
-        head,
-        1.37,
-      );
-    }
-  }
+  if (updated || id === "female" || id === "armored")
+    groom({
+      sweep,
+      push,
+      head,
+      H,
+      top,
+      front,
+      back,
+      id,
+      sides,
+      chest,
+      spine,
+      mandible: table.mandible,
+      locks: table,
+    });
   if (["attack", "beast"].includes(id)) {
     for (let s of [-1, 1]) {
       sweep(
@@ -1120,6 +794,19 @@ export function makeFigure(id, slot = 0) {
           let z = H * ((ape ? 0.58 : 0.31) + 0.12 * t + c * 0.12 * w);
           let px = (ape ? 1811 : 400) + s * (341 - t * 88) + u * w * H * 0.14;
           let py = 213 + t * 126;
+          let shade = 1.24;
+          if (ape) {
+            const side = u * s;
+            const ridge = bump(t, side, 0.49, 0.694, 0.36, 0.238);
+            const hollow = bump(t, side, 0.548, 0.129, 0.217, 0.443);
+            const lobe = bump(t, side, 0.686, -0.428, 0.135, 0.301);
+            y -= H * 0.34 * (1 - t);
+            x += H * (u * 0.041 * w + s * 0.067 * (1 - t));
+            z += H * w * (ridge * 0.059 - hollow * 0.103 + lobe * 0.076) * smooth(c);
+            shade = 0.63 + smooth(c) * (0.27 * ridge - 0.48 * hollow + 0.14 * lobe);
+            px = 1813 + s * (41 + 21 * t) + u * w * 16;
+            py = 141 + 44 * t;
+          }
           push(
             x,
             y,
@@ -1132,7 +819,7 @@ export function makeFigure(id, slot = 0) {
             px,
             py,
             smooth(c),
-            1.24,
+            shade,
             [head],
           );
         },
@@ -1152,6 +839,7 @@ export function makeFigure(id, slot = 0) {
   geo.setAttribute("skinIndex", new T.Uint16BufferAttribute(skin, 4));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+  shoulderNormals?.(geo.attributes.normal);
   if (p.normal) streetGeometry.set(p, geo);
   return bind(geo);
 }

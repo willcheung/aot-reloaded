@@ -1,5 +1,8 @@
 // One clock per contact. Sample the same curves for gameplay sockets and
 // rendering. The order of the peaks matters more than the size of a flinch.
+import { protect, protectiveSide } from "./protection.mjs";
+import { liftChest, liftLimbs } from "./knockup.mjs";
+import { advanceBlows, recoilBody, recoilArms } from "./duel-impact.mjs";
 import { Euler, Quaternion } from "three";
 import { V, smooth, clamp } from "../shared.mjs";
 import { regionOf, sideOf } from "../game/zones.mjs";
@@ -27,7 +30,8 @@ export function respond(e, cut, broken = false) {
     return;
   }
   const list = (e.pose.impacts ??= []);
-  const duration = (broken ? (kind === "face" ? 1.56 : 1.36) : kind === "nape" ? 0.83 : 0.76) * mass;
+  const settle = kind === "leg" ? 1.89 : kind === "nape" ? 0.83 : 0.76;
+  const duration = (broken ? (kind === "face" ? 1.56 : 1.36) : settle) * mass;
   // Successive hits can overlap. Let the first reaction finish, or bleed
   // it off gently when a second blow arrives during the initial impulse.
   for (const a of list) a.release ??= a.age;
@@ -37,7 +41,7 @@ export function respond(e, cut, broken = false) {
     kind === "leg" && !broken && e.wind && !e.low && e.id !== "colossal"
       ? smooth((e.wind - 0.11) / 0.12) * (1 - smooth((e.wind - 0.55) / 0.19))
       : 0;
-  list.push({ kind, side, power, duration, mass, across, age: 0, load });
+  list.push({ kind, side, power, duration, mass, across, age: 0, load, broken });
 }
 
 export function plantedRate(e, dt) {
@@ -52,6 +56,7 @@ export function plantedRate(e, dt) {
 }
 
 export function advanceReactions(p, dt) {
+  if (p.blows) advanceBlows(p, dt);
   const list = p.impacts;
   if (!list) return;
   for (let i = list.length - 1; i >= 0; --i) {
@@ -72,8 +77,15 @@ function force(a) {
 // Apply the load before IK so that a planted foot stays on the actual
 // surface. Hips drift off the cut knee, the ribs tilt back over it.
 export function absorb(m, p) {
-  if (!p.impacts) return;
+  if (p.loft) liftChest(m, p);
+  if (p.blows) recoilBody(m, p);
+  if (!p.impacts) {
+    if (p.flinch) p.flinch = null;
+    return;
+  }
   const { hips, spine, chest, neck, head } = m.bones;
+  const cue = (p.flinch ??= {});
+  cue.shock = cue.cover = 0;
   for (const a of p.impacts) {
     const { kind, side: s, across } = a;
     const k = force(a) * (m.id === "jaw" ? 0.63 : 1);
@@ -82,24 +94,51 @@ export function absorb(m, p) {
     const impact = k * pulse(t, 0, 0.078, 0.34);
     const weight = k * pulse(t, 0.032, 0.19, 0.54);
     const lag = k * pulse(t, 0.087, 0.254, 0.6);
-    const recover = k * pulse(t, 0.18, 0.44, end);
+    const recover = k * pulse(t, 0.18, 0.44, kind === "leg" ? 0.94 : end);
+    const shock = Math.min(1, impact + weight * 0.36);
+    const cover =
+      Math.min(1, force(a) * (a.broken ? 1.23 : 0.84)) *
+      smooth((t - 0.15) / 0.33) *
+      (kind === "leg" ? 1 - smooth((t - 0.473) / 0.422) : 1 - smooth((t - end * 0.6) / (end * 0.4)));
+    // A fresh strike begins with zero displacement. Keep the pose of
+    // the older hand until its release catches up to this one.
+    if (shock + cover >= cue.shock + cue.cover) {
+      cue.kind = kind;
+      cue.side = protectiveSide(m, a);
+      cue.cover = cover;
+      cue.shock = shock;
+    }
     if (kind === "leg") {
-      hips.position.y -= 0.054 * impact + 0.131 * weight + 0.061 * recover;
+      // On the first few steps, compression returns precisely when the
+      // injured foot takes load. Keep foot timing and travel unchanged.
+      const stance = smooth((0.18 - s * Math.cos(p.phase || 0)) / 0.95);
+      const limping = k * pulse(t, 0.326, 0.67, end) * (p.walk || 0);
+      const reluctant = (0.26 + 0.74 * stance) * limping;
+      hips.position.y -= 0.081 * reluctant;
+      hips.position.x -= s * 0.054 * reluctant;
+      hips.rotation.z -= s * 0.092 * reluctant;
+      spine.rotation.x += 0.137 * reluctant;
+      chest.rotation.z += s * 0.191 * reluctant;
+      neck.rotation.z -= s * 0.098 * reluctant;
+      hips.position.y -= 0.064 * impact + 0.175 * weight + 0.085 * recover;
       hips.position.x -= s * (0.086 * weight + 0.03 * recover);
       hips.rotation.z -= s * (0.117 * impact + 0.054 * weight);
-      spine.rotation.x += 0.221 * weight + 0.069 * recover;
+      spine.rotation.x += 0.286 * weight + 0.16 * recover;
       chest.rotation.z -= s * (0.17 * lag - 0.08 * recover);
       chest.rotation.y += s * 0.129 * lag;
       neck.rotation.z += s * 0.173 * lag;
       head.rotation.x += 0.139 * lag - 0.096 * recover;
     } else if (kind === "arm") {
-      chest.rotation.y += s * (0.306 * weight - 0.09 * recover);
+      chest.rotation.y += s * (0.306 * weight - 0.159 * recover);
       chest.rotation.x -= 0.115 * weight;
       spine.rotation.z += s * (0.135 * weight - 0.111 * recover);
-      spine.rotation.x += 0.14 * recover;
+      spine.rotation.x += 0.236 * recover;
       neck.rotation.y -= s * 0.302 * lag;
       head.rotation.z -= s * (0.147 * lag - 0.064 * recover);
-      hips.position.y -= 0.046 * lag;
+      hips.position.y -= 0.046 * lag + 0.062 * recover;
+      chest.rotation.z -= s * 0.123 * recover;
+      head.rotation.x += 0.22 * recover;
+      head.rotation.y += s * 0.275 * recover;
     } else if (kind === "face") {
       head.rotation.x -= 0.365 * impact - 0.234 * lag;
       head.rotation.z -= s * (0.133 * impact - 0.07 * recover);
@@ -107,8 +146,9 @@ export function absorb(m, p) {
       neck.rotation.x += 0.234 * recover;
       chest.rotation.x -= 0.223 * weight;
       chest.rotation.y += across * 0.22 * weight;
-      spine.rotation.x += 0.293 * recover;
-      hips.position.y -= 0.066 * lag;
+      spine.rotation.x += 0.359 * recover;
+      spine.rotation.z += s * 0.109 * recover;
+      hips.position.y -= 0.095 * lag + 0.068 * recover;
     } else {
       // A surviving nape cut lands from behind. The head goes forward,
       // the sternum follows, then the shoulders pull back to guard.
@@ -154,6 +194,8 @@ function bend(limb, pitch, yaw, flare, flex) {
 // cancelled swing masks the fast forearm beat. Leave supports and grips
 // with their contact solvers.
 export function counterbalance(m, p) {
+  if (p.blows) recoilArms(m, p, bend);
+  if (p.loft) liftLimbs(m, p, bend);
   if (!p.impacts || m.id === "jaw") return;
   for (const a of p.impacts) {
     const t = a.age / a.mass,
@@ -162,7 +204,7 @@ export function counterbalance(m, p) {
     const hand = k * pulse(t, 0, 0.071, 0.32);
     const pull = k * pulse(t, 0.021, 0.135, 0.52);
     const catchUp = k * pulse(t, 0.078, 0.257, 0.64);
-    const settle = k * pulse(t, 0.198, 0.426, end);
+    const settle = k * pulse(t, 0.198, 0.426, a.kind === "leg" ? 0.917 : end);
     for (const limb of m.sides) {
       const { s } = limb;
       if (s === 1 && (m.id === "war" || m.id === "beast")) continue;
@@ -190,5 +232,6 @@ export function counterbalance(m, p) {
       }
       bend(limb, free * pitch, free * yaw, free * flare, free * flex);
     }
+    protect(m, p, a, k, t, end);
   }
 }

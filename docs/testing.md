@@ -27,6 +27,18 @@ Use `GAME_URL` to run the web check against a deployed site. Set `SHOTS` to choo
 GAME_URL=https://aot-reloaded.vibecodingdad.com/ npm run test:web
 ```
 
+## Measure live frame pacing
+
+Run `npm run build` for each revision you want to compare. Stop other capture sessions, then run each measurement on its own. Keep display refresh rate, browser and power settings constant.
+
+```sh
+AT=1920 node tests/browser/perf.cjs
+```
+
+The [profile](../tests/browser/perf.cjs) uses real keyboard input, waits for combat cues and resupplies between waves. It samples two Swarm waves, four Inspect scenes and two forest scenes. Each JSON line describes a window of about 3.14 seconds after a 0.41 second warmup. Check `over25` and `longestFrameMs` alongside `averageHz`. These measure the browser’s animation callbacks. Display refresh can cap the result. A 60 fps movie by itself tells us nothing about this cost.
+
+Use `AT=1280` for 720p on Low or `AT=1440` for 1440 × 900 on High. Omitting `AT` runs all three sizes. The live timing of a hook or dodge can vary between runs. Repeat the same control sequence for frame comparisons.
+
 ## Reproduce a blade pass
 
 Run `node --test tests/unit/{pass,reactions,strikes,openings,cut-replay}.test.mjs` to check contact speed, blade clearance, local recoil, damage, scoring and replay timing. The [pass tests](../tests/unit/pass.test.mjs) exercise both directions on all seven bosses. The [camera tests](../tests/camera/parts-camera.mjs) check visibility as a Titan falls and gets up around walls, trees and roofs.

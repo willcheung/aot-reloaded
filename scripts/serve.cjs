@@ -1,4 +1,4 @@
-// Local development server for the production output. Only serve build artifacts.
+// Serve build artifacts and a development-only score service.
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -15,9 +15,19 @@ const types = {
   ".mp3": "audio/mpeg",
 };
 
-function server() {
+function server(scoreFile, now) {
+  const scores = Promise.all([import("../server/scores.mjs"), import("../server/local.mjs")])
+    .then(([{ scoreHandler }, { localStore }]) => scoreHandler(localStore(scoreFile), now))
+    .catch(() => {
+      console.warn("Rankings unavailable. Personal records still work in this browser.");
+      return (request, response) => response.writeHead(503).end();
+    });
   return http.createServer((request, response) => {
     const url = request.url.split("?")[0];
+    if (url === "/api/scores") {
+      scores.then((handler) => handler(request, response)).catch(() => response.writeHead(503).end());
+      return;
+    }
     const name = url === "/" ? "/index.html" : url;
     const type = types[path.extname(name)];
     if (!["GET", "HEAD"].includes(request.method)) {
@@ -46,7 +56,7 @@ function server() {
 
 module.exports = server;
 if (require.main === module) {
-  const app = server();
+  const app = server(path.resolve(__dirname, "../local/leaderboard.json"));
   app.listen(Number(process.env.PORT ?? 4173), "127.0.0.1", () => {
     console.log("Attack on Titan Reloaded is running at http://127.0.0.1:" + app.address().port);
   });

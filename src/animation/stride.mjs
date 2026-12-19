@@ -1,3 +1,6 @@
+import { flightAngle } from "./titan-gait.mjs";
+import { stamp } from "./attack-steps.mjs";
+import { advancePounceLanding } from "./jaw-landing.mjs";
 import { V, clamp, sat, lerp, decay, deltaAngle, smooth, pi } from "../shared.mjs";
 
 // Stance has constant velocity relative to the hips. Match its velocity
@@ -17,17 +20,40 @@ export function stepArc(sine, cosine) {
 // the arc traced by the outer foot when calculating the step rate, then
 // lead that foot on the next swing. Keep airborne and interrupted poses
 // from accumulating steps just because the torso is turning.
-export function advanceStride(e, dt) {
+export function advanceStride(e, dt, scout, target = false) {
   const { pose, yaw, h, groundVelocity } = e;
   const vel = groundVelocity?.pending ? groundVelocity : e.vel;
   if (groundVelocity) groundVelocity.pending = false;
   // A pounce carries the feet in flight. Airspeed is not stride speed.
+  if (e.low) advancePounceLanding(e, dt);
   const airborne = pose.rise || e.loft || e.dropSpeed != null || e.pos.y >= 0.01 || (e.low && e.smash);
   const speed = airborne ? 0 : Math.hypot(vel.x, vel.z) / h;
   const spin = dt > 0 && !airborne ? clamp(deltaAngle(e.model.root.rotation.y, yaw) / dt, -3.2, 3.2) : 0;
   loadShift(e, vel, dt, airborne, spin);
   const pace = speed + Math.abs(spin) * (e.low ? 0.27 : 0.094);
-  e.walk += (sat(pace / 0.2) - e.walk) * decay(9, dt);
+  // Change from pursuit to a broad base as the scout closes or a
+  // tether takes the shoulder. This also leaves an arm free to swat.
+  if (e.normal && scout) {
+    // Other Titans in the crowd keep their full swing.
+    const taut = scout.hooked === e || (target && (scout.cable === "titan" || scout.pass || scout.ready));
+    const release = taut ? -dt / 0.23 : dt / 0.41;
+    pose.slack = sat((pose.slack ?? 1) + release);
+  } else if (scout?.pos && !e.low && !e.normal && pose.link === undefined) {
+    // Even the Colossal can advance across the whole width of a street.
+    const d = Math.hypot(e.pos.x - scout.pos.x, e.pos.z - scout.pos.z) / Math.min(28, h);
+    const closing =
+      scout.cable === "titan" || scout.pass || scout.ready || e.guard || e.stun
+        ? 0
+        : smooth((d - 0.63) / 0.47);
+    pose.pursuit = lerp(pose.pursuit || 0, closing, decay(closing ? 7.1 : 12.6, dt));
+    if (pose.pursuit < 1e-5) pose.pursuit = 0;
+  }
+  const strideSpeed = e.id === "colossal" ? lerp(0.2, 0.092, pose.pursuit || 0) : 0.2;
+  e.walk += (sat(pace / strideSpeed) - e.walk) * decay(9, dt);
+  // Translation, not controller intent or turning speed, selects a run.
+  // Filter the gait so an interrupted dash lands before changing stride.
+  const fast = smooth((speed - 0.235) / 0.285);
+  pose.run = lerp(pose.run || 0, fast, decay(fast > (pose.run || 0) ? 9 : 12, dt));
   const cadence = e.model.profile.cadence ?? (e.low ? 14 : 10.1);
   const natural = (pace * cadence) / Math.max(0.42, e.walk);
   // Take another step before rotating the hip too far over the stance leg.
@@ -105,18 +131,25 @@ export function strideContacts(e, dt) {
   }
   const state = (pose.steps ??= {});
   state.dt = dt;
+  stamp(e, state);
   const release =
     e.attackTime || pose.punch || e.sprint || pose.cover || e.walk < 0.065 ? Math.exp(-dt * 10) : 0;
+  // After an interrupted swipe the front pad can be above and far
+  // ahead of the shoulder. Let the paw finish returning before a
+  // stance phase can turn that raised hand into a footprint.
+  const pawRelease = pose.release ? Math.exp(-dt * 10) : release;
+  const takeoff = e.low ? 0 : Math.sin(flightAngle(pose));
   const cosine = Math.cos(e.phase),
     sine = Math.sin(e.phase);
   for (const { s, foot, toes, hand } of model.sides) {
-    contact(state, toes || foot, s * cosine, s * sine, release);
-    if (e.low) contact(state, hand, -s * cosine, -s * sine, release);
+    contact(state, toes || foot, (s * cosine + takeoff) / (1 + takeoff), s * sine, release);
+    if (e.low) contact(state, hand, -s * cosine, -s * sine, pawRelease);
   }
 }
 
 export function plantedHeading(root, p, bone, target, yaw, offset = 0) {
-  const lock = p.steps?.[bone.name];
+  const post = p.steps?.stamp;
+  const lock = post?.name === bone.name ? post : p.steps?.[bone.name];
   if (!lock?.weight) return yaw;
   const direction = root.rotation.y + yaw;
   const angle = deltaAngle(direction, lock.angle);
@@ -126,7 +159,10 @@ export function plantedHeading(root, p, bone, target, yaw, offset = 0) {
   const drift = Math.hypot(dx, dz) / root.scale.y;
   // A shove, abrupt reversal or long pivot can put the old footprint
   // out of reach. Yield smoothly rather than wrenching the leg sideways.
-  const ease = Math.max(smooth((drift - 0.16) / 0.28), smooth((Math.abs(angle) - 0.65) / 0.74));
+  // The support leg of a kick covers an entire lunge. Let it travel
+  // a little farther behind the hip before giving up its footprint.
+  const span = lock === post ? 0.274 : 0.16;
+  const ease = Math.max(smooth((drift - span) / 0.28), smooth((Math.abs(angle) - 0.65) / 0.74));
   const w = lock.weight * (1 - ease);
   target.x += w * dx;
   target.z += w * dz;

@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const { once } = require("node:events");
 const { join } = require("node:path");
+const { readdirSync } = require("node:fs");
 const { launch, dir } = require("../helpers/chrome.cjs");
 const server = require("../../scripts/serve.cjs");
 
@@ -137,12 +138,24 @@ async function main() {
   try {
     let base = process.env.GAME_URL;
     if (!base) {
+      const files = readdirSync(join(__dirname, "../../dist"), { recursive: true });
+      assert.deepEqual(
+        files.filter((name) => /(?:^|\/)(?:arena(?:[.-]|$)|studio\/|offline\/)/i.test(name)),
+        [],
+      );
       app.listen(0, "127.0.0.1");
       await once(app, "listening");
       base = "http://127.0.0.1:" + app.address().port + "/";
       for (const name of ["package.json", "src/main.js", "local/openings.m4a", "offline/personal.html"]) {
         assert.equal((await fetch(base + name)).status, 404);
       }
+    }
+    for (const name of ["arena.html", "offline/arena.html", "studio/arena/"]) {
+      assert.equal(
+        (await fetch(new URL(name, base), { method: "HEAD" })).status,
+        404,
+        name + " must stay private",
+      );
     }
     await check(browser, base, false);
     await check(browser, base, true);

@@ -20,7 +20,7 @@
     "test:comparison": "node tests/browser/editions.cjs && node tests/browser/compare.cjs",
     "test:links": "node scripts/check-docs.cjs",
     "test:personal": "node tests/browser/score.cjs --personal",
-    "test:web": "node tests/browser/web.cjs",
+    "test:web": "node tests/browser/web.cjs && node tests/browser/leaderboard.cjs",
     "qa": "npm run test:links && npm run build && npm test && npm run test:camera && npm run test:browser && npm run build:web && npm run test:web",
     "format": "prettier --write \"src/**/*.{js,mjs}\" \"tests/**/*.{mjs,cjs}\" \"scripts/*.cjs\" \"studio/*.cjs\" \"studio/portfolio/*.cjs\" \"web/*.css\"",
     "stills": "node studio/view.cjs && node studio/swarm-portraits.cjs --gallery --stills",

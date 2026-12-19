@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion } from "three";
-import { V, clamp, rad } from "../shared.mjs";
+import { V, clamp, rad, smooth } from "../shared.mjs";
 
 const pivot = new Quaternion(),
   aim = new Quaternion(),
@@ -38,6 +38,37 @@ function transfer(bone, q, frames, weight) {
   if (weight === 1) arc.mid = null;
 }
 
+// When the wrist passes across the opposite shoulder, a fixed elbow pole
+// can line up with the arm and then reverse. Carry the last bend plane
+// along the arm arc. A well-separated pole gradually resumes control.
+function guideSweep(frames, time, pole) {
+  const leverage = bend.length() / Math.max(1e-8, pole.length());
+  const last = frames.sweep;
+  if (!last || time < last.time || time - last.time > 0.08) {
+    if (leverage < 0.001) {
+      bend.copy(y);
+      if (Math.abs(line.y) > 0.78) bend.copy(x);
+      bend.addScaledVector(line, -bend.dot(line));
+    }
+    bend.normalize();
+    frames.sweep = { line: line.clone(), plane: bend.clone(), time, sign: 1 };
+    return;
+  }
+  const prev = last.plane.applyQuaternion(turn.setFromUnitVectors(last.line, line));
+  bend.normalize();
+  const along = prev.dot(bend);
+  const cross = right.crossVectors(prev, bend).dot(line);
+  let angle = Math.atan2(cross, along);
+  if (along < -0.94) angle = last.sign * Math.abs(angle);
+  else if (Math.abs(cross) > 0.08) last.sign = Math.sign(cross);
+  const rate =
+    Math.min(0.132, (time - last.time) * 10.7) * smooth(leverage / 0.65) * smooth((0.678 - time) / 0.208);
+  bend.copy(prev).applyAxisAngle(line, clamp(angle, -rate, rate));
+  last.plane.copy(bend);
+  last.line.copy(line);
+  last.time = time;
+}
+
 // A straight path to a new contact may cross a shoulder or hip, flipping
 // the bend plane. Solve the destination in its own frame first. Then
 // transfer weight along a continuous joint arc with fixed segment lengths.
@@ -48,7 +79,16 @@ export function reachArc(
   pole,
   weight,
   frames,
-  { leg = false, support = false, tilt = 0, roll = 0, clearance = 0.24, soft = 0.076 } = {},
+  {
+    leg = false,
+    support = false,
+    minimumDrop = 0.25,
+    tilt = 0,
+    roll = 0,
+    clearance = 0.24,
+    soft = 0.076,
+    sweepTime,
+  } = {},
 ) {
   if (!weight) return;
   const upper = leg ? side.thigh : side.arm,
@@ -63,13 +103,17 @@ export function reachArc(
   line.subVectors(goal, line).divideScalar(root.scale.y).applyQuaternion(aim.copy(root.quaternion).invert());
   // Support stays below the socket. A strike stops reaching if the
   // opponent has already crossed behind the joint.
-  if (support) line.y = Math.min(line.y, -0.25 * span);
+  if (support) line.y = Math.min(line.y, -minimumDrop * span);
   else line.z = Math.max(line.z, span * clearance);
   const length = line.length();
+  if (length < 1e-7) return;
   line.divideScalar(length).applyQuaternion(root.quaternion);
   bend.copy(pole).addScaledVector(line, -pole.dot(line));
-  if (bend.lengthSq() < 1e-8) return;
-  bend.normalize();
+  if (sweepTime !== undefined) guideSweep(frames, sweepTime, pole);
+  else {
+    if (bend.lengthSq() < 1e-8) return;
+    bend.normalize();
+  }
   // A soft extension stop leaves the limb a few degrees short of locking,
   // even if the contact point is moving away at speed.
   const min = Math.sqrt(L * L + F * F + 2 * L * F * Math.cos(rad * 134));

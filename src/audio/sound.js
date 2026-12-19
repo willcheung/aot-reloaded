@@ -131,7 +131,34 @@ export function mix(ctx) {
   air.start();
   const note = (n) => 440 * Math.pow(2, (n - 69) / 12);
   let lastImpact = -1;
+  // Keep the first transient short enough to separate a jab and cross.
+  // Plate and ward contacts have a high crack over the same low body note.
+  function fist(impact, incoming) {
+    const { blocked, hard, heavy, force, cross } = impact;
+    const level = (incoming ? 1.07 : 1) * Math.min(1.09, Math.sqrt(force / 24));
+    const pitch = heavy ? 66 : cross < -0.7 ? 77 : cross > 0 ? 89 : 103;
+    if (blocked) {
+      tone(472, 207, 0.187, 0.145, "triangle");
+      noiseSweep(3871, 690, 0.088, 0.29, 1.45);
+      drum(pitch * 1.17, 0.32);
+      return;
+    }
+    const duration = heavy ? 0.51 : 0.237;
+    noiseSweep(hard ? 4808 : 2364, 479, 0.067, level * (hard ? 0.52 : 0.31), 0.98);
+    noiseSweep(675, 98, duration, level * 0.46, 1.28, 0.015);
+    drum(pitch, level * 0.61, fx, 0.01);
+    if (hard) {
+      tone(1471, 643, 0.114, level * 0.089, "triangle", 0.01);
+      noiseSweep(3685, 2206, duration * 0.7, level * 0.24, 1.91, 0.063);
+    }
+    if (heavy) noiseSweep(217, 47, 0.97, level * 0.42, 1.28, 0.061);
+  }
   function s(name, event) {
+    if (event?.data?.impact) {
+      fist(event.data.impact, name === "hurt");
+      if (name === "break") noiseSweep(297, 54, 1.53, 0.51, 0.94, 0.16);
+      return;
+    }
     switch (name) {
       case "sling":
       case "gate": {
@@ -200,6 +227,10 @@ export function mix(ctx) {
       case "bonus":
         bell(440, 1.5, 0.153);
         tone(659, 660, 0.83, 0.097, "sine", 0.128);
+        break;
+      case "record":
+        for (const [i, pitch] of (event.first ? [62, 69, 74, 78, 81] : [62, 69, 74]).entries())
+          tone(note(pitch), note(pitch), 0.17, 0.055, "square", i * 0.064);
         break;
       case "select":
         tone(904, 782, 0.119, 0.071);
@@ -324,7 +355,7 @@ export function mix(ctx) {
           const weight = name === "break" ? 0.68 : event.id === "perfect" ? 0.48 : 0.34;
           blades.cut(weight, event.data.speed);
         } else {
-          // Clash uses the same score events for unarmed strikes.
+          // Plain score events include scripted studies without a live body.
           noiseSweep(2317, 126, 1.01, 0.66, 0.78);
           drum(name === "break" ? 68 : 88, 0.68);
         }
@@ -342,8 +373,11 @@ export function mix(ctx) {
         noiseSweep(824, 6712, 2.91, 0.631, 0.7);
         drum(63, 0.686);
         break;
-      case "throw":
       case "swing":
+        noiseSweep(286, 2430, 0.107, 0.21, 1.42);
+        noiseSweep(1726, 188, event?.number === 3 ? 0.24 : 0.129, 0.22, 1.08, 0.066);
+        break;
+      case "throw":
         noiseSweep(184, 1767, 0.48, 0.56, 0.62);
         break;
       case "rock":

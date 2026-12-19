@@ -18,20 +18,72 @@ export function plant(rand, arena = false) {
   return rows;
 }
 export const trees = plant(random(1625388920));
-const rows = new Map();
-for (const tree of trees) {
-  const i = Math.floor(tree.x / 36);
-  if (!rows.has(i)) rows.set(i, []);
-  rows.get(i).push(tree);
+export const arenaTrees = plant(random(1283961016), true);
+function index(grove) {
+  const rows = new Map();
+  for (const tree of grove) {
+    const i = Math.floor(tree.x / 36);
+    if (!rows.has(i)) rows.set(i, []);
+    rows.get(i).push(tree);
+  }
+  return rows;
 }
+const streetRows = index(trees),
+  arenaRows = index(arenaTrees);
 const point = new V(),
   vel = new V(),
   out = new V(),
   n = new V(),
   houses = new Set();
+function fell(g, id, tree, sample, radius, speed, load = 0) {
+  const { district } = g;
+  const y = clamp(sample.y, 0, tree.h * 0.89);
+  const dx = tree.x - sample.x,
+    dz = tree.z - sample.z;
+  const easy = tree.h * (tree.t === 1 ? 0.133 : 0.24);
+  const crown = easy * clamp((y / tree.h - 0.27) * 4, 0, 1);
+  const r = radius + 0.16 + crown;
+  const distance = dx * dx + dz * dz + (sample.y - y) ** 2;
+  if (distance >= r * r) return false;
+  // Leaves flex under a slow brush. A trunk trapped inside a descending
+  // forearm can still snap from the weight as the arm comes to rest.
+  const incoming = speed.x * dx + speed.z * dz + speed.y * (y - sample.y);
+  if (!(load > 0.43 && distance < radius * radius) && (speed.lengthSq() < 5.3 || incoming <= 0)) return false;
+  // A yielding trunk carries negligible mass relative to a Titan.
+  // Drive it away from the limb, with a share of the limb's travel.
+  out.set(dx, 0, dz).normalize().multiplyScalar(1.32);
+  out.addScaledVector(n.copy(speed).setY(0).normalize(), 0.76);
+  if (out.lengthSq() < 1e-6) out.set(1, 0, 0);
+  out.normalize();
+  const omega = clamp(((speed.length() + 6) * 1.45) / (tree.h * 0.7), 1.85, 5.8);
+  district.timber.set(tree, { dir: out.clone(), omega, angle: 0, version: -1 });
+  g.emit("timber", new V(tree.x, y, tree.z), clamp(speed.length() / 16, 0.3, 1), id, {
+    tree,
+    normal: out.clone(),
+  });
+  return true;
+}
+
+// Only the small urban trees yield. Forest trunks are solid grappling
+// anchors, both while fighting and while a hook is already under load.
+export function strikeTrees(g, id, at, r, velocity) {
+  const { district } = g;
+  if (district.trunks || !district.timber || at.y > 14 + r) return;
+  const rows = district.arena ? arenaRows : streetRows;
+  const reach = r + 3.55;
+  for (let i = Math.floor((at.x - reach) / 36); i <= Math.floor((at.x + reach) / 36); i++) {
+    const strip = rows.get(i);
+    if (!strip) continue;
+    for (const tree of strip) {
+      if (Math.abs(at.x - tree.x) > reach || Math.abs(at.z - tree.z) > reach || district.timber.has(tree))
+        continue;
+      fell(g, id, tree, at, r, velocity);
+    }
+  }
+}
 export function brushTrees(g, body, x0, z0, x1, z1) {
   const { district } = g;
-  if (district.arena) return;
+  const rows = district.arena ? arenaRows : streetRows;
   for (let i = Math.floor((x0 - 5) / 36); i <= Math.floor((x1 + 5) / 36); i++) {
     const strip = rows.get(i);
     if (!strip) continue;
@@ -46,60 +98,94 @@ export function brushTrees(g, body, x0, z0, x1, z1) {
         continue;
       for (const c of body.contacts) {
         point.lerpVectors(c.a.p, c.b.p, c.t);
-        const y = clamp(point.y, 0, tree.h * 0.89);
-        const dx = tree.x - point.x,
-          dz = tree.z - point.z;
-        const easy = tree.h * (tree.t === 1 ? 0.133 : 0.24);
-        const crown = easy * clamp((y / tree.h - 0.27) * 4, 0, 1);
-        const r = c.r + 0.16 + crown;
-        if (dx * dx + dz * dz + (point.y - y) ** 2 >= r * r) continue;
         vel.lerpVectors(c.a.v, c.b.v, c.t);
-        if (vel.lengthSq() < 5.3) continue;
-        // A yielding trunk carries negligible mass relative to a Titan.
-        // Drive it away from the limb, with a share of the limb's travel.
-        out.set(dx, 0, dz).normalize().multiplyScalar(1.32);
-        out.addScaledVector(n.copy(vel).setY(0).normalize(), 0.76);
-        if (out.lengthSq() < 1e-6) out.set(1, 0, 0);
-        out.normalize();
-        const omega = clamp(((vel.length() + 6) * 1.45) / (tree.h * 0.7), 1.85, 5.8);
-        district.timber.set(tree, { dir: out.clone(), omega, angle: 0, version: -1 });
-        g.emit("timber", new V(tree.x, y, tree.z), clamp(vel.length() / 16, 0.3, 1), body.e.id, {
-          tree,
-          normal: out.clone(),
-        });
-        break;
+        if (fell(g, body.e.id, tree, point, c.r, vel, body.mass * c.weight)) break;
       }
     }
   }
 }
-export function dropTrees(district, dt) {
-  for (const [tree, b] of district.timber) {
-    if (b.version === district.version) continue;
-    const { dir } = b;
-    // Pendulum about the break at the root. A wall can arrest its swing.
-    b.omega += ((1.5 * 23) / tree.h) * Math.sin(b.angle) * dt;
-    let next = b.angle + b.omega * dt;
-    const end = Math.acos(0.18 / tree.h);
-    const dx = dir.x * Math.sin(next),
-      dz = dir.z * Math.sin(next),
-      dy = Math.cos(next);
-    let hit = next >= end;
-    for (let r = tree.h; r > 0.6 && !hit; r -= 0.72) {
-      point.set(tree.x + dx * r, dy * r, tree.z + dz * r);
-      nearby(point.x - 0.25, point.z - 0.25, point.x + 0.25, point.z + 0.25, houses, district);
-      for (const house of houses) {
-        if (houseContact(district.block(house), point, 0.18, n) > 0) {
-          hit = true;
-          break;
-        }
-      }
+// Sample the length of a falling tree. The last sample is the first
+// branch which meets masonry or paving, and is also where dust is shed.
+function caught(district, tree, dir, angle) {
+  const dx = dir.x * Math.sin(angle),
+    dz = dir.z * Math.sin(angle),
+    dy = Math.cos(angle);
+  for (let r = tree.h; r > 0.6; r -= 0.72) {
+    point.set(tree.x + dx * r, dy * r, tree.z + dz * r);
+    nearby(point.x - 0.25, point.z - 0.25, point.x + 0.25, point.z + 0.25, houses, district);
+    for (const house of houses) {
+      if (houseContact(district.block(house), point, 0.18, n) > 0) return r;
     }
-    if (hit) {
-      b.angle = Math.min(end, b.angle);
+  }
+  return 0;
+}
+
+// Recheck settled timber only if its support changed or another tree
+// was broken. Keep the map intact for the renderer and low obstacles.
+export function movingTrees(district) {
+  return (
+    district.timber.size > 0 &&
+    (district.timber.size !== district.restingTrees || district.version !== district.treeVersion)
+  );
+}
+export function dropTrees(district, dt, g) {
+  let resting = 0;
+  for (const [tree, b] of district.timber) {
+    if (b.version === district.version) {
+      resting++;
+      continue;
+    }
+    const { dir } = b;
+    // Pendulum about the root. Keep both the visual trunk and the
+    // scout's low obstacle on the same side of a wall.
+    b.omega += ((1.5 * 23) / tree.h) * Math.sin(b.angle) * dt;
+    const end = Math.acos(0.18 / tree.h);
+    const next = Math.min(end, b.angle + b.omega * dt);
+    const branch = caught(district, tree, dir, next);
+    if (!branch && next < end) {
+      b.angle = next;
+      continue;
+    }
+    if (!branch) {
+      point.copy(dir).multiplyScalar(tree.h * Math.sin(end));
+      point.x += tree.x;
+      point.z += tree.z;
+      point.y = 0.18;
+      n.set(0, 1, 0);
+    }
+    const speed = b.omega * (branch || tree.h);
+    const bounce = !b.rebounded && speed > 5 && next > 0.27;
+    if (bounce && g) {
+      const drift = dir.clone().multiplyScalar(Math.cos(next)).setY(-Math.sin(next)).multiplyScalar(speed);
+      drift.addScaledVector(n, -drift.dot(n)).clampLength(0, 7);
+      g.emit("bough", point.clone(), clamp(speed / 31, 0.26, 1), "", {
+        normal: n.clone(),
+        drift,
+        secondary: true,
+        material: "leaves",
+      });
+    }
+    if (branch) {
+      let lo = b.angle,
+        hi = next;
+      for (let j = 0; j < 4; j++) {
+        const mid = (lo + hi) * 0.5;
+        if (caught(district, tree, dir, mid)) hi = mid;
+        else lo = mid;
+      }
+      b.angle = lo;
+    } else b.angle = end;
+    if (bounce) {
+      b.omega = -Math.min(0.48, b.omega * 0.114);
+      b.rebounded = true;
+    } else {
       b.omega = 0;
       b.version = district.version;
-    } else b.angle = next;
+      resting++;
+    }
   }
+  district.restingTrees = resting;
+  district.treeVersion = district.version;
 }
 
 export const stemRadius = (t) => 0.135 + t.h * (t.t === 1 ? 0.008 : 0.013);

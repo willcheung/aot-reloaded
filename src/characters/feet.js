@@ -1,4 +1,5 @@
 import { lerp, smooth, pi } from "../shared.mjs";
+import { ballRatio, toeReach } from "./foot-shape.mjs";
 // Loft the heel into the ball of the foot, lifting the inside of the arch.
 // All distances share the rest-space scale of the shin and ankle.
 export function bareFoot({
@@ -16,7 +17,11 @@ export function bareFoot({
 }) {
   const w = r * (ape ? 1.54 : 1.65),
     length = bottom - ankle;
-  const toe = (bottom - top) * (ape ? 0.164 : 0.146) - r * 1.12;
+  const toe = toeReach(bottom - top, r, ape);
+  const joint = foot.getObjectByName("ball" + s);
+  // The pads and the arch overlap here. Share their weights so the
+  // crease opens across the whole width when the heel pushes off.
+  const bind = (z) => [foot, joint, smooth((z / toe - ballRatio + 0.14) / 0.28)];
   const depth = (toe * 0.766 + r * 1.21) * 0.5;
   // In the atlas each forefoot points away from the shin. Slide the UVs
   // out as the arch opens. Stop on the instep, before the painted toes,
@@ -50,7 +55,7 @@ export function bareFoot({
       above,
       z,
       Math.min(1, 0.86 * c + 0.37 * ball),
-      [foot],
+      bind(z),
       0.71 + 0.23 * sole,
       instep(dx, t),
       ankle + (y - ankle) * (0.72 - 0.12 * smooth(t)),
@@ -80,7 +85,7 @@ export function bareFoot({
         y,
         z,
         1,
-        [foot],
+        bind(z),
         shade,
         instep(dx, 0.54 + t * 0.21),
         ankle + length * (0.49 + 0.211 * t) - r * 0.058 * c,

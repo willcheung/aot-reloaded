@@ -44,6 +44,8 @@ const assert = require("node:assert/strict");
           const grip = () => (touch ? click("#studyGrip") : p.keyboard.press("4"));
           // Keep the controls and pointer outside the sample. A real camera
           // flip must reveal the other side, then reproduce the paused pose.
+          // Keep the full sample. Suppress the CSS gradient only for
+          // the pixel comparison, since Chrome dithers it over the scene.
           const size = Math.floor(Math.min(width, height) * 0.52);
           const clip = {
             x: Math.floor((width - size) / 2),
@@ -59,7 +61,9 @@ const assert = require("node:assert/strict");
             assert.equal(await p.getAttribute("#studyGrip", "aria-pressed"), "true");
             assert.equal(await p.getAttribute("#fullBody", "aria-pressed"), "false");
             assert.equal(await p.getAttribute("#holdPose", "aria-label"), "Play animation");
-            samples.push(await p.screenshot({ clip }));
+            samples.push(
+              await p.screenshot({ clip, style: "#gallery { background: transparent !important }" }),
+            );
             if (side !== "return") await shot("grip-" + width + "-" + side);
           }
           assert.ok(!samples[0].equals(samples[1]), "Grip did not turn around");

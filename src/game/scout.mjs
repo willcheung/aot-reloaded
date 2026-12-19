@@ -1,6 +1,14 @@
+import { brushRibs } from "../world/ribs.mjs";
+import { balanceOnCap, landingLoad } from "./foothold.mjs";
+import { loadThrust, driveThrust, trimThrust } from "./thrust.mjs";
+import { clearRising, slideShoulder, runUp } from "../world/upper-body.mjs";
+import { readCut, followCut } from "./follow-cut.mjs";
 import { neckLead } from "./pounce.mjs";
+import { runGround, stepTurn, settleRun } from "./running.mjs";
+import { sprintRate } from "../animation/scout-pace.mjs";
 import { sampleFooting } from "../animation/terrain.mjs";
 import { V, pi, clamp, sat, lerp, smooth, decay, deltaAngle } from "../shared.mjs";
+import { spotStep } from "../animation/spotting.mjs";
 import { advanceFlight, strikeDuration } from "./flight.mjs";
 import { launch, limit } from "../world/ward.mjs";
 import { facing } from "../characters/giant.mjs";
@@ -19,8 +27,8 @@ import {
   takeOff,
   trimFlight,
 } from "./traversal.mjs";
-import { contactFrame } from "./blade.mjs";
-import { pinLine, reelPin, swing } from "./swing.mjs";
+import { contactFrame, napeSurface } from "./blade.mjs";
+import { pinLine, reelPin, settleLines, swing } from "./swing.mjs";
 import { gateReel } from "./trial.mjs";
 import { livingLegs } from "../animation/stride-contact.mjs";
 import { sweepScenery } from "../world/scenery.mjs";
@@ -52,6 +60,7 @@ export function pilot() {
     air: 0,
     lean: 0,
     dash: 0,
+    thrust: null,
     cd: 0,
     reload: 0,
     swing: 0,
@@ -95,6 +104,10 @@ function survey(p, e, district) {
     const travel = e.fall && !p.ready ? 0.16 * e.fall.neck.v.length() : 0;
     const reserve = e.fall && !p.ready ? Math.min(1.16, travel + 0.033 * p.vel.length()) : 0;
     const inRange = p.ready ? p.dist < 4.51 : p.dist + reserve < 4.06;
+    // Test the projected skin separately. The cable and the aim cue
+    // still follow the neck joint during an exposed roll.
+    const at = !p.zone && inRange ? napeSurface(e) : point;
+    const origin = eye.set(p.pos.x, p.pos.y + 0.92, p.pos.z);
     const active = inRange && (!e.fall || proneOpening(p, e, district, travel));
     p.ready =
       active &&
@@ -105,8 +118,11 @@ function survey(p, e, district) {
       (front > 0.04 || (!p.zone && e.nape.y > e.pivot.y && p.pos.y > point.y - 1)) &&
       // A rising neck can skim a wall. The open ray excludes its
       // endpoint, but the blade still needs room at the contact itself.
-      (p.zone || district.surface(point.x, point.z, 0.085) < point.y) &&
-      clearLane(district, eye.set(p.pos.x, p.pos.y + 0.92, p.pos.z), point);
+      (p.zone || district.surface(at.x, at.z, 0.085) < at.y) &&
+      origin.distanceTo(at) + reserve < (p.ready ? 4.51 : 4.06) &&
+      clearLane(district, origin, at) &&
+      (at === point ||
+        (district.surface(point.x, point.z, 0.085) < point.y && clearLane(district, origin, point)));
     p.precision = p.ready && p.dist < 2.83 && (front > p.dist * 0.64 || !p.zone);
     return;
   }
@@ -120,6 +136,21 @@ function survey(p, e, district) {
     p.dist < (e.low ? 4.3 : 4.65 + e.h * 0.033) + grace &&
     abs(p.angle) > (e.low ? 1.92 : 2.07) - grace * 0.15;
   p.precision = p.ready && abs(p.angle) > 2.66 && p.dist < 3.48 + e.h * 0.014;
+}
+// A target can crouch or pull the nape away when its chest folds.
+// During a paired cut, take up that slack as the far shoulder clears.
+// The reel already follows the walk, so measure the neck in root space.
+// Leave ordinary sway alone and bound the extra draw to less than a
+// metre. Entry still requires the normal range and angle checks.
+function reelAllowance(e, line, rad, dt) {
+  const crouch = 1 - smooth(((e.pivot.y - e.pos.y) / e.h - 0.79) / 0.035);
+  const x = e.pivot.x - e.pos.x,
+    z = e.pivot.z - e.pos.z;
+  const loss =
+    line.anchorX != null && dt > 0 ? ((line.anchorX - x) * rad.x + (line.anchorZ - z) * rad.z) / dt : 0;
+  line.anchorX = x;
+  line.anchorZ = z;
+  return max(crouch * min(0.74, e.h * 0.034), clamp((loss - 2.5) * 0.13, 0, 0.92));
 }
 function hook(g, p, e, input, dt) {
   const { pos, vel } = p;
@@ -140,7 +171,8 @@ function hook(g, p, e, input, dt) {
   if (p.zone || downed(e)) return reelPart(g, p, e, input, dt);
   const rear = smooth((abs(p.angle) - 1.67) / 1.16);
   const radius = lerp(e.h * (e.low ? 0.258 : 0.246) + 2.42, e.low ? 3.09 : 2.78 + e.h * 0.053, rear);
-  const excess = r - radius;
+  const paired = p.queue?.index === 1 && !p.queue.second && e.hp > 1;
+  const excess = r - radius + (paired && !e.low ? rear * reelAllowance(e, p.queue, rad, dt) : 0);
   const near = 1 - smooth((excess - 1.5) / 25);
   const cruise = (1 + input.z * 0.19) * (1 + 0.25 * (g.swarm?.ranks[1] || 0));
   const speed = (p.boost > 0 ? 52 : 34) * cruise;
@@ -222,7 +254,8 @@ function crossFallen(g, p, next) {
   }
   return floor;
 }
-const sceneryEnd = new V();
+const sceneryEnd = new V(),
+  incoming = new V();
 const bearing = { support: null };
 function collision(g, p, e, dt, cutting = false) {
   let { pos, vel } = p;
@@ -250,34 +283,65 @@ function collision(g, p, e, dt, cutting = false) {
     z = pos.z;
     vel.x = vel.z = 0;
   }
+  p.brush = 0;
   for (const obstacle of g.swarm?.units || (e ? [e] : [])) {
-    if (
-      (cutting && obstacle === e) ||
-      !obstacle.hp ||
-      obstacle.fall ||
-      y >= obstacle.pos.y + obstacle.h * (obstacle.low ? 0.58 : 0.862)
-    )
-      continue;
+    if ((cutting && obstacle === e) || !obstacle.hp || obstacle.fall) continue;
+    if (obstacle.normal && !cutting) {
+      sceneryEnd.set(x, y, z);
+      brushRibs(p, obstacle, sceneryEnd, dt);
+      ({ x, y, z } = sceneryEnd);
+    }
+    if (!obstacle.pose.rise && y >= obstacle.pos.y + obstacle.h * (obstacle.low ? 0.58 : 0.862)) continue;
     if (y < obstacle.pos.y + obstacle.h * 0.61) {
       sceneryEnd.set(x, y, z);
       livingLegs(p, obstacle, sceneryEnd);
       x = sceneryEnd.x;
       z = sceneryEnd.z;
-      if (y + 1.45 < obstacle.pos.y + obstacle.h * (obstacle.low ? 0.141 : 0.414)) continue;
+      if (!obstacle.pose.rise && y + 1.45 < obstacle.pos.y + obstacle.h * (obstacle.low ? 0.141 : 0.414))
+        continue;
     }
-    if (
-      obstacle.pose.rise ||
-      (obstacle.low && (y > obstacle.h * 0.33 || y + 0.95 < obstacle.heart.y - obstacle.h * 0.13))
-    )
+    if (obstacle.pose.rise) {
+      sceneryEnd.set(x, y, z);
+      clearRising(obstacle, sceneryEnd, dt);
+      ({ x, y, z } = sceneryEnd);
       continue;
-    const neck = !obstacle.low
-      ? (p.pass?.move ? 1 : smooth(p.glide * 3)) * smooth((y / obstacle.h - 0.68) / 0.156)
-      : 0;
+    }
+    if (!g.trial) {
+      sceneryEnd.set(x, y, z);
+      slideShoulder(p, obstacle, sceneryEnd, dt);
+      ({ x, y, z } = sceneryEnd);
+    }
+    if (obstacle.low) {
+      if (y > obstacle.h * 0.33 || y + 0.95 < obstacle.heart.y - obstacle.h * 0.13) continue;
+      // The Jaw's back is horizontal. In a tucked exit the knees clear
+      // its ribs before the nominal (standing) boot height does.
+      const rib = obstacle.model.profile.body[2] * obstacle.model.scale * obstacle.model.root.scale.y;
+      if (p.glide && obstacle === e && y + 0.94 * smooth(p.glide * 5) > obstacle.heart.y + rib * 0.57 + 0.32)
+        continue;
+    }
+    // On a low hammer swing the shoulder can move several metres away
+    // from the hips. Follow the rib cage into the neck during a move
+    // and as the scout leaves the cut. Using the standing cylinder
+    // immediately after hit-stop kicked her out of a clear exit.
+    const chest = obstacle.heart,
+      neckJoint = obstacle.pivot;
+    const leaving = p.pass?.move ? 1 : smooth(p.glide * 5);
+    const upper = !obstacle.low && obstacle === e && leaving && neckJoint.y > chest.y + 0.15;
+    const neck = upper
+      ? leaving * smooth((y + 0.92 - chest.y) / (neckJoint.y - chest.y))
+      : !obstacle.low
+        ? (p.pass?.move ? 1 : smooth(p.glide * 3)) * smooth((y / obstacle.h - 0.68) / 0.156)
+        : 0;
     let c = obstacle.low
-        ? obstacle.heart
-        : neck
-          ? obstacle.pos.clone().lerp(obstacle.pivot, neck)
-          : obstacle.pos,
+        ? chest
+        : upper
+          ? obstacle.pos
+              .clone()
+              .lerp(chest, leaving * smooth((y + 0.92 - chest.y) / (obstacle.h * 0.145) + 1))
+              .lerp(neckJoint, neck)
+          : neck
+            ? obstacle.pos.clone().lerp(neckJoint, neck)
+            : obstacle.pos,
       dx = x - c.x,
       dz = z - c.z,
       h = max(0.001, Math.hypot(dx, dz));
@@ -286,6 +350,7 @@ function collision(g, p, e, dt, cutting = false) {
       let a = c.x + (dx * width) / h,
         b = c.z + (dz * width) / h;
       if (g.district.surface(a, b, 0.29) <= y) {
+        runUp(p, obstacle, dx / h, dz / h, y + 0.96);
         x = a;
         z = b;
       }
@@ -324,7 +389,8 @@ function collision(g, p, e, dt, cutting = false) {
     vel.x = vel.z = 0;
   } else support = max(support, floor);
   const moving = g.district.collapsing?.size;
-  p.surface = g.district.surface(x, z, 0.29, moving ? bearing : null);
+  bearing.support = null;
+  p.surface = g.district.surface(x, z, 0.29, bearing);
   p.floor = max(support, p.surface);
   // A dropping roof can take the support away faster than gravity can
   // move the scout. Disable the forgiving walking snap on that surface.
@@ -340,7 +406,10 @@ function collision(g, p, e, dt, cutting = false) {
     const speed = max(0, -vel.y - sink);
     const impact = !p.ground || p.deckSpeed > sink + 8;
     const slide = impact && p.plunge && startSlide(g, p, speed, new V(x, p.floor, z));
-    if (!slide && speed > 8 && impact) absorb(g, speed, x, p.floor, z);
+    if (impact && !slide) {
+      const load = landingLoad(p, p.surface >= support && bearing.support, speed);
+      if (load > 8) absorb(g, load, x, p.floor, z);
+    }
     vel.y = -sink || 0;
     y = p.floor;
   } else if (y > flightCeiling) {
@@ -372,23 +441,30 @@ export function hurt(g, loss, kick) {
   return true;
 }
 export function fly(g, input, dt) {
+  g.p.flightState.running = false;
+  g.p.flightState.lane = null;
+  if (dt) settleRun(g, dt, input);
   steer(g, input, dt);
+  stepTurn(g.p.flightState, g.p, dt);
+  settleLines(g);
   cameraHeading(g, input, dt);
   blendTraversal(g.p, dt);
-  advanceFlight(g.p, g.e, dt);
-  sampleFooting(g.p, g.district, dt);
+  advanceFlight(g.p, g.e, dt, g.district, input);
+  spotStep(g.p, g.e, input, dt);
+  sampleFooting(g.p, g.district, dt, input);
 }
 // Free look stays manual until a new line is held without camera input.
 // Keep the bearing after the line breaks so the player can turn from the
 // current sight line, with no snap back to the heading before launch.
 function cameraHeading(g, input, dt) {
   const { p, e } = g;
+  const wounded = readCut(g, input, dt);
   if (!p.free || !e || !p.hookAssist) {
     p.guided = p.handSteered = false;
     return;
   }
   const trackFall = input.hook && p.grip > 0 && !!e.fall?.temporary;
-  const linked = p.cable === "titan" || !!p.pass || trackFall;
+  const linked = p.cable === "titan" || !!p.pass || trackFall || !!wounded;
   // A turn on the trigger frame is part of aiming. Only steering after
   // attachment takes manual control for the rest of this cable.
   if (!linked || input.acquired) p.handSteered = false;
@@ -398,8 +474,8 @@ function cameraHeading(g, input, dt) {
   } else p.lookHold = max(0, p.lookHold - dt);
   p.guided = linked && !!e.hp && !p.handSteered && !p.lookHold;
   if (!p.guided) return;
-  const point = trackFall ? e.heart : guidedPoint(p, e);
-  const blend = p.zone || downed(e) ? 1 : 0.34;
+  const point = wounded || (trackFall ? e.heart : guidedPoint(p, e));
+  const blend = wounded || p.zone || downed(e) ? 1 : 0.34;
   const x = lerp(e.pivot.x, point.x, blend) - p.pos.x;
   const z = lerp(e.pivot.z, point.z, blend) - p.pos.z;
   const y = lerp(e.pivot.y, point.y, blend) - p.pos.y - 1.5;
@@ -409,6 +485,7 @@ function cameraHeading(g, input, dt) {
 function steer(g, input, dt) {
   const { p, e } = g,
     { pos, vel } = p;
+  if (!p.dash || p.pass || p.stun) p.thrust = null;
   const sideKeys = (input.left ? 1 : 0) | (input.right ? 2 : 0);
   const sidePress = sideKeys & ~p.sideKeys;
   p.sideKeys = sideKeys;
@@ -424,6 +501,36 @@ function steer(g, input, dt) {
     if (p.queue) p.zone = 0;
     locatePart(p, e);
   }
+  if (p.perch) {
+    // Before the first input, follow the crouch down past the lip of
+    // the launch terrace. Keep the pitch the player actually saw when
+    // they take over. Never reacquire the shot after they have aimed.
+    if (
+      input.dx ||
+      input.dy ||
+      input.x ||
+      input.z ||
+      input.look ||
+      input.hook ||
+      input.skill ||
+      input.left ||
+      input.right ||
+      input.jump ||
+      input.pin ||
+      input.dash ||
+      input.strike ||
+      p.stun ||
+      !p.ground ||
+      !p.grappleAssist ||
+      !p.hookAssist
+    )
+      p.perch = false;
+    else if (p.free) {
+      const distance = Math.hypot(e.face.x - p.pos.x, e.face.z - p.pos.z);
+      const tilt = atan2(e.face.y + neckLead(e, 0.095) - p.pos.y - 0.65, max(1.9, distance));
+      p.pitch = lerp(p.pitch, clamp(tilt, -1.14, 0.36), decay(e.smash ? 15 : 6, dt));
+    }
+  }
   if (p.free) {
     p.view += input.dx;
     p.pitch = clamp(p.pitch + input.dy, -1.14, 1.15);
@@ -435,8 +542,8 @@ function steer(g, input, dt) {
   if (p.pass) {
     const pass = p.pass;
     pass.age += dt;
-    const point = guidedPoint(p, e);
-    const { target, aim, intended, done } = strikeArc(g, pass, point, dt);
+    const point = pass.direct && !pass.zone ? napeSurface(e, pass) : guidedPoint(p, e);
+    const { target, aim, intended, blocked, done } = strikeArc(g, pass, point, dt);
     vel
       .copy(target)
       .sub(pos)
@@ -446,17 +553,25 @@ function steer(g, input, dt) {
     p.yaw += deltaAngle(p.yaw, atan2(point.x - pos.x, pos.z - point.z)) * decay(21, dt);
     p.air = p.ground ? 0 : 1;
     if (done) {
+      const sealed =
+        blocked ||
+        (pass.low &&
+          !pass.zone &&
+          e.fall &&
+          (g.district.surface(point.x, point.z, 0.085) >= point.y ||
+            !clearLane(g.district, eye.set(pos.x, pos.y + 0.92, pos.z), point)));
       const obstructed =
         pass.direct && (Math.abs(intended - pos.y) > 0.21 || Math.hypot(pos.x - aim.x, pos.z - aim.z) > 0.2);
-      if (pos.distanceTo(aim) > 1.24 || obstructed) {
+      if (sealed || pos.distanceTo(aim) > 1.24 || obstructed) {
         if (pass.direct) {
           p.grip = 0.1;
           p.invuln = Math.min(0.102, p.invuln);
         }
         p.pass = null;
+        p.precision = false;
         p.reload = 0.28;
         vel.clampLength(0, 22);
-        g.emit("guard");
+        g.emit("guard", null, 0, sealed ? "wall" : "");
         return;
       }
       pass.contact = point.clone();
@@ -465,7 +580,10 @@ function steer(g, input, dt) {
       vel.copy(pass.exit);
       p.pass = null;
       const landed = pass.zone ? hitPart(g, pass) : g.critical(pass.crit, pass.speed, pass);
-      if (landed) pass.follow = releasePose(g, pass);
+      if (landed) {
+        pass.follow = releasePose(g, pass);
+        followCut(g, pass);
+      }
     }
     return;
   }
@@ -490,6 +608,7 @@ function steer(g, input, dt) {
           ? r.clone().multiplyScalar(p.dir)
           : f.clone();
     p.invuln = max(0.39, p.invuln);
+    p.thrust = null;
     p.dash = 0.173;
     p.cd = 0.89;
     p.boost = 0.31;
@@ -510,12 +629,19 @@ function steer(g, input, dt) {
       if (assisted) vec.setY(0).normalize();
       vec.multiplyScalar(cos(tilt));
       vec.y = sin(tilt);
-      vel.lerp(vec.multiplyScalar(40), 0.81);
-      if (p.ground || tilt > -0.12) vel.y = max(vel.y, 6.8);
+      const exit = vel.clone().lerp(vec.multiplyScalar(40), 0.81);
+      if (p.ground || tilt > -0.12) exit.y = max(exit.y, 6.8);
+      // Keep the direct pitch boost, timed gates and close combat
+      // responsive. The curved impulse is for a directional dodge or
+      // a kick along a rooftop line.
+      const aimed = !directed && !p.cable;
+      if (aimed || g.trial || p.cable === "titan" || p.ready || input.jump) vel.copy(exit);
+      else loadThrust(p, exit);
     }
     spendGas(g, dashGas);
     g.emit("dash", pos);
   }
+  driveThrust(p, dt);
   takeOff(g, input, dt);
   const canHook = p.grip === 0 && !p.stun && p.gas > 0;
   const cable =
@@ -542,8 +668,7 @@ function steer(g, input, dt) {
       if (p.ground && p.skate) {
         steerSlide(p, move, dt);
       } else if (p.ground) {
-        vel.x = lerp(vel.x, move.x * 9.6, decay(14, dt));
-        vel.z = lerp(vel.z, move.z * 9.6, decay(14, dt));
+        if (!balanceOnCap(p, move, dt, g.district)) runGround(p, move, dt, g.district.supply);
       } else {
         vel.x *= Math.exp(-0.43 * dt);
         vel.z *= Math.exp(-0.43 * dt);
@@ -555,13 +680,19 @@ function steer(g, input, dt) {
   trimFlight(p, dt);
   runGear(g, dt);
   vel.clampLength(0, p.dash ? 60 : 51);
+  if (p.thrust) incoming.copy(p.vel);
   collision(g, p, e, dt);
+  if (p.thrust) trimThrust(p, incoming);
   let speed = vel.length();
-  p.phase += speed * dt * 1.49;
+  p.phase += speed * dt * sprintRate;
   p.air = lerp(p.air, p.ground ? 0 : 1, decay(10, dt));
   let facingYaw = p.view;
-  if (speed > 2.1 && abs(vel.x) + abs(vel.z) > 1.3) facingYaw = atan2(vel.x, -vel.z);
-  if (e && (p.ready || p.swing || p.dist < 5)) {
+  const balancing = p.ground && p.flightState.footing?.stack && move.lengthSq() < 0.001;
+  if (speed > 2.1 && abs(vel.x) + abs(vel.z) > 1.3 && !balancing) facingYaw = atan2(vel.x, -vel.z);
+  // Keep a free-air strike on course when the current selection is
+  // behind the scout. An actual pass always has authority over aim.
+  const airCut = p.flightState?.action?.flying && !p.pass && !p.ground && p.dist > 8;
+  if (e && (p.ready || (p.swing && !airCut) || p.dist < 5)) {
     const point = guidedPoint(p, e);
     facingYaw = atan2(point.x - pos.x, pos.z - point.z);
   }
@@ -570,7 +701,9 @@ function steer(g, input, dt) {
     const settle = p.land && !aiming ? smooth((p.land / p.impactDuration - 0.41) / 0.56) : 1;
     const turn = deltaAngle(p.yaw, facingYaw) * decay(14, dt);
     const limit = (aiming || (!p.land && !p.dropAge && !p.recoil) ? 44 : 8.3) * dt;
-    p.yaw += settle * clamp(turn, -limit, limit);
+    const release = balancing && !aiming && p.land ? smooth((p.land / p.impactDuration - 0.78) / 0.22) : 1;
+    const pace = balancing && !aiming ? Math.min(limit, 6.1 * dt) : limit;
+    p.yaw += release * settle * clamp(turn, -pace, pace);
   }
   if (!e) return;
   survey(p, e, g.district);

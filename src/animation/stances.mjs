@@ -200,9 +200,10 @@ export function jawStance(m, t, aim) {
   hips.rotation.set(0.985, -0.623, 0.015, "YXZ");
   spine.rotation.set(0.156 - 0.016 * breath, 0.051, 0.037, "YXZ");
   chest.rotation.set(0.139 + 0.015 * shift, 0.124, -0.18, "YXZ");
-  neck.rotation.set(-0.676, 0.275, -0.338, "YXZ");
-  head.rotation.set(-0.181 + 0.29 * aim + 0.021 * breath, 0.089 + 0.031 * shift, -0.018, "YXZ");
-  mandible.rotation.set(0.007 + 0.019 * (1 + breath), 0, 0, "YXZ");
+  const high = smooth(-aim / 0.32);
+  neck.rotation.set(-0.676 - 0.15 * high, 0.275, -0.338, "YXZ");
+  head.rotation.set(-0.181 - 0.32 * high + 0.29 * aim + 0.021 * breath, 0.089 + 0.031 * shift, -0.018, "YXZ");
+  mandible.rotation.set(0.007 + 0.019 * (1 + breath) + 0.079 * high, 0, 0, "YXZ");
   for (const side of m.sides) {
     const { s, thigh, shin, foot, arm, fore, hand } = side;
     const near = s === 1;

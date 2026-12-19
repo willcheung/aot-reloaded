@@ -2,6 +2,7 @@ import * as T from "three";
 import { V, smooth } from "../shared.mjs";
 import { rig } from "../animation/rig.mjs";
 import { suit } from "../characters/costume.js";
+import { shapeJacket, shoulderGirdle } from "../animation/scout-back.mjs";
 import { recorder, replay } from "../game/pace.mjs";
 
 // Reuse the scout's skinned geometry, with an independent skeleton. A
@@ -68,7 +69,10 @@ function double(scene, hero) {
       near * smooth((d - 0.94) / 1.64) * smooth((60 - d) / 19) * smooth((t.record.at(-1) - t.clock) / 0.18);
     if (fade < 0.01) return hide();
     m.root.visible = true;
+    shoulderGirdle(m);
+    shapeJacket(m);
     m.scarf(t.clock, 0.87, 0, 0.3, false);
+    m.gear(t.clock);
     material.opacity = fade * 0.53;
     const prev = points[0];
     if (prev && t.clock - prev.time > 0.18) points.length = 0;

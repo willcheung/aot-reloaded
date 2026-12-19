@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { Body, Sphere, Vec3 } from "cannon-es";
 import { Run } from "../../src/simulation.mjs";
 import { fly } from "../../src/game/scout.mjs";
-import { V } from "../../src/shared.mjs";
+import { V, random } from "../../src/shared.mjs";
+import { ejectDust, skim } from "../../src/render/pressure.js";
 import { District, floorLevels, launch, roofs, blocks, topAt } from "../../src/world/ward.mjs";
 import { Fractures, pieceLimit } from "../../src/world/fracture.mjs";
 import { houseContact } from "../../src/animation/contact.mjs";
@@ -229,4 +230,72 @@ test("a bottom-storey collapse scatters nearby cargo once and lets it settle", (
   advanceFalls(g, 5);
   assert.equal(district.loose.length, 0);
   assert.equal(district.wrecks.size, count);
+});
+
+test("a wall and the street shed chips from the struck face with the incoming panel's tangential velocity", () => {
+  for (const street of [true, false]) {
+    const { district, home, point } = block();
+    district.hit(home, point, normal, 50, 11);
+    const field = new Fractures();
+    field.split(district, home, district.block(home));
+    const tile = field.pieces.find((p) => p.kind === "tile");
+    field.pieces = [tile];
+    // Isolate this panel from neighbouring roofs. It will land on the
+    // street or strike the side of a tall fixed wall.
+    const origin = 500;
+    if (!street) field.support(district, { x: origin + 3, z: origin, w: 2, h: 16, d: 14 });
+    const body = tile.body;
+    tile.age = 0.21;
+    // The nominal cleanup time expires well before impact.
+    tile.life = tile.age + 0.055;
+    body.position.set(origin, street ? 4 : 8, origin);
+    body.velocity.set(street ? 6 : 15, street ? -8 : -2, 3);
+    body.quaternion.setFromEuler(0.3, 0.15, 0.17);
+    body.angularVelocity.set(0.12, -0.28, 0.09);
+    const hits = [];
+    field.advance(0.62, [], (point, kind, speed, hit) => hits.push({ point, kind, speed, ...hit }));
+    assert.equal(hits.length, 1);
+    const hit = hits[0];
+    assert.equal(hit.kind, "tile");
+    assert.ok(hit.speed > 8);
+    assert.ok(hit.normal.distanceTo(street ? normal : new V(-1, 0, 0)) < 1e-5);
+    assert.ok(Math.abs(street ? hit.point.y : hit.point.x - origin - 2) < 1e-4);
+    assert.ok(Math.abs(hit.normal.dot(hit.drift)) < 1e-5);
+    assert.ok(hit.drift.z > 2);
+  }
+});
+
+test("falling panels and low dust deflect out of the struck face and inherit the slide", () => {
+  const wall = new V(-1, 0, 0);
+  for (const side of [-1, 1]) {
+    const out = [],
+      slide = new V(0, 0, side * 11);
+    ejectDust(out, random(), 0.45, new V(), wall, slide, 0.91, 0.94, false, false);
+    assert.ok(out.length >= 8);
+    let velocity = 0;
+    for (const shot of out) {
+      assert.ok(shot.origin.dot(wall) > 0);
+      assert.ok(shot.vel.dot(wall) > 0);
+      velocity += shot.vel.z;
+    }
+    assert.ok(velocity * side > 0);
+    const vel = skim(new V(10, 1, -side), wall, slide, 0.62, random());
+    assert.ok(vel.dot(wall) > 0);
+    assert.ok(vel.z * side > 2);
+    assert.ok(vel.length() <= 16);
+  }
+});
+
+test("a hand and trunk landing within one beat throw separate dust without two camera shakes", () => {
+  const site = { index: 5, site: 2, clock: 1.84 };
+  const g = fallStudy(site);
+  const floor = g.events.filter((e) => e.data && !e.data.home && (e.type === "impact" || e.type === "scuff"));
+  assert.deepEqual(
+    floor.map((e) => e.type),
+    ["impact", "scuff"],
+  );
+  const [hand, body] = floor;
+  assert.ok(body.data.radius > 2 * hand.data.radius);
+  assert.ok(body.point.distanceTo(hand.point) > 4);
+  assert.ok(body.number > hand.number);
 });

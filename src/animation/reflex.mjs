@@ -4,7 +4,7 @@ import { Quaternion } from "three";
 import { V, clamp, smooth, sat } from "../shared.mjs";
 import { measureSpin, braceSpine } from "./torso.mjs";
 import { houseContact } from "./contact.mjs";
-import { nearby } from "../world/ward.mjs";
+import { nearby, topAt } from "../world/ward.mjs";
 const torque = new V(),
   anchor = new V(),
   norm = new V(),
@@ -60,11 +60,13 @@ export function reflex(body, impulse) {
   };
   for (const arm of arms) {
     arm.extend = 0;
+    arm.spread = 0;
     arm.reach =
       arm.shoulder.p.distanceTo(arm.elbow.p) +
       arm.elbow.p.distanceTo(arm.wrist.p) +
       arm.palm.p.distanceTo(arm.wrist.p);
     arm.aim = new V();
+    arm.brace = { target: new V(), contact: null, weight: 0 };
     arm.catch = 0;
   }
   for (const a of body.nodes) {
@@ -93,7 +95,8 @@ function surfaceAhead(g, body, arm) {
     homes,
     g.district,
   );
-  let best = 0;
+  let best = 0,
+    chosen = null;
   for (const h of homes) {
     if (h.fixture) continue;
     const b = g.district.block(h);
@@ -112,12 +115,73 @@ function surfaceAhead(g, body, arm) {
         if (anchor.dot(travel) > 0 && anchor.lengthSq() > 0.01) {
           arm.aim.copy(anchor).normalize();
           best = score;
+          chosen = b;
         }
       }
       break;
     }
   }
+  // Prefer the upper surface over hitting the wall below it. The wrist
+  // aims just inside a reachable lip, tracked as the roof starts to fall.
+  const brace = arm.brace;
+  brace.contact = null;
+  if (
+    chosen &&
+    body.e.id !== "rider" &&
+    !chosen.trunk &&
+    !chosen.tower &&
+    !chosen.rubble &&
+    !body.e.low &&
+    body.response.pitch > -0.24
+  ) {
+    const inset = Math.min(arm.palm.r * 0.85, Math.min(chosen.w, chosen.d) * 0.24);
+    const u =
+      chosen.x +
+      clamp(
+        p.x + travel.x * reach * 0.43 + v.x * t - chosen.x,
+        inset - chosen.w * 0.5,
+        chosen.w * 0.5 - inset,
+      );
+    const w =
+      chosen.z +
+      clamp(
+        p.z + travel.z * reach * 0.43 + v.z * t - chosen.z,
+        inset - chosen.d * 0.5,
+        chosen.d * 0.5 - inset,
+      );
+    const height = topAt(chosen, u, w) + arm.palm.r;
+    if (height > p.y - reach * 1.1 && height < p.y + reach * 0.19) {
+      brace.contact = chosen;
+      brace.target.set(u, height, w);
+    }
+  }
   return best > 0;
+}
+const reachAxis = new V(),
+  bracePole = new V(),
+  upper = new V(),
+  lower = new V();
+// Predict shoulder motion before solving the two-link bend. The elbow
+// stays outside the ribs and folds when the palm catches. The contact
+// solver decides where it lands.
+function leanOn(arm, s, strength) {
+  const { shoulder, elbow, wrist, palm, side, brace } = arm;
+  const a = elbow.span,
+    b = wrist.span + palm.span;
+  const d = reachAxis.subVectors(brace.target, shoulder.p).addScaledVector(shoulder.v, -0.055).length();
+  if (d < 0.1) return;
+  reachAxis.divideScalar(d);
+  bracePole.copy(s.right).multiplyScalar(side).addScaledVector(s.forward, -0.55).addScaledVector(down, 0.54);
+  bracePole.addScaledVector(reachAxis, -bracePole.dot(reachAxis)).normalize();
+  const span = clamp(d, arm.reach * 0.54, arm.reach * 0.978);
+  const cos = clamp((a * a + span * span - b * b) / (2 * a * span), -1, 1);
+  upper
+    .copy(reachAxis)
+    .multiplyScalar(cos)
+    .addScaledVector(bracePole, sqrt(1 - cos * cos));
+  lower.copy(reachAxis).multiplyScalar(span).addScaledVector(upper, -a).normalize();
+  to.normalize().lerp(upper, strength);
+  toFore.normalize().lerp(lower, strength);
 }
 function planArm(g, body, arm, t, tone, force) {
   const { response: s, ribs, e, age } = body;
@@ -199,7 +263,46 @@ function planArm(g, body, arm, t, tone, force) {
     to.addScaledVector(f, -0.84 * collapse);
     toFore.addScaledVector(f, 0.82 * collapse);
   }
-  const effort = force * (front ? 1 : 0.82 + 0.28 * assist) * (e.low ? 0.46 : e.id === "beast" ? 0.56 : 1);
+  // Counter-rotate the free arm before the supporting shoulder drops.
+  // A wide stagger needs a higher recovery arc than a head-on dive.
+  const swing =
+    !inside && !e.low && e.id !== "rider" && t < 0.92
+      ? smooth((t - 0.01) / 0.17) *
+        (1 - smooth((t - 0.36) / 0.49)) *
+        smooth((Math.abs(s.across) - 0.55) / 0.39) *
+        smooth((s.pitch + 0.45) / 0.56) *
+        smooth((1.42 - body.tempo) / 0.22) *
+        (s.heavy ? 0.6 : 1)
+      : 0;
+  if (swing) {
+    target
+      .copy(r)
+      .multiplyScalar(side * 1.37)
+      .addScaledVector(f, 0.21)
+      .addScaledVector(down, -0.76);
+    to.lerp(target, swing);
+    target
+      .copy(r)
+      .multiplyScalar(side * 0.47)
+      .addScaledVector(f, 0.74)
+      .addScaledVector(down, -1.63);
+    toFore.lerp(target, swing);
+  }
+  const active =
+    reaching &&
+    arm.brace.contact &&
+    inside &&
+    t < 0.59 &&
+    arm.brace.target.distanceToSquared(shoulder.p) < (arm.reach * 1.38) ** 2;
+  arm.brace.weight += clamp((active ? 1 : 0) - arm.brace.weight, -0.041, 0.07);
+  const aim = arm.brace.weight * (s.heavy ? 0.53 : e.id === "female" ? 0.46 : 0.83);
+  if (aim > 0) leanOn(arm, s, aim);
+  arm.spread = Math.max(arm.brace.weight, swing, assist) * (1 - collapse);
+  const effort =
+    (1 + aim * 0.7 + swing * 0.78) *
+    force *
+    (front ? 1 : 0.82 + 0.28 * assist) *
+    (e.low ? 0.46 : e.id === "beast" ? 0.56 : 1);
   const strength = tone * (1 - 0.79 * collapse);
   drive(shoulder, elbow, ribs, to, activity, effort * 0.011, 2.43, strength);
   drive(elbow, wrist, ribs, toFore, activity, effort * 0.01, 2.39, strength);

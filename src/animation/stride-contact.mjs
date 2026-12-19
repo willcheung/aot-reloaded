@@ -50,13 +50,22 @@ export function livingLegs(p, e, next) {
     high = next.y + 1.45 - 0.68 * (p.slide || 0) - 0.34 * (p.diving || 0);
   const profile = m.profile;
   const k = h / (profile.bottom - profile.top);
-  const [, thigh, , knee, calf, , , heel] = profile.leg;
+  const [, thigh, kneeX, knee, calfX, calf, , heel] = profile.leg;
+  const [, , , , , , , , , kneeY, ankleY] = profile.joints;
   for (const side of m.sides) {
     a.setFromMatrixPosition(side.thigh.matrixWorld);
     b.setFromMatrixPosition(side.shin.matrixWorld);
     repel(p, next, low, high, a, b, thigh * k * 0.96, knee * k);
     a.setFromMatrixPosition(side.foot.matrixWorld);
-    repel(p, next, low, high, b, a, Math.max(knee, calf * 0.9) * k, heel * k * 1.21);
+    // Both the boss and street meshes swell a third of the way down
+    // the shin. Follow that section in knee space, including the
+    // outward shift of the muscle on a bent or airborne leg.
+    tip
+      .set(side.s * (calfX - kneeX), (kneeY - ankleY) * 0.32, -9)
+      .multiplyScalar(m.scale)
+      .applyMatrix4(side.shin.matrixWorld);
+    repel(p, next, low, high, b, tip, knee * k, calf * k);
+    repel(p, next, low, high, tip, a, calf * k, heel * k * 1.21);
     tip
       .set(0, -Math.max(0, profile.bottom - profile.joints[10] - heel * 1.18), heel * 2.23)
       .multiplyScalar(m.scale)

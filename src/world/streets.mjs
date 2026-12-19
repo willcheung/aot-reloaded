@@ -1,4 +1,4 @@
-import { V } from "../shared.mjs";
+import { V, clamp } from "../shared.mjs";
 import { surface } from "./ward.mjs";
 
 // Navigation uses the same roof footprints as the scout. A reusable occupancy
@@ -96,6 +96,34 @@ export function torsoCapsule(e, s) {
     s.line.y -= e.h * 0.029;
   }
   s.inv = 1 / Math.max(0.0001, s.line.lengthSq());
+}
+
+export function neighbours(e, units, others) {
+  others.length = 0;
+  if (!units) return;
+  for (const other of units) {
+    if (
+      other === e ||
+      !other.hp ||
+      other.fall ||
+      other.pos.distanceToSquared(e.pos) > (e.h * 0.65 + other.h * 0.48) ** 2
+    )
+      continue;
+    const shape = (other.torsoShape ??= {
+      start: new V(),
+      base: new V(),
+      line: new V(),
+      radius: torsoRadius(other),
+    });
+    torsoCapsule(other, shape);
+    shape.start.addVectors(other.pos, shape.base);
+    others.push(shape);
+  }
+}
+
+export function distanceToBody(other, p, nearest) {
+  const t = clamp(nearest.subVectors(p, other.start).dot(other.line) * other.inv, 0, 1);
+  return nearest.addScaledVector(other.line, -t).length() - other.radius;
 }
 
 // A crouching titan's support polygon runs from the heels to the

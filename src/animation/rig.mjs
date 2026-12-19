@@ -4,6 +4,7 @@ import { cast } from "../characters/blueprints.mjs";
 import { streetTitan } from "../characters/swarm-cast.mjs";
 import { throwingDigits } from "./boulder.mjs";
 import { openingGrip } from "./ivory.mjs";
+import { fingerShapes } from "./digits.mjs";
 import { restAxes, toePivot } from "./anatomy.mjs";
 export function rig(id, slot = 0, detail = false) {
   const p = cast[id].normal ? streetTitan(id, slot) : cast[id],
@@ -70,6 +71,7 @@ export function rig(id, slot = 0, detail = false) {
       const tight = p.normal
         ? p.gait === "Pout" || (p.gait === "Waddle" && s < 0)
         : id !== "beast" && !(id === "war" && s < 0);
+      const shapes = fingerShapes(p, id, s, tight);
       for (let j = 0; j <= 4; j++) {
         if (id === "beast" && s === 1) {
           const { base, joints, thumb } = throwingDigits[j];
@@ -93,23 +95,24 @@ export function rig(id, slot = 0, detail = false) {
           fingers.push({ knuckle, middle, tip, tight, thumb, release });
           continue;
         }
-        const baseX = thumb ? -0.16 : tight ? 0.666 : 0.31;
-        const baseY = thumb ? 0.52 : tight ? 1.29 - 0.044 * j : 1.3;
-        const z = 6 + h * (thumb ? 0.54 : (1.5 - j) * 0.531);
-        const knuckle = joint("knuckle" + s + "." + j, hand, s * (D + h * baseX), wrist + h * baseY, z);
-        const span = tight
-          ? [0.673, 0.707, 0.666, 0.562][j]
-          : (id === "beast" ? 1.95 : 1.01) * (1 - 0.04 * j);
-        const tip = thumb
-          ? null
-          : joint(
-              "finger" + s + "." + j,
-              knuckle,
-              s * (D + h * (tight ? baseX - span : 0.17)),
-              wrist + h * (baseY + span),
-              z,
-            );
-        fingers.push({ knuckle, tip, tight, thumb });
+        if (!thumb) {
+          const { points, extend, width } = shapes[j];
+          const link = (name, parent, [x, y, z]) =>
+            joint(name + s + "." + j, parent, s * (D + h * x), wrist + h * y, 3 + h * z);
+          const knuckle = link("knuckle", hand, points[2]);
+          const tip = link("finger", knuckle, points[4]);
+          const pad = link("pad", tip, points[6]);
+          fingers.push({ knuckle, tip, pad, extend, tight, thumb, points, width });
+          continue;
+        }
+        const knuckle = joint(
+          "knuckle" + s + "." + j,
+          hand,
+          s * (D - h * 0.16),
+          wrist + h * 0.52,
+          6 + h * 0.54,
+        );
+        fingers.push({ knuckle, tip: null, tight, thumb });
       }
     }
     sides.push({
@@ -129,5 +132,16 @@ export function rig(id, slot = 0, detail = false) {
     });
   }
 
-  return { id, profile: p, root, bones: table, sides, ids, scale, list: bones };
+  // Mesh builders can add render-only hinges before binding the skin.
+  return {
+    id,
+    profile: p,
+    root,
+    bones: table,
+    sides,
+    ids,
+    scale,
+    list: bones,
+    addDetail: detail ? joint : undefined,
+  };
 }

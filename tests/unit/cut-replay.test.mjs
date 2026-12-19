@@ -43,6 +43,7 @@ test("Both lenses keep contact clear of controls, tiles, canopy and the falling 
   for (const [take, clip] of cutTakes.entries())
     for (const wide of [true, false]) {
       for (const [aspect, top, bottom] of [
+        [0.38, 0.2, 0.817],
         [390 / 844, 0.2, 0.817],
         [844 / 390, 0.114, 0.712],
         [16 / 9, 0.085, 0.78],

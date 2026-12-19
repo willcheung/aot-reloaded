@@ -5,6 +5,49 @@ import { buildCity } from "../world/city.js";
 import { rooks } from "../world/rooks.js";
 import { buildForest } from "../world/forest.js";
 
+// Pennants on the front and back of a tower see the same crosswind.
+// Share one animated surface per position along X, with independent
+// visibility for each tower when its top course gives way.
+function pennant(shapes, f) {
+  const key = [f.x, f.w, f.h].join("/");
+  let g = shapes.get(key)?.g;
+  if (!g) {
+    g = new T.PlaneGeometry(f.w, f.h, 6, 20);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const u = (i % 7) / 6 - 0.5,
+        v = Math.floor(i / 7) / 20;
+      pos.setY(i, f.h * (0.5 - v) + v ** 9 * (0.47 - Math.abs(u) * 0.95));
+    }
+    shapes.set(key, { g, f });
+  }
+  return g;
+}
+
+const ripple = new Float64Array(7 * 21);
+function wave(panels, t) {
+  if (!panels?.length) return;
+  for (let i = 0; i < ripple.length; i++) {
+    const u = (i % 7) / 6 - 0.5,
+      v = Math.floor(i / 7) / 20;
+    ripple[i] = 0.14 * Math.sin(9 * u + v * 6 - t * 3);
+  }
+  for (const { g, f } of panels) {
+    const pos = g.attributes.position;
+    for (let row = 0; row <= 20; row++) {
+      const v = row / 20;
+      const drift = v * v * (1 + Math.sin(t * 3 + v * 4 + f.x * 0.5) * 0.4);
+      const bow = 0.43 * Math.cos(8 * v + f.x - t * 4);
+      for (let j = 0; j <= 6; j++) {
+        const i = row * 7 + j;
+        pos.setX(i, (j / 6 - 0.5) * f.w + drift);
+        pos.setZ(i, v * (bow + ripple[i]));
+      }
+    }
+    pos.needsUpdate = true;
+  }
+}
+
 export function makeWorld(scene) {
   scene.fog = new T.FogExp2(0xb3c6d0, 0.0054);
   const sun = new T.DirectionalLight(0xffdea8, 4.17);
@@ -75,16 +118,16 @@ export function makeWorld(scene) {
       scene.add(root);
       const layout = buildCity(root, arena, dusk, sight);
       let pennants = [];
+      const shapes = new Map();
       let textile = new T.MeshStandardMaterial({ color: 0x81171b, side: T.DoubleSide, roughness: 0.94 });
       if (layout.sightLine) textile.clippingPlanes = [layout.sightLine];
       for (let f of layout.flags) {
-        let g = new T.PlaneGeometry(f.w, f.h, 6, 20);
-        let m = new T.Mesh(g, textile);
+        let m = new T.Mesh(pennant(shapes, f), textile);
         m.position.set(f.x, f.y - f.h * 0.5, f.z);
         root.add(m);
         pennants.push({ m, f });
       }
-      stages[id] = { root, pennants, ...layout };
+      stages[id] = { root, pennants, panels: [...shapes.values()], ...layout };
     }
     active = id;
     canopy.value = +(id >= 2);
@@ -149,20 +192,7 @@ export function makeWorld(scene) {
     gleam.position.x -= 3.7;
     gleam.position.y += 3.3;
     sun.position.copy(v).add(key);
-    for (let { m, f } of stages[active].pennants) {
-      let pos = m.geometry.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        let u = (i % 7) / 6 - 0.5,
-          v = Math.floor(i / 7) / 20;
-        pos.setXYZ(
-          i,
-          u * f.w + v * v * (1 + Math.sin(t * 3 + v * 4 + f.x * 0.5) * 0.4),
-          f.h * (0.5 - v) + v ** 9 * (0.47 - Math.abs(u) * 0.95),
-          v * (0.43 * Math.cos(8 * v + f.x - t * 4) + 0.14 * Math.sin(9 * u + v * 6 - t * 3)),
-        );
-      }
-      pos.needsUpdate = true;
-    }
+    wave(stages[active].panels, t);
   }
   stage();
   return {

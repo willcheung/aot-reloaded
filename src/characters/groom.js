@@ -1,10 +1,14 @@
-import { V, pi, tau, random, smooth } from "../shared.mjs";
+import { jawMane } from "./jaw-mane.js";
+import { beastCoat } from "./beast-coat.js";
+import { blondeBob, partedMane, silverCrop } from "./fighter-hair.js";
+import { V, pi, random, smooth } from "../shared.mjs";
 // Volumetric locks follow independent cubic paths. All control points are in
 // the corresponding projection sheet's coordinates, with Y increasing downward.
-export function groom({ sweep, push, head, H, top, front, back, id, sides, chest, spine, mandible }) {
+export function groom({ sweep, push, head, H, top, front, back, id, sides, chest, mandible, locks }) {
   const rng = random(476124);
   let gold = id === "jaw",
     ape = id === "beast",
+    crop = id === "armored",
     bob = id === "female";
   const start = new V(),
     tangent = new V(),
@@ -12,7 +16,7 @@ export function groom({ sweep, push, head, H, top, front, back, id, sides, chest
     normal = new V(),
     last = new V(),
     pt = new V();
-  function lock(a, b, c, d, w, h, attach = head, tint = 1, quality = 1) {
+  function lock(a, b, c, d, w, h, attach = head, tint = 1, quality = 1, tip) {
     let A = new V(...a),
       B = new V(...b),
       C = new V(...c),
@@ -20,8 +24,41 @@ export function groom({ sweep, push, head, H, top, front, back, id, sides, chest
     const shade = (0.75 + rng() * 0.44) * tint,
       tx = bob ? 491 + 62 * rng() : gold ? 979 + rng() * 154 : ape ? 1585 + rng() * 91 : 145 + rng() * 51;
     const ty = bob ? 23 + rng() * 47 : gold ? 604 + rng() * 13 : ape ? 518 + rng() * 38 : 66 + rng() * 110;
+    // A comb or a close-cropped root stays on the head. Companion locks
+    // share a weighted hinge, so the ends can swing without exposing seams.
+    const loose = !crop && !gold && attach === head && D.y > 111;
+    const beard = ape && loose && locks?.beard;
+    const mantle = ape && attach === chest && locks?.["mantle" + Math.sign(D.x)];
+    const hinge =
+      tip ||
+      beard ||
+      mantle ||
+      (loose && locks
+        ? D.z < -36 && (!locks.endsLeft || Math.abs(D.x) < 44)
+          ? locks.hairBack
+          : D.z > 56 && (!locks.endsFront || Math.abs(D.x) < 35)
+            ? locks.hairFront
+            : D.x < 0
+              ? locks.hairLeft
+              : locks.hairRight
+        : null);
+    let tail;
+    if (hinge && locks.endsLeft) {
+      if (hinge === locks.hairFront) tail = locks.endsFront;
+      else if (hinge === locks.hairBack) tail = locks.endsBack;
+      else tail = D.x < 0 ? locks.endsLeft : locks.endsRight;
+    }
     let startNormal = Math.abs(d[0] - a[0]) > Math.abs(d[1] - a[1]) ? new V(0, 1, 0) : new V(1, 0, 0);
     let steps = quality === 2 ? 16 : quality ? 11 : 6;
+    if (bob) steps = quality === 2 ? 19 : 16;
+    if (gold && !quality) steps = 9;
+    if (ape && !quality) {
+      // Reserve the extra rings for features which can fill the
+      // portrait view. Arm and leg tufts bend much more gradually.
+      if (attach === head) steps = beard ? 8 : 10;
+      else if (attach === chest || typeof attach === "function") steps = 7;
+      else steps = 5;
+    }
     sweep(
       quality === 2 ? 11 : quality ? 8 : 6,
       steps,
@@ -51,10 +88,30 @@ export function groom({ sweep, push, head, H, top, front, back, id, sides, chest
           normal.crossVectors(across, tangent).normalize();
         }
         let bulge = (0.024 + 0.976 * Math.sin(pi * t) ** 0.71) * (1.1 - 0.48 * t);
+        if (bob) bulge = (0.024 + 0.976 * Math.sin(pi * t) ** 0.56) * (1.074 - 0.381 * t);
         let ridge = 1 + 0.033 * Math.sin(angle * 7 + 0.85 * t) + 0.042 * Math.sin(angle * 3 - 0.39 * t);
         pt.copy(start)
           .addScaledVector(across, w * bulge * u)
           .addScaledVector(normal, h * bulge * v * ridge);
+        if (bob) {
+          const crown = 1 - smooth((pt.y - 6) / 78);
+          const dome = (pt.x / 67) ** 2 + ((pt.z + 6) / 85) ** 2;
+          const trim = smooth((pt.y - 87) / 91);
+          pt.y += crown * (23 * dome - 13);
+          pt.x *= 1 - 0.072 * trim;
+          pt.z += (8 - 12 * smooth((pt.z + 33) / 64)) * trim;
+          pt.addScaledVector(across, 0.25 * w * t * Math.sin(7.3 * t + tx));
+        }
+        if (ape) {
+          const curl = Math.sin(t * 8.2 + tx) + 0.39 * Math.sin(t * 15 + ty);
+          pt.addScaledVector(across, w * 0.19 * t * curl);
+          pt.addScaledVector(normal, h * 0.13 * t * Math.cos(t * 9.34 + ty));
+        }
+        if (gold) {
+          const tuft = Math.sin(6.7 * t + tx) + 0.41 * Math.sin(13.63 * t + ty);
+          pt.addScaledVector(across, w * 0.31 * t * tuft);
+          pt.addScaledVector(normal, h * 0.233 * t * Math.sin(9.1 * t + ty));
+        }
         const dark = id === "attack";
         if (dark) {
           // Round the crown behind the part. Bend the heavier layers back in
@@ -70,276 +127,56 @@ export function groom({ sweep, push, head, H, top, front, back, id, sides, chest
         let x = tx + (u * 0.93 + v * 0.26) * w * 0.91 + (gold ? 8 : ape ? -7 : bob ? -9 : 11) * t;
         let y = ty + t * (gold ? 94 : ape ? 117 : bob ? 239 : 219);
         let ambient = shade * (0.74 + 0.29 * Math.sin(t * pi)) * (0.94 + 0.12 * Math.sin(2 * angle));
-        if (dark) {
+        if (crop) {
+          x = 1088 + 0.857 * (tx - 167) + w * (u + 0.272 * v) + 2 * t;
+          y = 4 + 52 * t;
+          ambient *= 0.92 + 0.134 * Math.sin(angle * 2.26 - 2 * t);
+        }
+        if (bob) {
+          // Stay on the painted sweep all the way from part to tip.
+          // Sampling a fixed column runs out into the dark background.
+          x = 502 + 69 * (1 - t) ** 3 + 24 * t ** 4 + (tx - 522) * 0.383 + (u + v * 0.17) * w * 1.38;
+          y = 39 + 294 * t + (ty - 23) * 0.53;
+          ambient *= 0.938 + 0.161 * Math.sin(4.8 * u + tx + 2 * t);
+        }
+        const skin =
+          typeof attach === "function"
+            ? attach(pt.y)
+            : hinge
+              ? [beard ? locks.jawFlex : attach, hinge, smooth((t - 0.31) / 0.58)]
+              : [attach];
+        if (mantle) skin[2] *= smooth((Math.abs(D.x) - 88) / 109);
+        if (tail) {
+          skin[3] = tail;
+          skin[4] = smooth((t - 0.55) / 0.39) * (0.927 - 0.51 * smooth((w - 2.5) / 5.8));
+        }
+        if (gold) {
+          const fibre = 0.97 + 0.117 * Math.sin(9.74 * u + 1.5 * t + tx);
+          ambient *= fibre * (0.69 + 0.058 * Math.sin(tx)) * (0.61 + 0.54 * smooth(t * 2.4));
+        }
+        if (dark || ape) {
           // Across and along the actual locks. Strands should never run
           // sideways across a curved clump or stretch over its ends.
           const fibre = tx + (u * 0.89 + 0.32 * v) * w;
-          push(pt.x, pt.y, pt.z, front, top + 26, back, top + 26, v, fibre, t, 2, ambient, [attach]);
-        } else push(pt.x, pt.y, pt.z, front, top + 26, back, top + 26, v, x, y, 1, ambient, [attach]);
+          if (ape) {
+            // Sample the painted beard below the chin where the flow
+            // is longitudinal. It can then turn with each shoulder lock.
+            const patch = front + (tx - 1630) * 0.68 + (u + 0.27 * v) * w * 1.91;
+            const row = 109 + 0.56 * (ty - 518) + 73 * t;
+            push(pt.x, pt.y, pt.z, patch, row, patch, row, v, fibre, t, 4, ambient, skin);
+          } else push(pt.x, pt.y, pt.z, front, top + 26, back, top + 26, v, fibre, t, 2, ambient, skin);
+        } else push(pt.x, pt.y, pt.z, front, top + 26, back, top + 26, v, x, y, 1, ambient, skin);
       },
     );
   }
-  if (bob) {
-    // A chin-length wedge swept into an offset part. Start the fringe over
-    // the brow and taper it past the cheek so both eyes remain readable.
-    for (let side of [-1, 1]) {
-      for (let i = 0; i < 48; i++) {
-        let t = i / 47,
-          q = rng() - 0.5,
-          x = side * (58 + 12 * q);
-        let a = 1.14 + t * 1.92,
-          dx = Math.sin(a),
-          dz = Math.cos(a);
-        lock(
-          [-4 + side * 3, 16 + q * 6, 37 - t * 84],
-          [x * dx * 1.29, 2 + q * 11, 101 * dz - 16],
-          [x * dx * 1.68, 96 + q * 19, 117 * dz - 8],
-          [x * dx * (0.93 + q * 0.31) + 8, 193 + 32 * q - 27 * t, dz * 79 + 12],
-          6 + rng() * 8,
-          7 + rng() * 9,
-          head,
-          1.39,
-        );
-      }
-      for (let i = 0; i < 16; i++) {
-        let q = rng() - 0.5,
-          d = side * 55,
-          k = i / 15;
-        lock(
-          [-6, 19, 19],
-          [d * (0.37 + 0.54 * k), 9 + q * 6, 109 - 33 * k],
-          [d * (0.89 + 0.51 * k), 95 + q * 42, 79 - 47 * k],
-          [d * (0.86 + 0.42 * k) + 11, 177 + 29 * q - 10 * k, 47 - 34 * k],
-          3 + 5 * rng(),
-          6,
-          head,
-          1.31,
-          2,
-        );
-      }
-    }
-    for (let i = 0; i < 10; i++) {
-      let q = rng() - 0.5,
-        h = 42 * q;
-      lock(
-        [-7 + q * 7, 26, 27],
-        [-19 + h * 0.82, 39, 100],
-        [5 + h * 0.41, 99, 88],
-        [21 + h, 138 + 84 * q, 83 + h * 0.27],
-        1.4 + 3.6 * rng(),
-        3.3,
-        head,
-        1.34,
-        2,
-      );
-    }
-    for (let i = 0; i < 8; i++) {
-      let q = rng() - 0.5;
-      lock(
-        [7, 17, 17],
-        [73, 24, 66],
-        [67 + q * 41, 82, 59],
-        [109 + q * 44, 110 + 54 * q, 11 + q * 31],
-        2 + rng() * 3,
-        3.6,
-        head,
-        1.45,
-      );
-    }
+  if (crop) {
+    silverCrop(lock, head, rng);
+  } else if (bob) {
+    blondeBob(lock, head, rng, sweep, push, front, back);
   } else if (gold) {
-    // Fan away from the skull along the brow into the high comb.
-    for (let j = 0; j < 41; j++) {
-      let u = (j % 21) / 10 - 1,
-        k = Math.abs(u),
-        q = rng() - 0.5,
-        x = u * 65,
-        y = 133 - k * 29,
-        z = 96 - k * k * 37;
-      let w = j < 21 ? 10 + 9 * rng() : 5 + rng() * 5;
-      lock(
-        [x * 0.93, y + q * 7, z - 6],
-        [x * 1.11 + q * 9, 17 + k * 44, z + 54 - k * 35],
-        [x * 1.29 + q * 13, -56 + k * k * 92, -86],
-        [x * 1.36 + q * 11, 43 + rng() * 39, -116],
-        w,
-        w * 0.87,
-        head,
-        1.1,
-        2,
-      );
-    }
-    for (let side of [-1, 1]) {
-      for (let j = 0; j < 28; j++) {
-        let t = j / 27,
-          k = rng() - 0.5,
-          y = 91 + 139 * t;
-        lock(
-          [side * (42 + 5 * k), y, 75 - 11 * t],
-          [side * (90 - 13 * t), y - 22, 79],
-          [side * (107 + 23 * k - 14 * t), y - 66 + 102 * t, -54],
-          [side * (83 + 26 * k), y - 32 + 88 * t, -105],
-          10 + rng() * 8,
-          12 + rng() * 9,
-          head,
-          1.11,
-        );
-      }
-      for (let j = 0; j < 26; j++) {
-        let t = j / 25,
-          d = 1 - Math.abs(t - 0.47),
-          y = 205 + 22 * rng();
-        lock(
-          [side * (68 - 22 * t), y, 41 - t * 109],
-          [side * (78 + rng() * 9), 241, 64 - 149 * t],
-          [side * (86 + rng() * 16), 263, 12 - 145 * t],
-          [side * (81 + 25 * rng()), 249 + rng() * 44, -45 - 116 * t],
-          11 + rng() * 15,
-          18,
-          head,
-          0.93,
-        );
-      }
-    }
-    // The beard is set under the ivory rim, clear of the tooth line.
-    for (let j = 0; j < 45; j++) {
-      let u = rng() * 2 - 1,
-        x = u * 67,
-        y = 231 - 40 * u * u;
-      lock(
-        [x * 0.77, y, 52],
-        [x * 1.23, y + 27, 120 - u * u * 63],
-        [x * 1.12, 281, 109 - u * u * 40],
-        [x * 0.92, 314 - 62 * u * u + 12 * rng(), 41],
-        6 + rng() * 6,
-        9 + rng() * 4,
-        mandible,
-        1.02,
-      );
-    }
-    for (let j = 0; j < 58; j++) {
-      let u = rng() * 2 - 1;
-      lock(
-        [u * 51, 66, -50],
-        [u * 87, 110, -119],
-        [u * 99, 219, -143],
-        [u * 99, 273 - 58 * u * u + 32 * rng(), -67],
-        12 + 15 * rng(),
-        21,
-        head,
-        0.93,
-      );
-    }
-    // Overlap the comb and the nape. These locks travel down the back
-    // of the skull and close the exposed band when Jaw lowers his head.
-    for (let j = 0; j < 31; j++) {
-      const u = j / 15 - 1,
-        q = rng() - 0.5;
-      lock(
-        [u * 51, 40 + u * u * 39, -17],
-        [u * 84 + 14 * q, -19 + 84 * u * u, -106],
-        [u * 104 + q * 20, 99 + 33 * q, -150 + 21 * u * u],
-        [u * 84 + q * 25, 171 + 46 * q, -111 + 15 * u * u],
-        10 + 5 * rng(),
-        11 + 7 * rng(),
-        head,
-        0.97,
-        2,
-      );
-    }
+    jawMane(lock, head, mandible, locks, rng);
   } else if (ape) {
-    for (let j = 0; j < 97; j++) {
-      let a = rng() * tau,
-        u = Math.sin(a),
-        v = Math.cos(a),
-        w = rng() * 5;
-      lock(
-        [u * 6, 23, 18 + v * 4],
-        [u * 21, 3 + w, 22 + v * 30],
-        [u * 44, 21 + w + 6 * u * u, 14 + v * 49],
-        [u * 44, 46 + 17 * rng() - 4 * v, 1 + v * 35],
-        3 + rng() * 5,
-        4,
-        head,
-        1.16,
-      );
-    }
-    for (let s of [-1, 1]) {
-      // The long irregular pelage traces the shoulder, reaching partway down the side.
-      for (let j = 0; j < 135; j++) {
-        let a = rng(),
-          x = a * 176 + 41,
-          y = 46 + a * 76 + 18 * rng(),
-          z = (rng() * 2 - 1) * (0.94 - Math.pow(a, 3) * 0.2);
-        let d = 55 + 45 * a;
-        lock(
-          [s * (x - 24), y + 12, z * 46],
-          [s * (x - 18), y - 5, z * d],
-          [s * (x + 37), y + 23, z * d * 1.3],
-          [s * (x + 55), y + 61 + rng() * 42, z * d * 0.92],
-          8 + 9 * rng(),
-          10,
-          chest,
-          1.12,
-          0,
-        );
-      }
-    }
-    for (let { s, arm, fore, thigh } of sides) {
-      for (let j = 0; j < 188; j++) {
-        const a = rng() * tau,
-          u = Math.cos(a),
-          z = Math.sin(a),
-          t = rng(),
-          y = 196 + t * 515;
-        const r = y < 452 ? 51 - 18 * t : 32 - 8 * t;
-        const x = s * (y < 452 ? 220 + (y - 192) * 0.254 : 284 + (y - 451) * 0.059);
-        let end = 42 + rng() * 57;
-        lock(
-          [x + u * r * 0.71, y, z * r * 0.71],
-          [x + s * 5 + u * r * 1.11, y + 17, z * r * 1.1],
-          [x + s * 10 + u * r * 1.19, y + 32, z * r * 1.19],
-          [x + s * 9 + u * r * 1.14, y + end, z * r * 1.19],
-          3 + rng() * 6,
-          4 + rng() * 6,
-          y < 414 ? arm : fore,
-          1.04,
-          0,
-        );
-      }
-      for (let j = 0; j < 84; j++) {
-        let a = rng() * tau,
-          u = Math.sin(a),
-          v = Math.cos(a),
-          x = s * (96 + 28 * rng()),
-          y = 500 + rng() * 161;
-        lock(
-          [x + u * 55, y, v * 58],
-          [x + u * 75, y + 17, v * 79],
-          [x + u * 84, y + 27, v * 78],
-          [x + s * 5 + u * 72, y + 72, v * 68],
-          9,
-          6,
-          thigh,
-          1.08,
-          0,
-        );
-      }
-    }
-    for (let j = 0; j < 78; j++) {
-      let u = rng() * 2 - 1,
-        x = u * 38;
-      lock(
-        [x, 81, 39],
-        [x * 1.46, 105, 74 - u * u * 27],
-        [x * 1.38, 133, 101 - u * u * 18],
-        [x * 1.22, 181 - 51 * u * u + 12 * rng(), 96],
-        5,
-        6,
-        head,
-        0.92,
-        0,
-      );
-    }
+    beastCoat(lock, rng, head, chest, sides);
   } else {
     // A close layer below the part keeps bright sky from showing through
     // the roots when the camera tilts up from street level.
@@ -354,7 +191,23 @@ export function groom({ sweep, push, head, H, top, front, back, id, sides, chest
         [67, 48, 59, -4],
       ],
       ([y, w, d, z], u, v, t) => {
-        push(u * w - 6 * (1 - t), y, v * d + z, front, top, back, top, v, 146 + u * w, t, 2, 0.67, [head]);
+        // The roots turn under the hairline before the brow.
+        const fringe = 1 - 0.594 * Math.max(0, v) * smooth((y - 5) / 22);
+        push(
+          u * w - 6 * (1 - t),
+          y,
+          v * d * fringe + z,
+          front,
+          top,
+          back,
+          top,
+          v,
+          400 + u * w * 4.23,
+          10 + 131 * t,
+          1,
+          0.911,
+          [head],
+        );
       },
     );
     // Fill in the crown from the offset part, with layered tips curving
@@ -446,67 +299,7 @@ export function groom({ sweep, push, head, H, top, front, back, id, sides, chest
         );
       }
     }
-    // One long sweep away from the part. Only the tips arc out past the cheek.
-    for (let j = 0; j < 14; j++) {
-      const u = j / 13,
-        q = rng() - 0.5;
-      lock(
-        [-37 + q * 6, 35, 39],
-        [-21 + 22 * u, 20 - 20 * u, 96 + 9 * q],
-        [35 + 24 * u, 85 - 18 * u, 106 - u * 34],
-        [67 + 12 * u + 7 * q, 82 + 13 * u + 21 * q, 22 + 31 * u],
-        3.4 + rng() * 4,
-        4 + rng() * 3,
-        head,
-        1.73,
-        2,
-      );
-    }
-    for (let j = 0; j < 8; j++) {
-      let x = 19 + rng() * 8;
-      lock(
-        [x, 31, 23],
-        [x - 17, 8, 85],
-        [-52, 53, 84],
-        [-64 + 27 * rng(), 89 + rng() * 59, 59],
-        1 + rng() * 5,
-        2 + rng() * 4,
-        head,
-        1.34,
-        2,
-      );
-    }
-    for (let j = 0; j < 20; j++) {
-      let s = j % 2 ? 1 : -1,
-        k = rng();
-      lock(
-        [11, 27, 13],
-        [s * 20, -2, 93],
-        [s * (49 + 33 * k), 42, 78],
-        [s * (58 + 29 * k), 82 + 84 * rng(), 32 - 36 * k],
-        1.6 + rng() * 4,
-        3.7,
-        head,
-        1.31,
-      );
-    }
-    // A top layer from the left temple wraps around the silhouette,
-    // with soft ends trailing behind the pointed ear.
-    for (let j = 0; j < 13; j++) {
-      const u = j / 12,
-        q = rng() - 0.5;
-      lock(
-        [-45 + 9 * q, 48 - 8 * u, 29 + 15 * u],
-        [-37 + 20 * u, -25 + 13 * u, 76 - 17 * u],
-        [46 + 11 * q, 63 + 32 * u, 94 - 13 * u],
-        [85 + 15 * q, 78 + 23 * u, -32 + 67 * u],
-        2.4 + 2.8 * rng(),
-        4 + 2.5 * rng(),
-        head,
-        1.79,
-        2,
-      );
-    }
+    partedMane(lock, head, rng);
     // Carry the part down the occiput. The ends sit on the two sides of
     // the neck and separate as the head tilts forward.
     for (let j = 0; j < 24; j++) {

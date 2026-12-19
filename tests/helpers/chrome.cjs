@@ -50,11 +50,13 @@ async function play(
     reduce = false,
     record = false,
     edition = "current",
+    localSite = null,
   } = {},
 ) {
   const storage = {
     current: "2",
     "pre-refinement": "2",
+    "motion-baseline": "2",
     "pre-guard": "2",
     "pre-elderwood": "2",
     "first-moves": "2",
@@ -67,7 +69,7 @@ async function play(
     viewport: { width, height },
     hasTouch: touch,
     isMobile: touch,
-    offline: true,
+    offline: !localSite,
   });
   let page = await ctx.newPage(),
     errors = [];
@@ -118,7 +120,8 @@ async function play(
     await page.evaluate(() => document.fonts.ready);
   };
   await page.goto(
-    edition === "current" ? url : pathToFileURL(path.resolve(offline, edition, "index.html")).href,
+    localSite ??
+      (edition === "current" ? url : pathToFileURL(path.resolve(offline, edition, "index.html")).href),
   );
   await ready();
   const box = async (s) => {

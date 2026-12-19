@@ -1,6 +1,9 @@
+import { motionTrack } from "./tracks.mjs";
+import { flyingCut } from "./scout-sabre.mjs";
 import { followThrough } from "./airborne.mjs";
 import { V, lerp, smooth } from "../shared.mjs";
 import { armPose, joint, legs, makeSpin, propPoint } from "./articulation.mjs";
+import { freeCut } from "./scout-fencing.mjs";
 import { firstContact, strokeTime, strokeWeight } from "../game/flight.mjs";
 
 import { Quaternion } from "three";
@@ -107,7 +110,7 @@ export const vault = makeSpin(
 function rollShape(m, t, d, w) {
   const { hips, spine, chest, neck, head } = m.bones;
   const wind = pulse(t, 0, 0.12, 0.14, 0.29);
-  const wrap = pulse(t, 0.07, 0.27, 0.32, 0.49);
+  const wrap = pulse(t, 0.055, 0.249, 0.293, 0.478);
   const open = pulse(t, 0.29, 0.47, 0.51, 0.67);
   const coil = pulse(t, 0.5, 0.66, 0.7, 0.86);
   const load = ramp(t, 0.7, 0.91);
@@ -122,22 +125,22 @@ function rollShape(m, t, d, w) {
   joint(
     spine,
     w,
-    -0.17 + 0.39 * wrap + 0.25 * coil - 0.11 * open,
+    -0.17 + 0.51 * wrap + 0.33 * coil - 0.11 * open,
     d * (0.22 - 0.67 * twist),
     d * (-0.09 - 0.29 * wind + 0.3 * wrap - 0.15 * load),
   );
   joint(
     chest,
     w,
-    -0.04 + 0.15 * wrap - 0.13 * open,
+    -0.04 + 0.267 * wrap - 0.13 * open,
     d * (0.2 * wind - 0.44 * twist + 0.12 * load),
     d * (0.19 * coil - 0.1 * open),
   );
-  joint(neck, w, -0.32 + 0.29 * wrap + 0.13 * coil, d * (0.22 * open - 0.3 * load), 0.09 * d);
+  joint(neck, w, -0.32 + 0.43 * wrap + 0.13 * coil, d * (0.22 * open - 0.3 * load), 0.09 * d);
   joint(
     head,
     w,
-    -0.46 + 0.39 * wrap + 0.15 * coil + 0.18 * load,
+    -0.46 + 0.48 * wrap + 0.15 * coil + 0.18 * load,
     d * (-0.18 + 0.41 * wrap - 0.3 * load),
     d * (0.33 * wind - 0.31 * open + 0.17 * coil),
   );
@@ -147,22 +150,32 @@ function rollShape(m, t, d, w) {
     const draw = pulse(k, 0.06, 0.28, 0.31, 0.47);
     const flare = pulse(k, 0.31, 0.465, 0.52, 0.68);
     const twist = pulse(k, 0.51, 0.66, 0.68, 0.84);
-    const lift = lead ? draw : twist;
-    const trail = lead ? twist : draw;
+    // One heel leads the fold. Keep the boots close to the belt
+    // through inversion and let the far boot mark the second circle.
+    const fold = pulse(k, 0.045, 0.23, 0.286, 0.485);
+    const heel = pulse(k, 0.072, 0.268, 0.312, 0.5);
     legs(
       side,
       w,
-      0.21 + 1.06 * lift - 0.36 * trail + (lead ? -0.5 : 0.74) * flare + (lead ? 0.76 : -0.38) * load,
-      0.39 + 1.18 * lift - 0.16 * trail + (lead ? -0.23 : 0.6) * flare + (lead ? 0.8 : 0.13) * load,
-      0.14 + (lead ? 0.17 : 0.49) * flare + 0.09 * load,
-      0.58 + 0.1 * trail - 0.21 * lift,
+      0.21 +
+        (lead ? 1.76 : 1.54) * fold +
+        (lead ? -0.52 : 0.92) * flare +
+        (lead ? -0.3 : 1.28) * twist +
+        (lead ? 0.76 : -0.38) * load,
+      0.39 +
+        (lead ? 1.89 : 1.78) * heel +
+        (lead ? -0.18 : 0.94) * flare +
+        (lead ? 0.02 : 1.53) * twist +
+        (lead ? 0.8 : 0.13) * load,
+      0.124 + 0.072 * fold + (lead ? 0.163 : 0.34) * flare + 0.09 * load,
+      0.64 - 0.14 * heel - 0.18 * twist,
     );
     if (lead)
       armPose(
         side,
         w,
         0.28 + 0.6 * draw - 0.7 * flare + 0.17 * twist + 1.61 * load,
-        0.94 - 0.66 * draw + 0.64 * flare - 0.31 * twist,
+        0.94 - 0.22 * draw + 0.64 * flare - 0.31 * twist,
         0.6 + 0.83 * draw - 0.35 * flare + 0.39 * twist,
         -0.06,
         -0.56 * draw + 0.13 * flare,
@@ -175,7 +188,7 @@ function rollShape(m, t, d, w) {
         side,
         w,
         -0.54 - 0.2 * draw + 0.91 * flare + 0.97 * twist,
-        0.81 - 0.48 * draw + 0.46 * flare - 0.54 * twist,
+        0.81 - 0.22 * draw + 0.46 * flare - 0.54 * twist,
         0.36 + 0.05 * draw + 0.91 * twist,
         0.04,
         -0.46 * twist,
@@ -191,6 +204,31 @@ export const cyclone = makeSpin(
   (t, d) => axis.set(d * (0.145 - 0.28 * t), 0.18 - 0.48 * t, 1).normalize(),
   0.94,
 );
+
+// Distinct entries and exits share the calibrated contact pose. The
+// tendon sweep starts beside the belt and carves upward on the way out.
+// The parry drives the opposite shoulder through the line of the cut.
+// Heel recoil follows the hands, with more flight at a high approach speed.
+const attack = motionTrack({
+  load: [
+    [-0.21, 1],
+    [-0.123, 0.94],
+    [-0.022, 0],
+  ],
+  shoulder: [
+    [0.026, 0],
+    [0.137, 1],
+    [0.187, 0.93],
+    [0.34, 0.39],
+  ],
+  boot: [
+    [0.019, 0],
+    [0.147, 1],
+    [0.214, 0.86],
+    [0.32, 0.23],
+  ],
+});
+const phases = {};
 
 // Local time zero is the hit that already exists in the simulation.
 // Give each joint its own anticipation, acceleration and settling time.
@@ -210,38 +248,85 @@ function cut(m, a, dt, d, w, backhand) {
   const dip = a.low ? 0.87 * pulse(dt, -0.128, -0.001, 0.028, 0.193) : 0;
   const accent = backhand ? 1 : 0;
   const reach = pulse(dt, -0.095, 0, 0.02, 0.132);
+  const { load, shoulder: through, boot } = attack(dt, phases);
+  const sweep = a.zone === 1 || a.zone === 2 ? 1 : 0;
+  const parry = a.zone === 3 || a.zone === 4 ? 1 : 0;
+  const planted = a.ground ? 1 : 0;
+  // In a sharp turn the back heel folds under the belt until the
+  // shoulders line up with the cut. Then it opens into the exit.
+  const turn = (a.corner || 0) * (1 - ramp(dt, -0.077, 0.012));
+  const high = (1 - sweep - parry) * (a.clearance || 0);
+  const speed = smooth((a.speed - 4) / 20);
+  const sweepIn = sweep * load,
+    sweepOut = sweep * through;
+  const guard = parry * load,
+    whip = parry * through;
+  const drive = (0.53 * speed + 0.47 * high) * through;
+  // A high crossing cut compresses one leg against the belt while
+  // the far leg reaches back. Release the heel after the knee to
+  // carry the twist into the aerial instead of hanging from the arms.
+  const pass = !a.zone && !a.low && a.locked && a.move === "strike";
+  const tuck = pass ? pulse(dt, -0.128, -0.038, 0.023, 0.143) : 0;
+  // A horizontal back fills the space under the belt. Fold both
+  // heels away, roll the chest and reach down with the near shoulder.
+  const overBack = a.prone && a.low ? pulse(dt, -0.09, -0.014, 0.026, 0.138) : 0;
+  const fold = pass ? pulse(dt, -0.101, -0.011, 0.048, 0.165) : 0;
   joint(
     hips,
     w,
-    0.34 + 0.37 * pitch + 0.18 * carry + dip * 0.73,
-    d * (0.54 - 0.99 * hip + 0.26 * carry),
-    d * (-0.54 + 0.95 * hip + 0.08 * carry),
+    0.34 +
+      0.37 * pitch +
+      0.18 * carry +
+      dip * 0.73 -
+      overBack * 0.12 -
+      0.33 * sweepIn +
+      0.18 * guard +
+      0.24 * drive -
+      0.18 * planted * through,
+    d *
+      (0.54 -
+        0.99 * hip +
+        0.26 * carry +
+        0.22 * sweepIn -
+        0.34 * sweepOut -
+        0.31 * guard -
+        0.2 * whip -
+        0.23 * planted * through),
+    d *
+      (-0.54 +
+        0.95 * hip +
+        0.08 * carry +
+        0.68 * sweepIn -
+        0.71 * sweepOut +
+        0.36 * guard +
+        0.21 * whip +
+        0.19 * accent * through),
   );
   joint(
     spine,
     w,
-    -0.085 + 0.29 * pitch - 0.24 * carry + dip * 0.27,
-    d * (0.37 - 0.71 * ribs + 0.24 * carry),
+    -0.085 + 0.29 * pitch - 0.24 * carry + dip * 0.27 - overBack * 0.12 + 0.24 * sweepIn - 0.13 * drive,
+    d * (0.37 - 0.71 * ribs + 0.14 * overBack + 0.24 * carry - 0.17 * planted * through - 0.11 * whip),
     d * (0.28 - 0.36 * ribs - 0.21 * carry),
   );
   joint(
     chest,
     w,
     -0.09 + 0.17 * extend,
-    d * (0.28 - 0.54 * shoulder),
-    d * (0.18 - 0.26 * shoulder + accent * 0.14 * (1 - extend)),
+    d * (0.28 - 0.42 * overBack - 0.54 * shoulder + 0.18 * planted * load - 0.22 * through),
+    d * (0.18 + 0.32 * overBack - 0.26 * shoulder + accent * 0.14 * (1 - extend)),
   );
   joint(
     neck,
     w,
-    -0.12 - 0.19 * pitch + 0.14 * carry,
+    -0.12 - 0.36 * overBack - 0.19 * pitch + 0.14 * carry - 0.14 * drive,
     d * (-0.41 + 0.62 * ramp(dt, -0.145, 0.085)),
     d * (0.14 - 0.23 * hip),
   );
   joint(
     head,
     w,
-    0.19 - 0.47 * extend + 0.08 * carry,
+    0.19 - 0.47 * extend + 0.08 * carry + 0.17 * sweepIn - 0.12 * drive,
     d * (-0.5 + 0.81 * ramp(dt, -0.139, 0.073)),
     d * (0.28 - 0.45 * ribs),
   );
@@ -250,12 +335,37 @@ function cut(m, a, dt, d, w, backhand) {
     const kick = ramp(dt, -0.04, 0.145);
     const heel = ramp(dt, 0.001, 0.198);
     const gather = pulse(dt, -0.065, 0.045, 0.066, 0.22);
+    const snap = boot * (0.48 * high + 0.29 * speed + 0.39 * sweep + 0.24 * accent);
     legs(
       limb,
-      w,
-      lead ? 1.26 - 1.57 * kick + 0.23 * carry : -0.21 + 0.53 * kick + 0.5 * carry,
-      lead ? 1.48 - 1.27 * heel + 0.35 * carry : 0.34 + 1.01 * heel,
-      0.19 + (lead ? 0.34 : 0.15) * gather + 0.18 * recoil,
+      lead ? w : w + turn * w * (1 - w),
+      lead
+        ? 1.26 -
+            1.57 * kick +
+            0.23 * carry -
+            0.91 * guard +
+            0.94 * sweepOut +
+            0.16 * whip +
+            0.52 * tuck -
+            1.17 * overBack
+        : -0.21 +
+            0.53 * kick +
+            0.5 * carry +
+            0.92 * guard +
+            0.41 * sweepIn +
+            snap +
+            1.33 * turn -
+            0.22 * tuck -
+            0.21 * overBack,
+      lead
+        ? 1.48 - 1.27 * heel + 0.35 * carry - 0.73 * guard + 0.57 * sweepOut + 0.58 * fold + 0.18 * overBack
+        : 0.34 + 1.01 * heel + 0.84 * guard + 0.45 * sweepIn + 0.72 * snap + 1.91 * turn + 0.57 * overBack,
+      0.19 +
+        (lead ? 0.34 : 0.15) * gather +
+        0.09 * tuck +
+        (lead ? -0.385 : 0.21) * overBack +
+        0.18 * recoil +
+        0.22 * whip,
       0.51 + (lead ? 0.17 : -0.26) * heel,
       -0.17 + 0.14 * extend,
     );
@@ -263,21 +373,46 @@ function cut(m, a, dt, d, w, backhand) {
       armPose(
         limb,
         w,
-        2.13 - 1.24 * arm + 0.18 * accent * (1 - extend) - 0.48 * carry - (a.low ? 0.06 : 0.123) * reach,
-        0.87 - 0.81 * extend + 0.61 * carry,
-        0.97 - 0.7 * extend - 0.14 * recoil - (a.low ? 0.15 : 0) * reach,
-        0.52 - 1.07 * arm + 0.42 * carry + (a.low ? -0.09 : 0.328) * extend,
+        2.13 -
+          1.24 * arm +
+          0.18 * accent * (1 - extend) -
+          0.48 * carry -
+          (a.low ? 0.06 : 0.123) * reach -
+          1.43 * sweepIn -
+          0.36 * guard +
+          0.71 * sweepOut +
+          0.33 * planted * through,
+        0.87 -
+          0.81 * extend +
+          0.61 * carry +
+          0.36 * sweepIn +
+          0.13 * guard -
+          0.095 * sweepOut -
+          0.24 * planted * through,
+        0.97 - 0.7 * extend - 0.14 * recoil - (a.low ? 0.15 : 0) * reach + 0.33 * whip,
+        0.52 -
+          1.07 * arm +
+          0.42 * carry +
+          (a.low ? -0.09 : 0.328) * extend -
+          0.41 * sweepOut -
+          0.27 * planted * through,
         -0.46 + 0.49 * arm,
-        0.8 - 0.88 * extend + 0.21 * recoil,
-        -0.44 + 0.84 * ramp(dt, -0.088, 0.008) + 0.1 * wrist - 0.45 * recoil,
+        0.8 - 0.88 * extend + 0.21 * recoil - 0.37 * sweepOut + 0.14 * whip,
+        -0.44 + 0.84 * ramp(dt, -0.088, 0.008) + 0.1 * wrist - 0.45 * recoil - 0.18 * sweepOut + 0.19 * drive,
         0.11 - 0.16 * wrist,
       );
     } else {
       armPose(
         limb,
         w,
-        0.75 - 1.69 * shoulder + 0.28 * carry,
-        0.69 + 0.62 * shoulder - 0.47 * carry,
+        0.75 -
+          1.69 * shoulder +
+          0.28 * carry -
+          0.61 * guard +
+          0.54 * sweepIn +
+          0.52 * planted * through +
+          0.34 * whip,
+        0.69 + 0.62 * shoulder - 0.47 * carry + 0.48 * guard + 0.31 * drive - 0.41 * sweepOut,
         1.31 - 0.73 * extend - 0.48 * carry,
         -0.12 + 0.24 * hip,
         -0.48 + 0.59 * ribs,
@@ -286,34 +421,40 @@ function cut(m, a, dt, d, w, backhand) {
         0.06,
       );
       if (a.paired) {
-        const fold = pulse(dt, -0.11, -0.008, 0.016, 0.158);
+        const wide = sweep + parry;
+        const fold = pulse(dt, -0.11 - 0.033 * wide, -0.008 - 0.01 * wide, 0.022, 0.186);
         const slash = ramp(dt, -0.083, 0.105);
         const spread = ramp(dt, 0.01, 0.1);
         armPose(
           limb,
           w * fold,
-          2.17 - 1.37 * slash - 0.94 * (1 - ramp(dt, -0.103, -0.024)),
+          2.17 - 1.37 * slash - 0.94 * (1 - ramp(dt, -0.103 - 0.025 * wide, -0.024 - 0.004 * wide)),
           0.82 - 0.73 * extend + 0.47 * spread,
           1.12 - 0.57 * extend,
           -0.2 - 1.05 * slash + 0.48 * spread,
           -0.56 + 0.4 * slash,
           0.83 - 0.67 * extend,
-          -0.4 + 0.72 * ramp(dt, -0.074, 0.018),
+          -0.4 + 0.72 * ramp(dt, -0.074 - 0.015 * wide, 0.018 + 0.003 * wide),
           0.12,
         );
       }
     }
   }
 }
-function play(m, a) {
+function play(m, a, turn, air) {
   if (!a) return 0;
   const t = a.age / a.duration,
     d = a.dir;
-  const w = strokeWeight(a);
-  if (!w) return 0;
-  if (a.move === "vault") vault(m, t, d, w);
+  const weight = strokeWeight(a);
+  // Footwork owns a grounded lunge. Applying the aerial swing too
+  // would reverse the shoulder on the first running step. Give the
+  // stroke back to flight as the boots leave a roof mid-cut.
+  const w = freeCut(a) ? weight * smooth(air) : weight;
+  if (!w) return weight;
+  if (a.flying) flyingCut(m, a, w);
+  else if (a.move === "vault") vault(m, t, d, w, turn);
   else if (a.move === "cyclone") {
-    cyclone(m, t, d, w);
+    cyclone(m, t, d, w, turn);
     const time = a.age - a.duration;
     if (time > -0.171) cut(m, a, time, d, w * ramp(time, -0.171, -0.043), false);
   } else {
@@ -323,27 +464,34 @@ function play(m, a) {
     if (reverse < 1) cut(m, a, dt, d, w, false);
     if (reverse > 0) cut(m, a, dt - interval * 2, -d, w * reverse, true);
   }
-  return w;
+  return weight;
 }
-export function choreograph(m, p) {
+export function choreograph(m, p, turn) {
   const f = p.flightState;
   if (!f) return 0;
-  const out = Math.max(play(m, f.outgoing), followThrough(m, f, f.outgoing));
-  const action = Math.max(play(m, f.action), followThrough(m, f, f.action));
+  const out = Math.max(play(m, f.outgoing, turn, f.weight), followThrough(m, f, f.outgoing, turn));
+  const action = Math.max(play(m, f.action, turn, f.weight), followThrough(m, f, f.action, turn));
   return out * (1 - action) + action;
 }
 
 export function dive(m, a, w) {
+  if (a?.slope && w) {
+    const over = pulse(strokeTime(a), -0.128, -0.026, 0.071, 0.281);
+    m.bones.hips.quaternion.premultiply(diveTurn.setFromAxisAngle(pitchAxis, 0.94 * a.slope * over * w));
+  }
   if (!w || !a?.low) return 0;
   const above = a.move === "crosscut";
-  const dip = w * pulse(strokeTime(a), -0.198, -0.009, 0.048, 0.231);
+  const time = strokeTime(a);
+  const dip = w * pulse(time, -0.198, -0.009, 0.048, 0.231);
   m.bones.hips.quaternion.premultiply(diveTurn.setFromAxisAngle(pitchAxis, (above ? 0.36 : 0.02) * dip));
   // A crouching target can sink beneath the first pass before the
-  // returning cut. Let the hips follow that change of level.
-  const drop = above
-    ? 0.59 + 0.235 * smooth((-a.height - 0.74) / 0.71)
-    : 0.13 + 0.125 * smooth((-a.height - 0.51) / 0.22);
-  return drop * dip;
+  // returning cut. Follow the level with a short delay outside the
+  // contact window but register the cut at the exact nape height.
+  const level = lerp(a.height, a.level ?? a.height, smooth((Math.abs(time) - 0.035) / 0.065));
+  if (above) return dip * (0.59 + 0.235 * smooth((-level - 0.74) / 0.71));
+  if (a.prone) return 0.26 * dip;
+  const drop = 0.13 + 0.125 * smooth((-a.height - 0.51) / 0.22);
+  return dip * (drop + (a.pawDrop || 0));
 }
 
 // Register the middle of the visible sweep with the same target plane
@@ -360,8 +508,14 @@ const inverse = new Quaternion(),
 export function matchContact(m, p) {
   const a = p.flightState?.action;
   if (!a?.locked || a.move === "vault" || a.cancel != null) return;
-  const dt = strokeTime(a) - 0.004;
-  const w = pulse(dt, -0.079, -0.008, 0.01, 0.085);
+  // In a double pass the belt itself crosses the cut at speed.
+  // Let the edge trail the hips a little longer and carry less
+  // independent arm speed in the same direction at the hit.
+  const single = a.prone || (a.collar && !a.paired);
+  const dt = strokeTime(a) - (a.double ? 0.01 : single ? 0 : 0.004);
+  // Give the return wrist another frame to meet the incoming shoulder
+  // on a high double cut. Both peak times stay on the strike clock.
+  const w = pulse(dt, a.double && !a.low ? -0.09 : -0.079, -0.008, 0.01, 0.085);
   if (!w) return;
   const back = a.double && a.age > a.duration * 0.5;
   const d = a.dir * (back ? -1 : 1);
@@ -372,21 +526,29 @@ function traceBlade(m, p, a, d, dt, w, trailing) {
   const side = m.sides[d === 1 ? 1 : 0],
     { arm } = side;
   const crawler = a.low && a.move === "crosscut";
-  const advance = sin(dt * 19);
-  const depth = crawler ? 0.51 : a.move === "crosscut" ? 0.97 : 1.04 + a.reach;
+  const advance = sin(dt * (a.double ? 12 : 19));
+  const depth = crawler ? 0.51 : a.move === "crosscut" ? 0.97 : (1.04 + a.reach) * Math.cos(a.slope || 0);
   goal
     .set(-d * advance * 0.88, a.height - advance * (a.low ? 0.4 : 0.93), depth - 0.53 * advance * advance)
     .applyAxisAngle(up, pi - a.heading)
     .add(p.pos);
+  if (a.collar) goal.addScaledVector(a.collar, a.paired ? 0.65 : 1);
   // Run the off blade below the first so its edge misses the leading wrist.
   if (trailing) goal.y -= 0.166;
   arm.getWorldPosition(shoulder);
-  propPoint(side, marker, crawler ? 0.85 : a.low ? 0.81 : (trailing ? 0.475 : 0.455) + a.reach);
+  propPoint(
+    side,
+    marker,
+    crawler ? 0.85 : a.low ? (a.prone ? 0.87 : 0.81) : (trailing ? 0.475 : 0.455) + a.reach,
+  );
   direction.subVectors(marker, shoulder).normalize();
   arc.setFromUnitVectors(direction, goal.sub(shoulder).normalize());
   // No singular flip if an obstacle has forced the pass off its course.
   const angle = 2 * Math.acos(Math.min(1, Math.abs(arc.w)));
   arm.parent.getWorldQuaternion(parent);
   inverse.copy(parent).invert().multiply(arc).multiply(parent).multiply(arm.quaternion);
-  arm.quaternion.slerp(inverse, w * Math.min(1, 0.56 / Math.max(1e-5, angle)));
+  // Decelerate into the limit rather than stopping the correction
+  // on a single frame as the blade crosses the contact plane.
+  const correction = angle > 0.29 ? 0.29 + 0.27 * Math.tanh((angle - 0.29) / 0.27) : angle;
+  arm.quaternion.slerp(inverse, (w * correction) / Math.max(1e-5, angle));
 }

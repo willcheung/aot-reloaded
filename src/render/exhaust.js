@@ -92,6 +92,17 @@ export function exhaust(scene) {
     radial = new V(),
     view = new V(),
     edge = new V();
+  const sight = new V(),
+    offset = new V();
+  // A line of vapor between the lens and the belt can erase both knees.
+  // Feather only packets in that cone. Gas clear of the actor stays dense.
+  function visibility(eye, pos) {
+    const distance = sight.lengthSq();
+    const along = offset.subVectors(pos, eye).dot(sight) / Math.max(0.001, distance);
+    if (along > 1.14 || along < 0) return 1;
+    const r = offset.addScaledVector(sight, -along).length();
+    return 0.12 + 0.88 * smooth((r - 0.19) / 0.71);
+  }
   let pending = 0,
     last = -1,
     live = -1;
@@ -154,10 +165,12 @@ export function exhaust(scene) {
     const power = drive * (p.jet || p.dash ? 1 : 0.29 + 0.71 * sat(speed / 25));
     record(hero, p, t, power);
     const eye = cam.position;
+    sight.subVectors(p.pos, eye);
+    sight.y += 0.94;
     if (t - live <= length && track.length > 1) {
       for (let s = -1; s <= 1; s += 2) {
         const key = s < 0 ? "left" : "right";
-        if (power) sparks.add(track[0][key], 0.29, 0.53, 0.84, 1.27, power * 0.93);
+        if (power) sparks.add(track[0][key], 0.19, 0.53, 0.84, 1.27, power * 0.74);
         let j = 0;
         for (let i = 0; i < steps; i++) {
           const u = i / (steps - 1);
@@ -180,7 +193,13 @@ export function exhaust(scene) {
           pt.addScaledVector(v, -age * (1.52 + w * 2.1)).addScaledVector(side, curl);
           pt.y += age * age * 2.45 + u * 0.075 * sin(phase * 2.1);
           const clear = smooth((view.length() - 0.84) / 2.38);
-          const alpha = w * (reduced ? 0.35 : g.trial ? 0.47 : 0.68) * clear * (1 - u) ** 1.39;
+          const alpha =
+            w *
+            (reduced ? 0.35 : g.trial ? 0.47 : 0.66) *
+            clear *
+            (1 - u) ** 1.39 *
+            visibility(eye, pt) *
+            (0.54 + 0.46 * smooth(u / 0.2));
           const width = 0.043 + (0.32 + 0.18 * w) * u * (1 + 0.21 * sin(phase));
           pen.add(pt, side, width, phase, alpha, 0, !i);
         }
@@ -207,7 +226,7 @@ export function exhaust(scene) {
         edge.copy(radial).addScaledVector(k.forward, curl - 0.31);
         const clear = smooth((eye.distanceTo(pt) - 0.63) / 2.43);
         const width = 0.074 + u * (0.26 + 0.72 * curl);
-        pen.add(pt, edge, width, p0 + u, fade * clear * (0.57 + 1.23 * curl), 1, !i);
+        pen.add(pt, edge, width, p0 + u, fade * clear * visibility(eye, pt) * (0.57 + 1.23 * curl), 1, !i);
       }
     }
     pen.draw();

@@ -1,4 +1,5 @@
 import { pi, lerp, smooth } from "../shared.mjs";
+import { frontClaws, rearClaws } from "./claw-shape.mjs";
 export function fangs({ sweep, push, head, mandible }) {
   // An inset lining bridges both halves even at full hinge extension.
   sweep(52, 17, [[0], [1]], (_, u, c, t) => {
@@ -9,11 +10,12 @@ export function fangs({ sweep, push, head, mandible }) {
     push(x, y, z, 312, 330, 940, 330, c, 947 + u * 9, 302 + t * 6, 1, shade, [head, mandible, smooth(t)]);
   });
   sweep(28, 12, [[0], [1]], (_, u, c, t) => {
-    let r = Math.sin(pi * t);
+    const r = Math.sin(pi * t);
+    const groove = Math.exp(-u * u * 31) * smooth(c * 2);
     push(
-      34 * u * r,
-      201 + t * 11,
-      72 + 17 * c * r,
+      38 * u * r * (1 - 0.19 * c),
+      190 + t * 25 + r * (7 * c + 3.8 * groove - 2 * u * u),
+      60 + 27 * c * r,
       312,
       330,
       940,
@@ -22,7 +24,7 @@ export function fangs({ sweep, push, head, mandible }) {
       965 + u * 9,
       304 + t * 4,
       1,
-      1.42,
+      (1.41 - groove * 0.56) * (0.58 + 0.27 * c),
       [mandible],
     );
   });
@@ -33,17 +35,20 @@ export function fangs({ sweep, push, head, mandible }) {
         angle = k * 0.19 + (side > 0 ? 0.095 : 0);
       const x = 69 * Math.sin(angle),
         z = 24 + 72 * Math.cos(angle);
-      const y = 207 - Math.abs(k) * 0.36;
-      const fang = Math.abs(k) === 3;
+      const y = 207 - 5.16 * Math.sin(angle) ** 2;
+      const fang = k === -3 || k === (side > 0 ? 2 : 3);
       sweep(13, 11, [[0], [1]], (_, u, c, t) => {
         const d = side === -1 ? t : 1 - t;
-        let w =
-          7.23 *
-          (0.53 + 0.47 * smooth(d * 4)) *
-          (1 - smooth((d - 0.49) * (fang ? 1.87 : 1.95)) * (fang ? 0.93 : 0.62));
-        let dy = (t - 0.5) * (fang ? 23 : 17) + 6.29 * side;
-        let dx = u * w;
-        let dz = c * w * 0.93 - d * 1.42;
+        const w =
+          (fang ? 6.23 : 7.11) *
+          (0.59 + 0.41 * smooth(d * 4)) *
+          (1 - smooth((d - 0.35) * 1.53) * (fang ? 0.98 : 0.857));
+        const dy = (t - 0.5) * (fang ? 29 : 21) + (fang ? 8.09 : 7.26) * side;
+        const dx = u * w;
+        // Upper canines overlap the outside of the lower row. Both
+        // sets can slide into their gaps when the bite snaps closed.
+        const offset = fang ? (side === -1 ? 5.75 : -1.64) : 0.82;
+        const dz = c * w * 0.89 - d ** 2 * 3.63 + offset - 9 * (1 - smooth(d * 2));
         const attach = side === -1 ? head : mandible;
         push(
           x + dx * Math.cos(angle) + dz * Math.sin(angle),
@@ -57,7 +62,7 @@ export function fangs({ sweep, push, head, mandible }) {
           1068 + 18 * u + k * 8,
           164 + t * 52,
           1,
-          0.79 + 0.2 * c + 0.24 * d,
+          0.57 + 0.28 * c + 0.271 * d,
           [attach],
         );
       });
@@ -65,7 +70,7 @@ export function fangs({ sweep, push, head, mandible }) {
 }
 // Planted, weight-bearing palms with a shallow profiled arch, independent
 // knuckles, nail beds and forward-curving tips. The thumb sits more proximally.
-export function talons({ s, hand, foot, toes, wrist, ankle, D, Z, push, sweep, bodyPoint }) {
+export function talons({ s, hand, foot, toes, claws, wrist, ankle, D, Z, push, sweep, bodyPoint }) {
   for (const front of [true, false]) {
     const x = (front ? D : Z) * s,
       y = front ? wrist : ankle,
@@ -116,7 +121,7 @@ export function talons({ s, hand, foot, toes, wrist, ankle, D, Z, push, sweep, b
     for (let j = -2; j <= 2; j++) {
       const thumb = front && j === -2,
         k = j / 2;
-      const len = (front ? [118, 158, 169, 155, 136] : [142, 151, 147, 135, 122])[j + 2];
+      const len = (front ? frontClaws : rearClaws)[j + 2];
       const span = (front ? 87 : 60) * s * k,
         off = thumb ? 19 : front ? 36 : 52;
       const thick = thumb ? 14.7 : !front && j === -2 ? 13.3 : 12.3 - 1.52 * Math.abs(k);
@@ -146,9 +151,8 @@ export function talons({ s, hand, foot, toes, wrist, ankle, D, Z, push, sweep, b
         // the thumb. It shows through between the interlocking plates.
         const tx = 672 + u * 4 + t * 3,
           ty = 667 + t * 12 - 3 * c;
-        push(dx, y + dy, z, tx, ty, tx, ty, 1, 945 + u * 19 + t * 21, 142 + 84 * t, chalk, shade, [
-          front ? hand : toes,
-        ]);
+        const bind = !front ? [toes] : claws ? [hand, claws[j + 2], smooth((t - 0.035) / 0.31)] : [hand];
+        push(dx, y + dy, z, tx, ty, tx, ty, 1, 945 + u * 19 + t * 21, 142 + 84 * t, chalk, shade, bind);
       });
     }
   }

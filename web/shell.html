@@ -12,6 +12,7 @@
 <body data-screen="loading">
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
  <defs>
+ <symbol id="cup" viewBox="0 0 24 24"><path d="M6 3h12v5a6 6 0 0 1-12 0ZM6 5H2c0 5 1.9 7 5.5 7m10-7H22c0 5-2 7-5.5 7M12 14v4m-5 3h10l-2-3H9z"/></symbol>
  <symbol id="crest" viewBox="0 0 154 66" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round">
    <path d="M77 2 99 30 77 63 55 30Z M77 8 93 30 77 55 61 30Z"/>
    <path d="M58 20 2 8 14 19 53 26 M52 30 16 23 27 33 56 37 M58 41 33 37 43 46 63 48 M66 52 49 51 62 57 70 58 M96 20 152 8 140 19 101 26 M102 30 138 23 127 33 98 37 M96 41 121 37 111 46 91 48 M88 52 105 51 92 57 84 58"/>
@@ -89,6 +90,7 @@
 </main>
  <div id="padLegend">LB / RB &nbsp; Titan &nbsp; · &nbsp; X &nbsp; Mode &nbsp; · &nbsp; Y &nbsp; Inspect &nbsp; · &nbsp; Start &nbsp; Play</div>
 <div id="toolbar" hidden>
+ <button id="scores" title="High scores (H)" aria-label="High scores" aria-keyshortcuts="H"><svg><use href="#cup"/></svg>High scores</button>
  <button id="inspect" title="Inspect Titan (I)"><svg><use href="#magnify"/></svg>Inspect</button>
  <button id="audio" title="Mute sound" aria-label="Mute sound"><svg><use href="#volume"/></svg></button>
  <button id="settings" title="Settings" aria-label="Settings"><svg><use href="#controls"/></svg></button>
@@ -201,7 +203,7 @@
    </div>
  </div>
  <div class="rightTop">
-   <div id="tally"><span id="score"></span><small id="chain"></small></div>
+   <div id="tally"><span id="score"></span><small id="chain"></small><small id="rivalScore" hidden></small></div>
    <button id="pauseGame" title="Pause" aria-label="Pause"><svg><use href="#pause"/></svg></button>
  </div>
  <div id="timer" hidden></div>
@@ -248,6 +250,44 @@
     <button id="imprint" class="primary">Equip drawing</button>
   </section>
   <div id="result" hidden></div>
+  <section id="arcade" aria-label="High scores" hidden>
+   <div class="marquee" aria-hidden="true">
+    <svg class="pixelCup" viewBox="0 0 23 19" fill="currentColor">
+     <path d="M4 0h15v2h4v5h-2v2h-3v1h-2v2h-3v2h3v2H7v-2h3v-2H7v-2H5V9H2V7H0V2h4zm0 4H2v2h1v1h2V5H4zm15 0v1h-1v2h2V6h1V4zM5 17h13v2H5z" fill-rule="evenodd"/>
+     <path d="M11 2h1v2h2v1h-1v2h-1V6h-1v1h-1V5H9V4h2z" fill="#70411a"/>
+    </svg>
+    <svg id="scoreLights" viewBox="0 0 63 7" fill="currentColor"></svg>
+   </div>
+   <div id="boardFilters" hidden>
+    <button id="priorCourse" aria-label="Previous leaderboard"><svg class="flip"><use href="#chevron"/></svg></button>
+    <span id="boardCourse" aria-live="polite"></span>
+    <button id="nextCourse" aria-label="Next leaderboard"><svg><use href="#chevron"/></svg></button>
+    <button id="boardTime"><svg><use href="#sun"/></svg><span></span></button>
+   </div>
+   <div class="tableHead"><span>Rank</span><span>Name</span><span id="scoreUnit">Points</span></div>
+   <div id="scoreScroll" role="region" aria-label="Global rankings" tabindex="0" hidden>
+    <ol id="standings" aria-label="Player records"></ol>
+    <button id="moreScores" hidden>View more</button>
+   </div>
+   <div id="emptyBoard" hidden>
+    <svg viewBox="0 0 154 66" aria-hidden="true"><use href="#crest"/></svg>
+    <strong>First place is open</strong><span></span>
+   </div>
+   <div id="entry" hidden>
+    <label for="playerName">Enter name</label>
+    <input id="playerName" type="text" maxlength="10" placeholder="PLAYER" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="entryHint sharing">
+    <button id="saveScore" disabled><span>Post</span> <svg><use href="#enter"/></svg></button>
+    <small id="entryHint"><span>Up to 10 characters</span><span>↕ Letter &nbsp; ↔ Move &nbsp; X Delete &nbsp; A Post</span></small>
+    <small id="sharing">Post your name and best score publicly</small>
+   </div>
+   <div id="myRecord" hidden>
+    <div id="myRank"><span>Your rank</span><strong></strong><b></b></div>
+    <div id="nextGoal"></div>
+   </div>
+   <div id="rankNote" role="status"></div>
+   <div class="boardFoot"><span>Global rankings</span><span id="boardCount"></span></div>
+  </section>
+  <button id="playCourse" class="primary" hidden>Play</button>
   <div id="stores" hidden>
     <div id="summary"></div>
     <div id="kits"></div>

@@ -2,6 +2,15 @@ import { CatmullRomCurve3 } from "three";
 import { V, pi, smooth, lerp } from "../shared.mjs";
 import { gripDigits, palmSurface } from "../animation/ivory.mjs";
 
+// Smoothly hand a surface from one bone to the next along a limb or digit.
+export function chain(y, links) {
+  for (let i = 1; i < links.length; i++) {
+    const [j, mid, spread] = links[i];
+    if (y < mid + spread) return [links[i - 1][0], j, smooth((y - mid + spread) / (2 * spread))];
+  }
+  return [links.at(-1)[0]];
+}
+
 // Connect rings to an existing boundary. Every fingertip closes on a
 // single vertex. The palm alone has a cutout for the base of the thumb.
 export function joinGrip(indices, n, steps, sample, previous, hole) {
@@ -51,14 +60,56 @@ function rimPoint(k) {
   return point;
 }
 const markers = [0, 6, 10, 14, 18, 22, 26, 30, 36, 42, 46, 50, 54, 58, 62, 66];
-const rim = new CatmullRomCurve3(markers.map(rimPoint), true, "catmullrom");
-const edge = Array.from({ length: 72 }, (_, k) => {
-  const i = markers.findLastIndex((n) => n <= k);
-  const part = (k - markers[i]) / ((markers[i + 1] ?? 72) - markers[i]);
-  return rim.getPoint((i + part) / markers.length);
-});
-
+export function palmRim(point) {
+  const rim = new CatmullRomCurve3(markers.map(point), true, "catmullrom");
+  return Array.from({ length: 72 }, (_, k) => {
+    const i = markers.findLastIndex((n) => n <= k);
+    const part = (k - markers[i]) / ((markers[i + 1] ?? 72) - markers[i]);
+    return rim.getPoint((i + part) / markers.length);
+  });
+}
+const edge = palmRim(rimPoint);
 export function gripPalm(cuff, hand, ratio, sweep, paint) {
+  return wrapPalm(
+    cuff,
+    sweep,
+    (p, k, u, c, t) => {
+      const stop = edge[k];
+      const y = lerp(1.51, stop.y, smooth(t * 1.12)) * t;
+      const z = lerp(0.067 + 1.11 * ratio * c, stop.z, smooth(t * 1.16));
+      const back = smooth(u * 1.18);
+      const lift = Math.sin(t * pi);
+      const chord = 0.5 + 0.5 * Math.cos(((z - 0.05) * 2 * pi) / 0.51);
+      const hollow = lift * back * chord;
+      const web = Math.exp(-(((z - 0.85) / 0.396) ** 2 + ((y - 1.17) / 0.73) ** 2)) * smooth(-u * 3.4);
+      let x = lerp(ratio * u, stop.x, smooth(t));
+      x -= 0.018 * hollow + 0.536 * web;
+      x += 0.048 * lift * u;
+      const tone = 0.932 - 0.161 * hollow - 0.32 * web - 0.24 * smooth(-u) * smooth(t) - 0.17 * chord * t * t;
+      x = palmSurface(x, y, z);
+      p.set(x, y, z);
+      return paint(
+        x,
+        y,
+        z,
+        tone,
+        [hand.parent, hand, smooth((y + ratio) / (2 * ratio))],
+        0,
+        u,
+        c,
+        1 - smooth(y / 0.48),
+      );
+    },
+    (p, shade) => {
+      p.x = palmSurface(p.x, p.y, p.z);
+      return paint(p.x, p.y, p.z, shade, [hand, hand, 0], 0);
+    },
+  );
+}
+// The handle and the rock need different contours but share the same
+// wrist seam, thumb opening and three webs between the finger loops.
+export function wrapPalm(cuff, sweep, ringPoint, webPoint) {
+  const p = new V();
   const seams = Array.from({ length: 4 }, () => Array(24));
   const rimVertices = [];
   const wrist = Array.from({ length: 72 }, (_, i) => cuff + (Math.round(i / 2) % 36));
@@ -78,34 +129,11 @@ export function gripPalm(cuff, hand, ratio, sweep, paint) {
     [[0], [0.5], [1]],
     (_, u, c, t, angle) => {
       const k = Math.round((angle * 36) / pi) % 72;
-      const stop = edge[k];
-      const y = lerp(1.51, stop.y, smooth(t * 1.12)) * t;
-      const z = lerp(0.067 + 1.11 * ratio * c, stop.z, smooth(t * 1.16));
-      const back = smooth(u * 1.18);
-      const lift = Math.sin(t * pi);
-      const chord = 0.5 + 0.5 * Math.cos(((z - 0.05) * 2 * pi) / 0.51);
-      const hollow = lift * back * chord;
-      const web = Math.exp(-(((z - 0.85) / 0.396) ** 2 + ((y - 1.17) / 0.73) ** 2)) * smooth(-u * 3.4);
-      let x = lerp(ratio * u, stop.x, smooth(t));
-      x -= 0.018 * hollow + 0.536 * web;
-      x += 0.048 * lift * u;
-      const tone = 0.932 - 0.161 * hollow - 0.32 * web - 0.24 * smooth(-u) * smooth(t) - 0.17 * chord * t * t;
-      x = palmSurface(x, y, z);
-      if (t === 1) rimVertices[k] = new V(x, y, z);
-      const ring = Math.round(t * 24);
-      const index = 72 * (ring - 24) + k;
-      if (roots.has(index)) roots.set(index, new V(x, y, z));
-      return paint(
-        x,
-        y,
-        z,
-        tone,
-        [hand.parent, hand, smooth((y + ratio) / (2 * ratio))],
-        0,
-        u,
-        c,
-        1 - smooth(y / 0.48),
-      );
+      const vertex = ringPoint(p, k, u, c, t);
+      if (t === 1) rimVertices[k] = p.clone();
+      const index = 72 * (Math.round(t * 24) - 24) + k;
+      if (roots.has(index)) roots.set(index, p.clone());
+      return vertex;
     },
     wrist,
     hole,
@@ -127,8 +155,7 @@ export function gripPalm(cuff, hand, ratio, sweep, paint) {
         bend = Math.sin(pi * w);
       const p = rimVertices[k].clone().lerp(rimVertices[72 - k], w);
       p.y -= bend * 0.074;
-      p.x = palmSurface(p.x, p.y, p.z);
-      const n = paint(p.x, p.y, p.z, 0.772 - 0.225 * bend, [hand, hand, 0], 0);
+      const n = webPoint(p, 0.772 - 0.225 * bend);
       rimVertices[n - end] = p;
       seams[i][10 + j] = seams[i + 1][(26 - j) % 24] = n;
     }

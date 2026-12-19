@@ -8,9 +8,24 @@ const bell = (d, w) => Math.exp(-((d / w) ** 2));
 const padY = Math.cos(socket.slant),
   padZ = Math.sin(socket.slant);
 
-export function fist({ s, hand, fingers, h, id, D, wrist, G, bodyPoint, sweep, wristStart = 0 }) {
+export function fist({
+  s,
+  hand,
+  fingers,
+  h,
+  id,
+  D,
+  wrist,
+  G,
+  bodyPoint,
+  sweep,
+  wristStart = 0,
+  cuff,
+  pointing,
+}) {
+  const long = id === "beast";
   const grip = id === "war" && s === 1,
-    open = id === "war" && s === -1,
+    open = long || (id === "war" && s === -1) || (cuff && !fingers[0].tight),
     crystal = id === "female";
   const paint = (
     x,
@@ -56,14 +71,14 @@ export function fist({ s, hand, fingers, h, id, D, wrist, G, bodyPoint, sweep, w
       [0.18, 0.012, (1.005 * G) / h, (1.15 * G) / h],
       [0.44, 0.049, 0.62, 0.858],
       [0.72, 0.09, 0.62, 0.949],
-      [1.02, pad, 0.609, closed ? 0.97 : 1.033],
-      [1.27, pad, 0.611, closed ? 0.908 : 1.047],
+      [1.02, pad, 0.609, closed ? 1.068 : 1.033],
+      [1.27, pad, 0.611, closed ? 1.049 : 1.047],
       // On a closed fist the palm ends behind the first row of knuckles.
       // Leave the curled index and little finger on the silhouette.
       ...(closed
         ? [
-            [1.46, 0.109, 0.491, 0.792],
-            [1.59, 0.15, 0.319, 0.564],
+            [1.46, 0.109, 0.543, 0.931],
+            [1.59, 0.15, 0.379, 0.759],
             [1.67, 0.153, 0.01, 0.01],
           ]
         : [
@@ -79,13 +94,21 @@ export function fist({ s, hand, fingers, h, id, D, wrist, G, bodyPoint, sweep, w
       ([y, center, rx, rz], u, c) => {
         const z = rz * c + socket.z;
         const tendons = smooth((y - 0.1) / 0.67) * smooth((1.69 - y) / 0.42) * smooth(u * s);
-        const groove = 0.5 + 0.5 * Math.cos(((z - 0.06) * 2 * pi) / 0.532);
+        const fan = closed ? lerp(0.64, 1, smooth(y / 1.33)) : 1;
+        const groove = 0.5 + 0.5 * Math.cos(((z - 0.06) * 2 * pi) / (0.532 * fan));
         const base = bell(y - 0.702, 0.34) * bell(c - 0.56, 0.5) * smooth(-s * u);
-        const x = center + rx * u * s * (1 + 0.125 * c * c) - 0.039 * groove * tendons - 0.185 * base;
+        // Tendons fan from the narrow wrist to the row of knuckles.
+        // Each knuckle breaks the silhouette above the hollow behind it.
+        const ridge = closed ? tendons * (0.064 - 0.061 * groove) : 0;
+        const x = center + rx * u * s * (1 + 0.125 * c * c) - 0.039 * groove * tendons - 0.185 * base + ridge;
         const shade =
-          0.935 - 0.123 * tendons * groove - 0.16 * smooth((y - 0.73) / 0.58) * smooth(-s * u) + 0.14 * base;
+          0.935 -
+          (closed ? 0.21 : 0.123) * tendons * groove -
+          0.16 * smooth((y - 0.73) / 0.58) * smooth(-s * u) +
+          0.14 * base +
+          ridge;
         const weight = smooth((y * h + G) / (2 * G));
-        paint(
+        return paint(
           x,
           y,
           z,
@@ -97,7 +120,7 @@ export function fist({ s, hand, fingers, h, id, D, wrist, G, bodyPoint, sweep, w
           1 - smooth(y / 0.48),
         );
       },
-      true,
+      cuff ?? true,
     );
   }
   const radial = new V(),
@@ -121,7 +144,7 @@ export function fist({ s, hand, fingers, h, id, D, wrist, G, bodyPoint, sweep, w
       [[0], [1]],
       (_, u, c, t, angle) => {
         if (seam) t = 0.25 + 0.75 * t;
-        if (grip && t > 0.8) t = 1 - 5 * (1 - t) ** 2;
+        if (t > 0.8) t = 1 - 5 * (1 - t) ** 2;
         if (angle === 0) {
           curve.getPoint(t, q);
           curve.getTangent(t, tangent);
@@ -134,16 +157,22 @@ export function fist({ s, hand, fingers, h, id, D, wrist, G, bodyPoint, sweep, w
         const fold = bell(t - 0.382, 0.023) + bell(t - 0.649, 0.024) + bell(t - 0.86, 0.021);
         // A rounded pad ends perpendicular to the distal joint. Increase
         // tessellation at the tip so oblique views do not turn it into a point.
-        const dome = grip ? Math.max(0, 1 - ((1 - t) * endLength) / (width * 0.94)) : 0;
-        const cap =
-          (grip ? Math.sqrt(1 - dome * dome) : Math.sqrt(1 - smooth((t - 0.857) / 0.143))) *
-          smooth((t + 0.046) / 0.153);
+        const remaining = grip ? (1 - t) * endLength : q.distanceTo(curve.points[last]);
+        const dome = Math.max(0, 1 - remaining / (width * 0.94));
+        const cap = Math.sqrt(1 - dome * dome) * smooth((t + 0.046) / 0.153);
         const squarish = 1 + 0.258 * u * u * c * c;
         let radius =
           width *
           cap *
           squarish *
           (0.982 - 0.193 * t + 0.142 * mcp + 0.141 * pip + 0.091 * joint - 0.044 * fold);
+        if (!open && !grip && !thumb) {
+          // Each metacarpal sinks into the dorsum below the prominent
+          // first knuckle. Flatten the pad where it rests on the palm.
+          radius *= 1 - 0.19 * bell(t - 0.164, 0.096) + 0.103 * mcp - 0.061 * joint - 0.044 * fold;
+        } else if (!open && !grip) {
+          radius *= 1 + 0.131 * bell(t - 0.366, 0.144) - 0.08 * smooth((t - 0.72) / 0.23);
+        }
         const rx = (radial.x * u + binormal.x * c) * s,
           ry = radial.y * u + binormal.y * c,
           rz = radial.z * u + binormal.z * c;
@@ -169,7 +198,7 @@ export function fist({ s, hand, fingers, h, id, D, wrist, G, bodyPoint, sweep, w
         const nailFace = thumb ? (grip ? rz * 0.83 - rx * 0.43 - ry * 0.36 : -rx) : open ? ry : 0;
         const nail =
           smooth((nailFace - 0.66) / 0.126) * smooth((t - 0.705) / 0.053) * smooth((0.957 - t) / 0.045);
-        if (grip && thumb) radius += 0.011 * nail;
+        if (thumb && !open) radius += 0.011 * nail;
         const x = q.x * s + radius * rx - (thumb && !grip ? 0.018 * nail : 0),
           y = q.y + radius * ry,
           z = q.z + 0.988 * radius * rz;
@@ -182,6 +211,10 @@ export function fist({ s, hand, fingers, h, id, D, wrist, G, bodyPoint, sweep, w
               0.176 * smooth((t - 0.608) / 0.29) +
               0.198 * nail) *
             (1 - 0.76 * rz ** 4);
+        if (!open && !grip) {
+          const crease = thumb ? 0.17 : 0.29;
+          shade *= 1 + 0.137 * mcp + 0.081 * pip - crease * fold - 0.177 * smooth((t - 0.53) / 0.34);
+        }
         if (grip) {
           // Shade the contact between neighbouring fingers in the bind pose.
           const along = -padZ * ry + padY * rz;
@@ -205,6 +238,10 @@ export function fist({ s, hand, fingers, h, id, D, wrist, G, bodyPoint, sweep, w
           if (t < mid.at - 0.09) bind = [hand, bone.knuckle, smooth((t - 0.25) / (thumb ? 0.153 : 0.095))];
           else if (t < end.at - 0.09) bind = [bone.knuckle, bone.middle, mix(mid.at)];
           else bind = [bone.middle, bone.tip, mix(end.at)];
+        } else if (bone.pad) {
+          if (t < 0.373) bind = [hand, bone.knuckle, smooth((t - 0.154) / 0.192)];
+          else if (t < 0.625) bind = [bone.knuckle, bone.tip, smooth((t - 0.401) / 0.198)];
+          else bind = [bone.tip, bone.pad, smooth((t - 0.651) / 0.198)];
         } else
           bind =
             t < 0.26 || thumb
@@ -242,29 +279,39 @@ export function fist({ s, hand, fingers, h, id, D, wrist, G, bodyPoint, sweep, w
     gripDigits.forEach((points, j) => finger(j, points, gripRadii[j]));
     return;
   }
+  for (let j = 0; j < 4; j++) finger(j, fingers[j].points, fingers[j].width);
+  if (long) {
+    finger(
+      4,
+      [
+        [-0.164, 0.309, 0.249],
+        [-0.315, 0.59, 0.617],
+        [-0.525, 0.849, 0.962],
+        [-0.783, 1.222, 1.437],
+        [-0.976, 1.783, 1.737],
+        [-1.054, 2.27, 1.928],
+        [-1.099, 2.581, 1.949],
+      ],
+      0.377,
+    );
+    return;
+  }
+  if (pointing) {
+    finger(
+      4,
+      [
+        [-0.117, 0.354, 0.313],
+        [-0.272, 0.636, 0.687],
+        [-0.342, 0.958, 1.114],
+        [-0.488, 1.291, 1.583],
+        [-0.566, 1.544, 1.871],
+        [-0.591, 1.687, 2.153],
+      ],
+      0.324,
+    );
+    return;
+  }
   if (open) {
-    // The free hand hangs in a loose curve. The little finger curls
-    // first and the thumb rests apart from the row of fingertips.
-    for (let j = 0; j < 4; j++) {
-      const z = socket.z + (1.5 - j) * 0.515;
-      const tip = [2.962, 3.048, 2.878, 2.557][j];
-      const curl = 0.648 + j * 0.081;
-      finger(
-        j,
-        [
-          [0.132, 0.95, z * 0.71],
-          [0.317, 1.295, z * 0.89],
-          [0.364, 1.602 - j * 0.043, z],
-          [0.311, tip * 0.68, z * 1.031],
-          [0.14, tip * 0.818, z * 1.05],
-          [-0.104, tip * 0.92, z * 1.112],
-          [-curl * 0.622, tip * 0.976, z * 1.151],
-          [-curl * 0.816, tip, z * 1.165],
-          [-curl, tip - 0.008, z * 1.181],
-        ],
-        [0.258, 0.261, 0.247, 0.222][j],
-      );
-    }
     finger(
       4,
       [
@@ -280,37 +327,16 @@ export function fist({ s, hand, fingers, h, id, D, wrist, G, bodyPoint, sweep, w
     );
     return;
   }
-  for (let j = 0; j < 4; j++) {
-    const z = socket.z + (1.5 - j) * 0.527;
-    const taper = [0.018, 0, -0.073, -0.172][j];
-    const tip = -0.619;
-    const spread = 0.075;
-    finger(
-      j,
-      [
-        [0.389, 0.643, z * 0.76],
-        [0.514, 1.11 + taper, z * 0.97],
-        [0.497, 1.536 + taper, z],
-        [0.357, 1.79 + taper, z],
-        [-0.133, 1.869 + taper, z],
-        [tip + 0.14, 1.82 + taper * 0.71, z],
-        [tip, 1.557 + taper * 0.46, z - spread * 0.5],
-        [tip + 0.021, 1.149 + taper * 0.28, z - spread],
-        [tip + 0.268, 1.041, z - spread],
-      ],
-      [0.261, 0.268, 0.261, 0.239][j],
-    );
-  }
   finger(
     4,
     [
       [-0.117, 0.373, 0.255],
       [-0.429, 0.608, 0.685],
-      [-0.565, 0.737, 0.927],
-      [-0.741, 0.957, 0.916],
-      [-0.907, 1.239, 0.671],
-      [-0.993, 1.41, 0.156],
-      [-0.951, 1.46, -0.124],
+      [-0.51, 0.794, 0.919],
+      [-0.681, 1.079, 0.976],
+      [-0.876, 1.411, 0.665],
+      [-0.921, 1.526, 0.179],
+      [-0.851, 1.521, -0.121],
     ],
     0.308,
   );

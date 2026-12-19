@@ -4,7 +4,7 @@ import { sockets, eyeShader } from "./swarm-gaze.mjs";
 // The street Titans have a painted face but no front/back body photographs.
 // A continuous peach colour field extends around the entire figure. Bands of
 // warm shadow, fine chalk grain and short hatch marks follow the skinned mesh.
-export function streetMaterial(p, faces, grainMap) {
+export function streetMaterial(p, faces, grainMap, lids) {
   const eye = sockets(p.face);
   const skin = new T.Color(p.skin),
     hair = new T.Color(p.hair);
@@ -12,10 +12,11 @@ export function streetMaterial(p, faces, grainMap) {
   mat.name = "Swarm · " + p.gait;
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
+      swBlink: lids,
       swLeft: { value: new T.Vector4(...(eye?.left ?? [0, 0, 1, 0])) },
       swRight: { value: new T.Vector4(...(eye?.right ?? [0, 0, 1, 0])) },
       swLids: { value: new T.Vector4(...(eye?.lids ?? [0, 0, 0, 0])) },
-      swGaze: { value: new T.Vector3(...(eye?.gaze ?? [0, 0, 0])) },
+      swGaze: { value: new T.Vector4(...(eye?.gaze ?? [0, 0, 0]), eye?.aspect ?? 1) },
       swSkin: { value: skin },
       swHair: { value: hair },
       swGrain: { value: grainMap },

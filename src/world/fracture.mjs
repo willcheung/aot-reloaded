@@ -1,6 +1,8 @@
 // The intact section carries the Titan at 120 Hz (District.settle). Once
 // detached, the smaller pieces can be tossed aside by the same moving
 // limbs, but they can't launch the Titan back into the air.
+import { supportAt } from "./bearing.mjs";
+import { roofFrame } from "./shingles.mjs";
 import { roofTaper, towerParts } from "./tower.mjs";
 import { Body, Box, Cylinder, World, SAPBroadphase, Quaternion, Vec3, Plane, Sphere } from "cannon-es";
 import { V, clamp, random, pi } from "../shared.mjs";
@@ -20,12 +22,7 @@ const box = (w, h, d) => new Box(new Vec3(w / 2, h / 2, d / 2));
 export function fracturePlan(b, damage, previous, emit, chimney) {
   const { x, z, w, h, d, rise, type } = b;
   const { point, normal, course } = damage;
-  const swap = b.axis === "x",
-    len = (swap ? d : w) + 0.73,
-    half = (swap ? w : d) * 0.5 + 0.32;
-  const yaw = swap ? pi * 0.5 : 0,
-    angle = Math.atan2(rise, half),
-    span = Math.hypot(half, rise);
+  const { swap, ridge: len, half, yaw, angle, span } = roofFrame(b);
   const rand = random(Math.floor(8911 * x + 73 * z + damage.stage));
   function panel(kind, px, py, pz, a, e, c, turn, pitch, uv, nx, nz) {
     const dx = px - point.x,
@@ -35,7 +32,11 @@ export function fracturePlan(b, damage, previous, emit, chimney) {
     const proximity = 1 - Math.min(1, dist / 13);
     const spread = force * (0.65 + rand() * 0.8) * (0.42 + proximity * 0.75);
     const side = kind === "wall" || kind === "trim" || kind === "ashlar" || kind === "arch";
-    const speed = spread * (side ? 2.45 : 1.62);
+    const support = supportAt(b, damage.frame, px, pz, course);
+    // Side walls kick out around the opening. Panels still under the
+    // opposite lintel tip after the first ones have folded in.
+    const loose = 1 - support;
+    const speed = spread * (side ? 2.45 + 2.1 * loose : 1.62 + 1.3 * loose);
     const kick = (spread * (side ? 0.47 : 1.3)) / Math.max(1, dist);
     const scale = 1 / Math.max(a, e, c);
     const v = new Vec3(
@@ -57,7 +58,21 @@ export function fracturePlan(b, damage, previous, emit, chimney) {
       -nx * (side ? 1.7 : -1.2) + (rand() - 0.5) * 2,
     );
     spin.scale(Math.min(2, scale * 4) * (0.36 + spread * 0.63), spin);
-    const delay = dist * 0.009 + (kind === "beam" ? 0.048 : 0) + rand() * 0.022;
+    const delay =
+      dist * (0.009 + (b.tower ? 0 : 0.014 * support)) + (kind === "beam" ? 0.048 : 0) + rand() * 0.022;
+    if (!b.tower) {
+      // The near tiles peel up under the blow while their rafters dive
+      // beneath them. A distant panel stays hinged to its outer edge.
+      const blow = proximity * proximity * force;
+      if (kind === "tile") v.y += 9.6 * blow;
+      const roll = (side ? 1.3 : -2.9) * blow;
+      spin.x += nz * roll;
+      spin.z -= nx * roll;
+      if (kind === "wall") {
+        v.y += 3.6 * blow;
+        spin.y += (dx * nz - dz * nx) * 0.53 * blow;
+      }
+    }
     if (b.tower) {
       // The force arrives from the struck wall. The slender crown tips
       // away from the normal while heavier bells resist sideways motion.
@@ -212,6 +227,19 @@ export function fracturePlan(b, damage, previous, emit, chimney) {
   }
 }
 
+// Copy the surface point while Cannon owns the contact equation. A rotating
+// rafter can hit a wall metres from its centre. Its advancing end also
+// carries a different velocity from the centre of mass.
+function chipContact(body, other, contact, speed) {
+  const first = contact.bi === body;
+  const normal = new V().copy(contact.ni).multiplyScalar(first ? -1 : 1);
+  const point = new V().copy(other.position).add(first ? contact.rj : contact.ri);
+  const spin = new V().crossVectors(body.angularVelocity, first ? contact.ri : contact.rj);
+  const drift = spin.add(body.velocity);
+  drift.addScaledVector(normal, -normal.dot(drift)).clampLength(0, 14);
+  return { point, speed, normal, drift };
+}
+
 function space() {
   const world = new World({ gravity: new Vec3(0, -23, 0), allowSleep: true });
   world.broadphase = new SAPBroadphase(world);
@@ -294,9 +322,14 @@ export class Fractures {
       prev,
       (p) => {
         if (this.pieces.length >= pieceLimit) {
-          // Prefer a fragment which has already struck and split.
-          const spent = this.pieces.findIndex((p) => p.split || p.body.sleepState === Body.SLEEPING);
-          this.remove(spent < 0 ? 0 : spent);
+          // The tower bell remains in the street even after settling.
+          // Recycle spent pieces first, then the oldest temporary piece.
+          let spent = this.pieces.findIndex(
+            (piece) => piece.life !== Infinity && (piece.split || piece.body.sleepState === Body.SLEEPING),
+          );
+          if (spent < 0) spent = this.pieces.findIndex((piece) => piece.life !== Infinity);
+          if (spent < 0) return;
+          this.remove(spent);
         }
         const rafter = p.kind === "beam" && p.size.z > p.size.x;
         if (rafter) p.size.set(p.size.z, p.size.y, p.size.x);
@@ -328,8 +361,8 @@ export class Fractures {
         p.body = body;
         body.addEventListener("collide", (event) => {
           if (p.age < 0.167 || p.hit || event.body.collisionFilterGroup === fragments) return;
-          const speed = Math.abs(event.contact.getImpactVelocityAlongNormal());
-          if (speed > 5.5) p.hit = speed;
+          const speed = event.contact.getImpactVelocityAlongNormal();
+          if (speed > 5.5) p.hit = chipContact(body, event.body, event.contact, speed);
         });
         this.pieces.push(p);
       },
@@ -410,10 +443,19 @@ export class Fractures {
           body.velocity.scale(25 / body.velocity.length(), body.velocity);
         if (body.angularVelocity.lengthSquared() > 12 ** 2)
           body.angularVelocity.scale(12 / body.angularVelocity.length(), body.angularVelocity);
-        if (!p.hit || p.split) continue;
+        if (p.split) continue;
+        if (!p.hit) {
+          // A high panel can ride other fragments before starting its own
+          // descent. Let it reach a surface before it fades. Still bound
+          // the lifetime of a spinning piece wedged against moving limbs.
+          if (p.life - p.age < 0.22 && p.age < 5.1 && body.velocity.lengthSquared() > 3.24)
+            p.life = p.age + 0.34;
+          continue;
+        }
         p.split = true;
         if (p.kind !== "bell") p.life = Math.min(p.life, p.age + 0.21);
-        burst?.(body.position, p.kind, p.hit);
+        p.hit.radius = Math.min(3.6, Math.max(p.size.x, p.size.z) * 0.5);
+        burst?.(p.hit.point, p.kind, p.hit.speed, p.hit);
       }
     }
   }

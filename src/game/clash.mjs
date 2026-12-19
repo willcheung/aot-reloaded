@@ -1,11 +1,27 @@
+import { strikeContact, specialContact } from "./strike-contact.mjs";
+import { readOpponent, restAfterPunch, approachDelay } from "./duelist.mjs";
+import { contact, minSpace, reach } from "./striking.mjs";
+export { reach } from "./striking.mjs";
+import { receiveBlow, knockDrag } from "../animation/duel-impact.mjs";
+import { checkFighters, checkBlow } from "../world/checks.mjs";
+import { bruise } from "../world/bruise.mjs";
 import { torsoRadius } from "../world/streets.mjs";
 import { startFall, pendingLanding } from "../animation/fall.mjs";
 import { V, pi, clamp, lerp, decay, smooth } from "../shared.mjs";
-import { giant, horizontal, turnTo, facing, advanceGiant } from "../characters/giant.mjs";
+import {
+  giant,
+  horizontal,
+  turnTo,
+  facing,
+  advanceGiant,
+  poseGiant,
+  titanMass,
+} from "../characters/giant.mjs";
 import { startWind, act, cancel, throwStone, checkStones, releaseAt } from "./rival.mjs";
 import { roster } from "../characters/blueprints.mjs";
 import { materialize } from "./forge.mjs";
-const { min, max, atan2, sin } = Math;
+const { min, max, atan2 } = Math;
+const up = new V(0, 1, 0);
 function fighter(index, z, yaw) {
   let a = giant(index, 0, z, yaw);
   a.hp = a.maxHp = 100;
@@ -23,6 +39,7 @@ function fighter(index, z, yaw) {
   a.chain = 0;
   a.knock = new V();
   a.drive = new V();
+  a.pose.link = a.link;
   a.pose.contact = new V();
   return a;
 }
@@ -32,13 +49,29 @@ export function setupClash(g) {
   if (j === i || j < 0 || j >= roster.length || !Number.isInteger(j)) j = (i + 3) % roster.length;
   g.you = fighter(i, 14, pi);
   g.e = fighter(j, -14, 0);
-  g.e.timeout = 1.39;
+  g.e.timeout = approachDelay(g.e);
   g.e.maxHp = g.e.hp = g.night ? 138 : 100;
+  poseArrival(g);
   g.emit("spawn", g.e.pos, 1, g.e.id);
 }
-export const reach = (a, b) => Math.max(7.3, minSpace(a, b) + a.h * (a.low ? 0.219 : 0.161));
-const minSpace = (a, b) => max(5.6, (a.h + b.h) * 0.154);
-function blow(g, a, b, damage, heavy, location = null) {
+// Keep both guards alive throughout the opening camera move. Sample
+// their eye lines together, without advancing a turn, attack or timer.
+// A skipped transformation also starts from a ready stance.
+export function poseArrival(g) {
+  const { you, e, arrival, time } = g;
+  you.pose.emerge = arrival < 0 ? 0 : 1 - smooth((arrival - 0.62) / 1.14);
+  contact(you, e, 0);
+  contact(e, you, 0);
+  // During the flash, carry the rival's gaze up from the scout.
+  if (arrival >= 0 && arrival < 0.94) {
+    const rise = smooth((arrival - 0.5) / 0.44);
+    e.pose.focus.lerp(you.pos, 1 - rise);
+    e.pose.focus.y += 1.57 * (1 - rise);
+  }
+  poseGiant(you, time, g);
+  poseGiant(e, time, g);
+}
+function blow(g, a, b, damage, heavy, location = null, knockScale = 1) {
   const ally = a === g.you;
   if (b.hp <= 0 || a.hp <= 0) return;
   let deflect = b.ward > 0 || (b.brace && b.stamina > 0);
@@ -54,8 +87,17 @@ function blow(g, a, b, damage, heavy, location = null) {
   }
   b.hp = max(0, b.hp - damage);
   let v = b.pos.clone().sub(a.pos).setY(0).normalize();
-  b.knock.addScaledVector(v, deflect ? 8 : heavy ? 44 : 17);
-  b.hit = deflect ? 0.32 : 1;
+  const site = location || a.pose.contact;
+  const leverage = clamp(Math.pow(titanMass(a) / titanMass(b), 0.17), 0.67, 1.23);
+  const shock = (deflect ? 8 : heavy ? 44 : a.link === 3 ? 23 : 17) * leverage;
+  if (!heavy && a.link === 3 && !deflect) v.applyAxisAngle(up, -0.27);
+  b.knock.addScaledVector(v, shock);
+  // Plan the catch step from the actual impulse, including a pin or rampart.
+  if (b.hp && !deflect && knockScale !== 1) b.knock.multiplyScalar(knockScale);
+  b.hit = deflect ? 0.135 : heavy ? 0.6 : 0.37;
+  if (b.hp) receiveBlow(b, a, site, heavy, deflect);
+  checkBlow(a, b, site, heavy, deflect);
+  bruise(b, g.time, site, v.clone().negate(), deflect ? 0.39 : heavy ? 1 : 0.79);
   if (!deflect && (heavy || !b.attackTime || b.wind < 0.38 || !b.hp)) {
     cancel(b, heavy ? 0.36 : 0.2);
     b.light = 0;
@@ -69,15 +111,22 @@ function blow(g, a, b, damage, heavy, location = null) {
     g.score += damage * 18 + min(8, g.combo) * 35;
   } else if (!deflect) g.combo = 0;
   if (b.hp === 0) g.defeated = ally ? 1 : 0;
-  let site = location || a.pose.contact.clone();
-  g.emit(deflect ? "block" : ally ? (b.hp ? "hit" : "break") : "hurt", site, damage, heavy ? "heavy" : "");
+  const impact = {
+    direction: v,
+    force: shock,
+    blocked: deflect,
+    heavy,
+    hard: b.id === "armored" || b.id === "war" || a.id === "war" || (a.id === "beast" && heavy),
+    cross: heavy ? 0 : a.link === 3 ? -1 : a.link === 2 ? 0.5 : -0.22,
+  };
+  g.emit(deflect ? "block" : ally ? (b.hp ? "hit" : "break") : "hurt", site, damage, heavy ? "heavy" : "", {
+    impact,
+  });
   g.freeze = heavy ? 0.105 : 0.059;
   return !deflect;
 }
 function special(g, a, b) {
-  const id = a.id,
-    r = reach(a, b),
-    d = horizontal(a.pos, b.pos);
+  const id = a.id;
   if (id === "beast") {
     throwStone(g, a, a.target, true);
     return;
@@ -85,35 +134,73 @@ function special(g, a, b) {
   if (id === "war") {
     const { form, at } = materialize(g, a, b.h * (b.low ? 0.6 : 1));
     if (horizontal(at, b.pos) > form.radius) return;
-    if (!blow(g, a, b, form.damage, true, b.heart) || b.hp <= 0) return;
-    if (form.type === "bind" || form.style === "pin") {
+    const lift = form.type === "spire" || form.style === "lift";
+    const pin = form.type === "bind" || form.style === "pin";
+    const push = form.type === "wall" || form.style === "push";
+    const atFoot = lift || pin;
+    const target = atFoot
+      ? b.pos.clone().addScaledVector(up, b.h * 0.115)
+      : form.type === "rain"
+        ? b.face
+        : b.heart;
+    if (!blow(g, a, b, form.damage, true, target, pin ? 0 : push ? 1.84 : 1) || b.hp <= 0) return;
+    if (pin) {
       b.stun = 1.33;
-      b.knock.set(0, 0, 0);
       b.vel.set(0, 0, 0);
     }
-    if (form.type === "spire" || form.style === "lift") {
+    if (lift) {
+      // The spire takes over the entire flight, including the landing.
+      b.launchHeight = b.pos.y;
+      b.dropSpeed = null;
       b.stun = b.loft = 0.78;
+      b.pose.aloft = null;
+      b.pose.launchSide = b.pose.blows.at(-1).side;
+      b.pose.blows.at(-1).stagger = null;
       b.knock.multiplyScalar(0.47);
     }
-    if (form.type === "wall" || form.style === "push") b.knock.multiplyScalar(1.84);
     return;
   }
-  let ring = id === "colossal",
-    range = ring ? 31 : r * 1.34;
-  g.emit(ring ? "steam" : "pulse", a.pos, range);
-  if (d > range) return;
-  if (!(ring || id === "female") && b.pos.clone().sub(a.pos).normalize().dot(a.dir) < 0.08) return;
-  blow(g, a, b, { attack: 31, female: 28, jaw: 27, armored: 33, colossal: 34 }[id], true);
+  if (id === "colossal") {
+    g.emit("steam", a.pos, 31);
+    if (horizontal(a.pos, b.pos) <= 31) blow(g, a, b, 34, true);
+  } else g.emit("swing", a.heart, 3, id);
+}
+
+// Watch the leading edge from the final part of extension into the
+// follow-through. A guard can catch a blow before the release marker.
+const strokes = {
+  attack: { start: 0.3, end: 0.54, damage: 31 },
+  female: { start: 0.33, end: 0.53, damage: 28 },
+  armored: { start: 0.46, end: 0.72, damage: 33 },
+  jaw: { start: 0.51, end: 0.71, damage: 27 },
+};
+function finishSpecial(g, a, b) {
+  const move = strokes[a.id];
+  if (!move || !a.attackTime || !a.hp || !b.hp || a.struck === a.sequence) return;
+  if (a.smash < move.start || a.smash > move.end) return;
+  if (a.id !== "female") {
+    const along = (b.pos.x - a.pos.x) * a.dir.x + (b.pos.z - a.pos.z) * a.dir.z;
+    if (along < 0.08 * horizontal(a.pos, b.pos)) return;
+  }
+  const site = specialContact(a, b);
+  if (!site) return;
+  // A block or an evade also consumes the stroke. A shoulder or paw
+  // stopped by contact must brake even if it landed before the cue.
+  a.struck = a.sequence;
+  a.resolved = true;
+  blow(g, a, b, move.damage, true, site);
 }
 function punch(g, a, b, dt) {
   let last = a.light;
   a.light = min(1, a.light + dt / (a.low ? 0.5 : 0.55));
+  // Start the air cut during extension. A whiff has no contact sound.
+  if (last < 0.18 && a.light >= 0.18) g.emit("swing", a.heart, a.link, a.id);
   const strike = 0.43;
   if (a.light >= strike && last < strike) {
     let inReach = horizontal(a.pos, b.pos) < reach(a, b) * 1.1;
     let front = facing(a.yaw).dot(b.pos.clone().sub(a.pos).normalize());
-    g.emit("swing", a.heart);
-    if (inReach && front > 0.21) blow(g, a, b, a.link === 3 ? 17 : 11, false);
+    const site = inReach && front > 0.21 && strikeContact(a, b);
+    if (site) blow(g, a, b, a.link === 3 ? 17 : 11, false, site);
   }
   if (a.light >= 1) {
     a.light = 0;
@@ -126,8 +213,12 @@ function leadRock(a, b) {
   let travel = 0.48;
   // Lead the approaching fighter only until the warning is locked. Repeat
   // the flight estimate using the projected distance, never home in flight.
+  // A lateral run usually brakes or changes direction before the stone
+  // lands. Integrate a decaying velocity instead of extrapolating the
+  // entire long windup at the current sprint speed.
   for (let i = 0; i < 3; i++) {
-    a.target.copy(b.heart).addScaledVector(b.vel, toRelease + travel);
+    const lead = decay(0.84, toRelease + travel) / 0.84;
+    a.target.copy(b.heart).addScaledVector(b.vel, lead);
     const along = a.target.clone().sub(a.pos).dot(line);
     if (along < minSpace(a, b)) a.target.addScaledVector(line, minSpace(a, b) - along);
     travel = clamp(a.palm.distanceTo(a.target) / 43, 0.48, 1.71);
@@ -142,8 +233,6 @@ function drive(g, a, b, input, dt) {
     yaw = atan2(f.x, f.z);
   let fast = a.low || a.id === "female",
     fierce = g.night && !you;
-  let rush = a.low || a.id === "armored",
-    far = a.id === "beast" || a.id === "war";
   const power = you ? 0.72 : fierce ? 0.74 : 1;
   const reachDist = reach(a, b),
     speed = fast ? 14 : a.id === "colossal" ? 7.4 : 11;
@@ -153,15 +242,10 @@ function drive(g, a, b, input, dt) {
   if (you) {
     if (input.strike) a.buffer = 0.31;
     if (input.heavy || input.hook) a.bufferSpecial = 0.23;
-  } else {
-    let distance = far ? 88 : a.id === "colossal" ? 31 : rush ? 24 : reachDist * 1.22;
-    if (!a.timeout) {
-      if (a.special <= 0 && d < distance) a.bufferSpecial = 0.09;
-      else if (d < reachDist * 0.99 && a.stamina > 13) a.buffer = 0.09;
-    }
   }
-  let forward = you ? input.z : clamp((d - reachDist * 0.76) * 0.37, -0.49, 1);
-  let lateral = you ? input.x : sin(g.time * 1.26) * 0.36;
+  const plan = you ? null : readOpponent(g, a, b, d, reachDist, dt);
+  const forward = you ? input.z : plan.forward;
+  const lateral = you ? input.x : plan.lateral;
   if (a.hp <= 0 || b.hp <= 0) {
     a.vel.multiplyScalar(Math.exp(-8 * dt));
     if (a.attackTime || a.light) cancel(a, 0);
@@ -171,8 +255,11 @@ function drive(g, a, b, input, dt) {
   } else if (a.sprint) {
     a.vel.copy(a.drive);
   } else if (a.attackTime) {
+    // The kicking leg can turn onto either side of the ring. Let the
+    // support foot step around before committing the heel to its arc.
+    if (a.id === "female" && a.wind < 0.86) turnTo(a, yaw, 5.3 * (1 - smooth((a.wind - 0.55) / 0.31)), dt);
     if (a.wind < 0.53) {
-      turnTo(a, yaw, 1.78, dt);
+      if (a.id !== "female") turnTo(a, yaw, 1.78, dt);
       if (a.id === "beast") leadRock(a, b);
       else a.target.lerp(b.heart, decay(4.6, dt));
       a.dir.copy(a.target).sub(a.pos).setY(0).normalize();
@@ -186,7 +273,7 @@ function drive(g, a, b, input, dt) {
     a.aim = lerp(a.aim, clamp(atan2(a.face.y - b.face.y, max(2, d)), -0.62, 0.76), decay(4.1, dt));
     turnTo(a, yaw, 5.4, dt);
     let movement = f.clone().multiplyScalar(forward).addScaledVector(side, lateral).clampLength(0, 1);
-    a.brace = you && input.jump && a.stamina > 4;
+    a.brace = (you ? input.jump : plan.guard) && a.stamina > 4;
     a.vel.lerp(movement.clone().multiplyScalar(speed * (a.brace ? 0.36 : 1)), decay(7, dt));
     if (you && input.dash && !a.dodge && a.stamina >= 16) {
       a.dodge = 1.21;
@@ -210,32 +297,13 @@ function drive(g, a, b, input, dt) {
       a.light = 0.0001;
       a.stamina -= 9;
       a.brace = false;
-      a.timeout = fierce ? 0.83 : 1.13;
+      a.timeout = you ? 1.13 : restAfterPunch(a, fierce);
       if (you) g.swings++;
     }
   }
   a.pos.addScaledVector(a.vel, dt).addScaledVector(a.knock, dt);
-  a.knock.multiplyScalar(Math.exp(-4.7 * dt));
+  a.knock.multiplyScalar(Math.exp(-knockDrag * dt));
   a.stamina = min(100, a.stamina + (a.brace ? 0 : a.attackTime || a.light ? 5 : 16) * dt);
-}
-function contact(a, b) {
-  let offset = a.pos.clone().sub(b.pos).setY(0).normalize();
-  let lowPoint = b.pos.y + b.h * (b.low ? 0.348 : 0.685);
-  let y = clamp(a.heart.y, Math.min(lowPoint, b.h * 0.157), lowPoint);
-  // Commit to one limb throughout a swing, even if the rival jumps.
-  if (!a.light) a.pose.kick = !a.low && a.h * 0.48 > lowPoint;
-  if (a.pose.kick) y = Math.min(lowPoint, a.h * 0.299);
-  if (a.id === "female" && a.attackTime) y = Math.min(b.face.y, a.h * 0.87);
-  if (a.low && a.attackTime) y = Math.min(lowPoint, a.heart.y + 0.72);
-  if ((a.id === "war" || a.id === "colossal") && a.attackTime) y = lowPoint;
-  let goal = a.pose.contact;
-  goal.copy(b.low ? b.heart : b.pos).addScaledVector(offset, b.h * (b.low ? 0.132 : 0.104));
-  goal.y = y;
-  if (!b.low && y < b.h * 0.438) {
-    const foot = b.model.sides[a.link === 2 ? 1 : 0].shin;
-    goal.x += foot.matrixWorld.elements[12] - b.pos.x;
-    goal.z += foot.matrixWorld.elements[14] - b.pos.z;
-  }
 }
 function present(g, a, dt) {
   if (!a.hp) return;
@@ -250,31 +318,51 @@ function present(g, a, dt) {
   a.pose.groundBodies = g.falls;
   a.blockProgress = clamp((a.blockProgress || 0) + dt * (a.brace ? 5.1 : -4.7), 0, 1);
   a.pose.block = smooth(a.blockProgress);
+  const falling = a.loft > 0;
   advanceGiant(a, g.time, dt, g);
+  if (falling && !a.loft) g.emit("land", a.pos, clamp(a.h / 25, 0.51, 1.4), a.id);
 }
 export function duel(g, input, dt) {
   let a = g.you,
     b = g.e;
-  contact(a, b);
-  contact(b, a);
+  contact(a, b, dt);
+  contact(b, a, dt);
   drive(g, a, b, input, dt);
   drive(g, b, a, null, dt);
   // A crouched head leads the hips by almost a third of body height.
   // Reserve that space before contact, even while strafing a tall rival.
   const low = a.low ? a : b.low ? b : null;
-  const margin = low ? max(minSpace(a, b), low.h * 0.35 + torsoRadius(low === a ? b : a)) : minSpace(a, b),
-    distance = horizontal(a.pos, b.pos);
+  const distance = horizontal(a.pos, b.pos);
+  let margin = minSpace(a, b);
+  if (low) margin = max(margin, low.h * 0.35 + torsoRadius(low === a ? b : a));
+  // At a tall rival's knees there's room for the leading shoulder to
+  // travel inside the spacing reserved for a full standing guard.
+  const ram = a.id === "armored" ? a : b.id === "armored" ? b : null;
+  if (ram && (ram.smash || ram.stepIn)) {
+    const lean = smooth((ram.smash - 0.16) / 0.32) * (1 - smooth((ram.smash - 0.61) / 0.31));
+    // A counter can cancel the charge at maximum compression. Release
+    // that last step over the recovery instead of jumping apart in a tick.
+    ram.stepIn = max((ram.stepIn || 0) - 6 * dt, lean);
+    margin = lerp(margin, min(margin, ram.h * 0.51), ram.stepIn);
+  }
   if (a.hp && b.hp && distance < margin) {
-    let axis = a.pos.clone().sub(b.pos).setY(0).normalize();
-    a.pos.addScaledVector(axis, (margin - distance) * 0.5);
-    b.pos.addScaledVector(axis, (distance - margin) * 0.5);
+    const axis = a.pos.clone().sub(b.pos).setY(0);
+    if (distance > 1e-6) axis.multiplyScalar(1 / distance);
+    else axis.copy(facing(b.yaw));
+    // A planted guard can resist a shove. Keep a minimum correction on
+    // both fighters so the lighter one still controls their footwork.
+    const ma = titanMass(a) * (a.brace ? 1.55 : 1),
+      mb = titanMass(b) * (b.brace ? 1.55 : 1);
+    const portion = clamp(mb / (ma + mb), 0.23, 0.77);
+    a.pos.addScaledVector(axis, (margin - distance) * portion);
+    b.pos.addScaledVector(axis, (distance - margin) * (1 - portion));
   }
   present(g, a, dt);
   present(g, b, dt);
-  checkStones(g, dt, (s) => {
-    let target = s.sender === a ? b : a;
-    if (horizontal(s.to, target.pos) < 10.5) blow(g, s.sender, target, 30, true);
-  });
+  checkFighters(a, b, dt);
+  finishSpecial(g, a, b);
+  finishSpecial(g, b, a);
+  checkStones(g, dt, (s, site) => blow(g, s.sender, s.target, 30, true, site));
   if (!a.hp || !b.hp) {
     if (!g.next) {
       const fallen = a.hp ? b : a;

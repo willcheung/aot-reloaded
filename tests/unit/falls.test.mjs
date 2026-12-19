@@ -412,3 +412,58 @@ test("all 16 rigs respect their link lengths and the live roof sections at all t
   assert.ok(deepest < 0.062, "maximum overlap " + deepest);
   assert.ok(stretch < 0.048, "relative stretch " + stretch);
 });
+
+test("Inspect eases into the catch and follows the resting body without an abrupt reframe", () => {
+  const key = new DirectionalLight();
+  for (const [id, site] of [
+    [0, 1],
+    [2, 0],
+    [5, 0],
+    [5, 2],
+    [6, 1],
+  ]) {
+    const view = stage(id, site);
+    const shots = [16 / 9, 390 / 844].map((aspect) => ({
+      camera: new PerspectiveCamera(42, aspect, 0.065, 800),
+    }));
+    for (let frame = 0; frame < 330; frame++) {
+      view.clock = frame / 60;
+      const g = fallStudy(view);
+      for (const shot of shots) {
+        const { camera } = shot;
+        frameFall(g, view, camera, key);
+        const screen = g.e.face.clone().project(camera);
+        if (shot.face) {
+          const label = [g.e.id, site, frame, camera.aspect].join(" ");
+          assert.ok(shot.angle.angleTo(camera.quaternion) < 0.0524, label + " camera cut");
+          assert.ok(
+            Math.hypot(screen.x - shot.face.x, screen.y - shot.face.y) < 0.08,
+            label + " screen jump",
+          );
+        }
+        if (id === 5 && site === 0 && g.e.fall) {
+          const palm = g.e.fall.arms[0].palm.p.clone().project(camera);
+          assert.ok(Math.abs(palm.x) < 0.9 && Math.abs(palm.y) < 0.9, "counterarm lost from view");
+        }
+        shot.angle = camera.quaternion.clone();
+        shot.face = screen;
+      }
+    }
+  }
+});
+
+test("planted toes cannot suspend an unsupported trunk after the belfry gives way", () => {
+  const view = stage(6, 1, 1.95);
+  const g = fallStudy(view);
+  const b = g.e.fall;
+  assert.ok(b.sheared);
+  const start = b.chest.p.y;
+  view.clock = 2.87;
+  fallStudy(view);
+  assert.ok(b.chest.p.y < start - 4);
+  assert.ok(b.chest.v.y < -6);
+  view.clock = 5.26;
+  fallStudy(view);
+  assert.ok(b.hip.p.y < g.e.h * 0.14);
+  assert.ok([...b.supports].some((home) => home.tower));
+});

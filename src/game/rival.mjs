@@ -1,5 +1,9 @@
+import { inSwipeLane } from "./swipe.mjs";
+import { roundhouseThreat } from "./roundhouse.mjs";
 import { plantedRate } from "../animation/reaction.mjs";
 import { pounceTime, pounceHeight } from "./pounce.mjs";
+import { stonePosition, traceStone, strikeStone } from "../world/strikes.mjs";
+import { trackDefender, advanceThrow } from "./stone-contact.mjs";
 import { skirtFalls } from "../world/traffic.mjs";
 import { footprint, treeClearance, waypoint } from "../world/streets.mjs";
 import { pi, clamp, sat, lerp, decay, deltaAngle } from "../shared.mjs";
@@ -9,7 +13,8 @@ import { cancelApproach } from "./skills.mjs";
 import { surface } from "../world/ward.mjs";
 import { hurt } from "./scout.mjs";
 import { prepare, materialize, footprintOf } from "./forge.mjs";
-import { stoneFrame, stonePose, releasePhase } from "../animation/boulder.mjs";
+import { stoneFrame, stonePose, releasePhase, findStone } from "../animation/boulder.mjs";
+import { stoneDuration } from "../animation/pitch.mjs";
 import { advanceGuard, inSweep, sweepTime } from "./nape.mjs";
 export const impactTime = releasePhase;
 const jumpMove = (e) => e.low || e.id === "armored";
@@ -65,6 +70,10 @@ export function startWind(g, e, point, length) {
   e.wind = 0.0001;
   e.resolved = false;
   e.target.copy(point);
+  if (e.id === "beast") {
+    e.pose.rockTarget = e.target;
+    e.pose.stoneSource = findStone(e.model, g.district);
+  }
   e.dir.copy(point).sub(e.pos).setY(0).normalize();
   if (!e.dir.lengthSq()) e.dir.copy(facing(e.yaw));
   e.sequence++;
@@ -74,7 +83,10 @@ export { cancel } from "../characters/giant.mjs";
 export function act(g, e, dt, fire, duel = false) {
   if (!e.attackTime) return;
   e.attackTime += dt * plantedRate(e, dt);
+  const previous = e.wind;
   e.wind = sat(e.attackTime / e.attackLength);
+  if (e.id === "beast" && previous < 0.269 && e.wind >= 0.269 && e.pose.stoneSource)
+    g.emit("scoop", e.pose.stoneSource.position, 1, e.id);
   let jump = jumpMove(e);
   if (e.wind < 1) {
     e.vel.multiplyScalar(Math.exp(-8 * dt));
@@ -109,13 +121,25 @@ export function throwStone(g, e, point, duel = false) {
   const launch = stonePose(e.model, stoneFrame());
   let from = launch.position,
     end = point.clone(),
-    duration = clamp(from.distanceTo(end) / 43, 0.48, 1.71);
-  g.stones.push({ launch, from, to: end, pos: from.clone(), age: 0, duration, duel, sender: e });
+    duration = stoneDuration(from, end);
+  const shot = { launch, from, to: end, pos: from.clone(), age: 0, duration, duel, sender: e };
+  if (duel) trackDefender(shot, e === g.you ? g.e : g.you);
+  g.stones.push(shot);
   g.emit("throw", from);
 }
 export function checkStones(g, dt, hit) {
   for (let i = g.stones.length - 1; i >= 0; i--) {
     let s = g.stones[i];
+    if (s.duel) {
+      const site = advanceThrow(s, dt);
+      if (!site && s.age < s.duration) continue;
+      if (site) hit(s, site);
+      g.emit("rock", site ?? s.pos, 8.5);
+      g.stones.splice(i, 1);
+      continue;
+    }
+    if (!g.forest && (s.revision !== g.district.version || g.district.collapsing.size))
+      traceStone(g.district, s);
     s.age += dt;
     // Trees in the hunt keep their positions. Compute the first contact
     // once so the prompt and the actual impact agree even on a grazing hit.
@@ -124,9 +148,9 @@ export function checkStones(g, dt, hit) {
         g.district.firstTree(s.from, s.to.x - s.from.x, s.to.z - s.from.z, 1, s.launch.scale.x * 0.96)
           ?.dist ?? Infinity;
     const t = Math.min(sat(s.age / s.duration), s.stop ?? Infinity);
-    s.pos.lerpVectors(s.from, s.to, t);
-    s.pos.y += sin(t * pi) * s.duration * 5;
+    stonePosition(s, t);
     if (t === s.stop) {
+      strikeStone(g, s);
       g.emit("rock", s.pos, 8.5);
       if (g.p.counter?.shot === s) g.p.counter = null;
       g.stones.splice(i, 1);
@@ -134,6 +158,7 @@ export function checkStones(g, dt, hit) {
     }
     if (t >= 1) {
       hit(s);
+      strikeStone(g, s);
       if (!s.parried) g.emit("rock", s.pos, 8.5);
       g.stones.splice(i, 1);
     }
@@ -144,10 +169,19 @@ export function checkStones(g, dt, hit) {
 // Stay outside the entire rear edge of the hit arc until release,
 // allowing extra room for the orbit to turn back in.
 export function clearedSwipe(p, e, remaining) {
-  if (p.cable !== "titan" || p.hooked !== e || (!e.normal && e.id !== "attack")) return false;
-  const forward = (p.pos.x - e.pos.x) * e.dir.x + (p.pos.z - e.pos.z) * e.dir.z;
-  const drift = p.vel.dot(e.dir) * remaining;
-  const margin = 0.15 * attackRadius(e) + 0.45;
+  if (p.cable !== "titan" || p.hooked !== e) return false;
+  if (e.id === "female") return !roundhouseThreat(e, p, remaining);
+  if (!e.normal && e.id !== "attack") return false;
+  const x = p.pos.x - e.pos.x,
+    z = p.pos.z - e.pos.z;
+  const forward = x * e.dir.x + z * e.dir.z;
+  const drift = (p.vel.dot(e.dir) - Math.min(0, e.vel.dot(e.dir))) * remaining;
+  // The rear edge is angular. Conservatively bound the radius at impact
+  // by the distance we can travel before release. Using full reach when
+  // tucked against a shoulder made a dodge flash just before the blue cue.
+  const speed = Math.hypot(p.vel.x - e.vel.x, p.vel.z - e.vel.z);
+  const radius = Math.hypot(x, z) + (speed + 15 * remaining) * remaining;
+  const margin = 0.15 * Math.min(attackRadius(e), radius) + 0.45;
   if (forward + Math.max(0, drift) >= -margin) return false;
   // Attack can still catch a low scout behind its feet.
   return e.normal || p.pos.y + Math.min(0, p.vel.y * remaining) - 11.5 * remaining ** 2 > 4.5;
@@ -200,7 +234,7 @@ export function counterWindow(g, e) {
     const d = horizontal(p.pos, e.pos);
     if (d > attackRadius(e) || p.pos.y - e.pos.y > e.h * (e.normal ? 1.064 : 1.02)) return null;
     const front = ((p.pos.x - e.pos.x) * e.dir.x + (p.pos.z - e.pos.z) * e.dir.z) / max(0.001, d);
-    if (front < -0.12) return null;
+    if (front < -0.12 || !inSwipeLane(e, p)) return null;
     remaining = releaseAt(e) - e.attackTime;
   }
   if (remaining <= 0 || remaining > 0.34) return null;
@@ -304,6 +338,8 @@ function impact(g, e) {
   g.emit(steam ? "steam" : "pulse", point, radius);
   if (dist > radius || height > (steam ? 51 : e.h * (e.low ? 0.91 : 1.02))) return;
   if (!steam && e.id !== "female" && forward < -0.15 && p.pos.y > 4) return;
+  if (e.id === "attack" && !inSwipeLane(e, p)) return;
+  if (e.id === "female" && !roundhouseThreat(e, p)) return;
   let kick = p.pos.clone().sub(point).setY(0).normalize().multiplyScalar(28);
   dodgeOrDamage(g, steam ? 43 : e.low ? 23 : 30, kick, e);
 }

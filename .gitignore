@@ -15,6 +15,10 @@ playwright-report/
 
 # Personal inputs, local archives and recordings
 /local/
+/studio/arena/
+/tests/private/
+/tests/browser/arena.cjs
+/tests/unit/arena-*.test.mjs
 .env
 .env.*
 *.m4a

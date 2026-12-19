@@ -23,6 +23,8 @@ async function sample(p) {
     const rate = (x) => +(1000 / sorted[Math.floor(x * sorted.length)]).toFixed(1);
     return {
       frames: spans.length,
+      averageHz: +((1000 * spans.length) / spans.reduce((a, b) => a + b, 0)).toFixed(2),
+      over25: spans.filter((d) => d > 25).length,
       medianHz: rate(0.5),
       fifthPercentileHz: rate(0.95),
       longestFrameMs: +sorted[sorted.length - 1].toFixed(1),
@@ -36,7 +38,14 @@ async function profile(b, width, height, low) {
     click,
     status,
     done,
-  } = await play(b, { width, height, low, deterministic: false, mute: false });
+  } = await play(b, {
+    edition: process.env.EDITION || "current",
+    width,
+    height,
+    low,
+    deterministic: false,
+    mute: false,
+  });
   const key = p.keyboard;
   const report = async (wave) => {
     const result = await sample(p);
@@ -47,30 +56,60 @@ async function profile(b, width, height, low) {
   };
   await click("#faces button:nth-child(6)");
   await click("#start");
-  await key.down("Space");
+  const track = async () => {
+    await p.waitForFunction(() => document.body.dataset.screen === "play");
+    if ((await status()).lock === "Free look") await key.press("f");
+    await key.down("Space");
+  };
+  await track();
   await report(1);
   for (const wave of [1, 2]) {
-    for (let i = 0; i < 15; i++) {
-      await p.waitForFunction(
-        () =>
-          document.body.dataset.screen !== "play" ||
-          (document.getElementById("cue").classList.contains("on") && !document.getElementById("cue").hidden),
-        null,
+    // Use a fresh grapple between targets. A held line can release
+    // after a cut, miss or dodge without automatically firing again.
+    let held = true,
+      moving = false;
+    for (let i = 0; i < 120; i++) {
+      const input = await p.waitForFunction(
+        ({ held, moving }) => {
+          if (document.body.dataset.screen !== "play") return "done";
+          if (document.querySelector("#cue.on:not([hidden])")) return "strike";
+          if (document.querySelector("#danger.urgent:not([hidden]), #danger.gold:not([hidden])"))
+            return "evade";
+          const line = document.querySelector("#lock").dataset.line;
+          if (held && line === "release") return "release";
+          if (!held && line === "open") {
+            if (document.querySelector("#reticle").dataset.hook === "titan") return "shoot";
+            if (!moving) return "move";
+          }
+        },
+        { held, moving },
         { timeout: 12500 },
       );
-      if ((await status()).screen !== "play") break;
-      await key.press("j");
-      await p.waitForFunction(
-        () =>
-          document.getElementById("cue").hidden ||
-          document.body.dataset.screen !== "play" ||
-          !document.getElementById("cue").classList.contains("on"),
-      );
+      const cmd = await input.jsonValue();
+      await input.dispose();
+      if (moving) {
+        await key.up("w");
+        moving = false;
+      }
+      if (cmd === "done") break;
+      if (cmd === "strike" || cmd === "evade") {
+        await key.press(cmd === "strike" ? "j" : "Shift");
+        await p.waitForTimeout(250);
+      } else if (cmd === "move") {
+        await key.down("w");
+        moving = true;
+      } else if (cmd === "release") {
+        await key.up("Space");
+        held = false;
+      } else {
+        await key.down("Space");
+        held = true;
+      }
     }
     await key.up("Space");
     assert.equal((await status()).heading, "Wave " + wave + " clear");
     await click("#supply" + (wave - 1));
-    await key.down("Space");
+    await track();
   }
   assert.match((await status()).objective, /10 left/);
   await report(3);

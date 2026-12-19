@@ -1,6 +1,6 @@
 import * as T from "three";
 import { textures } from "../render/assets.js";
-import { stonePose, stoneFlight, releasePhase } from "../animation/boulder.mjs";
+import { pickupStone, stonePose, stoneFlight, releasePhase } from "../animation/boulder.mjs";
 import { smooth } from "../shared.mjs";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 export function fieldstone(chip = false) {
@@ -65,7 +65,7 @@ export function roost(parent) {
     }
     stone.visible = m?.id === "beast" && (!motion || (motion.wind > 0 && motion.smash < 0.94));
     if (!stone.visible) return;
-    if (!motion?.release) return stonePose(m, stone, motion ? smooth(motion.wind / 0.16) : 1);
+    if (!motion?.release) return motion ? pickupStone(m, stone, motion.wind) : stonePose(m, stone);
     const age = (motion.smash - releasePhase) * 1.04;
     stoneFlight(motion.release, stone, age);
     stone.position.copy(motion.release.position);

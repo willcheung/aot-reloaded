@@ -2,6 +2,7 @@ import * as T from "three";
 import { market, furnish } from "./market.mjs";
 import { pi } from "../shared.mjs";
 import { textures } from "../render/assets.js";
+import { moveInstance } from "../render/instances.js";
 
 // The masonry is continuous across each front. The jambs step inward and the
 // lintels sit proud so the windows catch real, moving light even from the side.
@@ -86,11 +87,11 @@ export function moveCargo(pieces) {
     relative = new T.Matrix4(),
     base = new T.Matrix4(),
     transformed = new T.Matrix4();
-  let current;
+  let current,
+    settled = -1;
   function apply(part, delta) {
     for (const { mesh, index, matrix } of pieces.get(part)) {
-      mesh.setMatrixAt(index, delta ? transformed.multiplyMatrices(delta, matrix) : matrix);
-      mesh.instanceMatrix.needsUpdate = true;
+      moveInstance(mesh, index, delta ? transformed.multiplyMatrices(delta, matrix) : matrix);
     }
   }
   return (district) => {
@@ -98,8 +99,13 @@ export function moveCargo(pieces) {
       for (const part of applied.keys()) apply(part, null);
       applied.clear();
       current = district;
+      settled = -1;
     }
     if (!district?.wrecks.size) return;
+    // The last revision still needs uploading when the last item
+    // settles. Skip the entire map on subsequent idle frames.
+    if (!district.loose.length && settled === district.wrecks.size) return;
+    settled = district.loose.length ? -1 : district.wrecks.size;
     for (const shards of district.wrecks.values())
       for (const { part, revision, rotation, pos } of shards) {
         if (applied.get(part) === revision) continue;

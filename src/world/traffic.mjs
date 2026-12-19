@@ -1,29 +1,25 @@
 import { V, clamp, smooth } from "../shared.mjs";
 import { titanMass } from "../characters/giant.mjs";
 import { footprint, torsoRadius, torsoCapsule } from "./streets.mjs";
+import { contactHull } from "./checks.mjs";
+import { noteCollision } from "./collisions.mjs";
 
 // A walking Titan has a supported stance. Its motion is free along the
 // street, but a fall can only make it give ground, not drive its feet
 // underground. The capsule follows the actual stoop of the upper body.
 const at = new V(),
   gap = new V(),
-  axis = new V(),
-  travel = new V();
+  axis = new V();
 const { abs, min, max, sqrt } = Math;
 function offset(p, s, joint) {
-  if (joint) return gap.subVectors(p, s.e.pos).sub(joint);
+  if (joint) {
+    gap.subVectors(p, joint.at).sub(s.shift);
+    const t = clamp(gap.dot(joint.line) / joint.span, 0, 1);
+    return gap.addScaledVector(joint.line, -t);
+  }
   gap.subVectors(p, s.e.pos).sub(s.base);
   const t = clamp(gap.dot(s.line) * s.inv, 0, 1);
   return gap.addScaledVector(s.line, -t);
-}
-function points(e) {
-  const proxy = (bone, r) => ({ bone, r: r * e.h, at: new V() });
-  const list = [proxy(e.model.bones.chest, 0.098), proxy(e.model.bones.head, 0.062)];
-  for (const side of e.model.sides) {
-    list.push(proxy(side.shin, 0.049), proxy(side.foot, 0.044));
-    if (e.low) list.push(proxy(side.hand, 0.052));
-  }
-  return list;
 }
 function collect(g, e, actors) {
   if (!e?.hp || e.fall || e.pose.rise) return;
@@ -32,17 +28,19 @@ function collect(g, e, actors) {
     base: new V(),
     line: new V(),
     pairs: [],
-    points: points(e),
+    shift: new V(),
     radius: torsoRadius(e),
     mass: titanMass(e),
   });
-  let sampled = false;
+  let hull;
   s.pairs.length = 0;
+  s.shift.set(0, 0, 0);
+  s.strongest = 0;
   s.used = 0;
   torsoCapsule(e, s);
   for (const body of g.falls) {
     if (body.solid < 0.24) continue;
-    const reach = max(e.h * (e.low ? 0.49 : 0.24), s.radius + max(abs(s.line.x), abs(s.line.z))) + 0.5;
+    const reach = e.h * (e.id === "beast" ? 0.91 : 0.64) + 0.5;
     const { min: lo, max: hi } = body.box;
     if (
       e.pos.x < lo.x - reach ||
@@ -53,29 +51,38 @@ function collect(g, e, actors) {
       lo.y > e.pos.y + e.h
     )
       continue;
-    if (!sampled) {
-      for (const p of s.points) p.at.setFromMatrixPosition(p.bone.matrixWorld).sub(e.pos);
-      sampled = true;
-    }
+    hull ??= contactHull(e);
     // A moving foot can still touch its opponent when the finishing
     // hit transfers control to the fall solver. Limit separation from
     // existing contact per tick, never across individual solver passes.
     const transfer = g.you && body.age < 0.19;
-    const touch = (c, r, allowance, joint) => {
+    const touch = (c, r, allowance, joint, rest = false) => {
       const d2 = offset(c.at, s, joint).lengthSq();
       if (d2 > (r + allowance) ** 2) return;
-      if (transfer) r = min(r, sqrt(d2) + body.e.h * 0.006);
-      s.pairs.push({ body, c, r, joint });
+      if (transfer) {
+        const d = sqrt(d2);
+        // A large finishing foot can overlap the shoulder, ribs and
+        // neck at once. These contacts are one load on the same body.
+        if (body.age < 0.045 && joint?.limb?.leg && r - d > body.e.h * 0.062) body.pinned = true;
+        r = min(r, d + body.e.h * 0.006);
+      }
+      // A free palm can yield at the elbow. Avoid converting a fast
+      // reach or a new contact midway down a limb into a launch.
+      if (joint?.limb) r = min(r, sqrt(d2) + e.h * (joint.limb.leg ? 0.009 : 0.0026));
+      s.pairs.push({ body, c, r, joint, rest });
     };
     for (const c of body.contacts) {
       const r = (s.radius + c.r) * min(1, body.solid * 1.45);
       touch(c, r, 0.45);
       // A tumbling limb can also glance off a bent knee or a planted paw.
-      // Once it comes to rest, foot placement takes over from these contacts.
-      if (body.still || body.settled >= 1) continue;
-      for (const p of s.points) {
-        const reach = (p.r + c.r) * (1 - body.settled);
-        touch(c, reach, 0.37, p.at);
+      // Once it comes to rest, foot placement handles the low extremities.
+      // A loaded knee still needs room to bend above a fallen trunk.
+      const settled = body.still || body.settled > 0.53;
+      if (settled && c.at.y + c.r < e.h * 0.143) continue;
+      for (const p of hull) {
+        if (settled && (!p.limb?.leg || p.tip)) continue;
+        const reach = (p.r + c.r) * (settled ? body.solid : 1 - (p.limb?.leg ? 0 : body.settled));
+        touch(c, reach, 0.37, p, settled);
       }
     }
   }
@@ -98,7 +105,8 @@ export function standingContacts(g) {
 export function deflect(stance, district, dt) {
   const { e, pairs, mass } = stance;
   const radius = footprint(e);
-  for (const { body, c, r, joint } of pairs) {
+  for (const pair of pairs) {
+    const { body, c, r, joint } = pair;
     at.lerpVectors(c.a.p, c.b.p, c.t);
     offset(at, stance, joint);
     const d2 = gap.lengthSq();
@@ -106,11 +114,15 @@ export function deflect(stance, district, dt) {
     const d = sqrt(d2);
     if (d < 1e-6) gap.set(1, 0, 0);
     else gap.divideScalar(d);
-    const inv = body.still ? 0 : c.inverseMass / body.mass;
+    if (pair.rest) {
+      axis.subVectors(at, e.pos).setY(0).normalize();
+      gap.lerp(axis, 0.73).setY(0).normalize();
+    }
+    const inv = body.still || pair.rest ? 0 : c.inverseMass / body.mass;
     const horizontal = 1 - gap.y * gap.y;
     const depth = min(0.076, r - d);
     const share = 1 / (mass * inv + horizontal + 0.0001);
-    const push = min(depth * share, max(0, dt * 11 - stance.used));
+    const push = min(depth * share, max(0, dt * (pair.rest ? 4.6 : 11) - stance.used));
     let x = -gap.x * push,
       z = -gap.z * push;
     const { pos } = e;
@@ -120,16 +132,22 @@ export function deflect(stance, district, dt) {
     }
     pos.x += x;
     pos.z += z;
+    stance.shift.x += x;
+    stance.shift.z += z;
     stance.used += sqrt(x * x + z * z);
     if (!inv) continue;
     // A body balanced against someone who is still moving cannot sleep.
     body.sleep = 0;
     if (gap.y > 0.18) body.touching = true;
-    const force = max(0, depth + x * gap.x + z * gap.z);
+    let force = max(0, depth + x * gap.x + z * gap.z);
+    if (body.pinned && joint?.limb?.leg && body.age < 0.09)
+      force *= 0.45 + 0.55 * smooth((body.age - 0.015) / 0.075);
+    if (joint?.limb && !joint.limb.leg && force > 0.0005) c.a.caught = c.b.caught = body.age;
     c.a.p.addScaledVector(gap, force * c.wa);
     if (c.wb) c.b.p.addScaledVector(gap, force * c.wb);
-    if (travel.lerpVectors(c.a.v, c.b.v, c.t).dot(gap) < -3.4 && body.mass > mass * 0.18) {
-      e.hit = max(e.hit, min(0.69, (0.41 * body.mass) / mass));
+    if (!pair.touched) {
+      pair.touched = true;
+      noteCollision(stance, pair, at, gap);
     }
   }
 }

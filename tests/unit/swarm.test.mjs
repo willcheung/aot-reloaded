@@ -15,6 +15,38 @@ import { horizontal, poseGiant } from "../../src/characters/giant.mjs";
 import { streetTitan } from "../../src/characters/swarm-cast.mjs";
 
 const mission = (opts) => new Run({ mode: "swarm", ...opts });
+test("the first rooftop snatch lifts the free palm to the ledge before the striking hand", () => {
+  const g = mission({ start: 0, intro: true });
+  const e = g.swarm.units[0];
+  let led = false,
+    closed = false;
+  for (let i = 0; i < 1010; i++) {
+    g.step(1 / 120, {});
+    g.take();
+    if (!e.pose.highSnatch || !e.smash) continue;
+    if (e.handL.y >= g.p.pos.y && e.palm.y < g.p.pos.y - 2) led = true;
+    if (led && e.palm.y >= g.p.pos.y) closed = true;
+  }
+  assert.ok(closed);
+  assert.equal(e.pose.highSnatch, false);
+});
+
+test("a flying scout or a neighbouring Titan keeps the rooftop attack one-handed", () => {
+  for (const scenario of ["airborne", "crowded"]) {
+    const g = mission({ intro: true });
+    const [e, , , other] = g.swarm.units;
+    e.pos.z = g.p.pos.z - 10;
+    e.timeout = 0;
+    if (scenario === "airborne") {
+      g.p.ground = false;
+      g.p.pos.y += 1;
+    } else other.pos.set(6, 0, e.pos.z);
+    g.step(1 / 120);
+    assert.ok(e.wind && !e.sieging, scenario);
+    assert.equal(e.pose.highSnatch, false, scenario);
+  }
+});
+
 function playWave(g, { precise = false, shift = false, fps = 30 } = {}) {
   const { p, swarm: s } = g;
   const events = g.take();

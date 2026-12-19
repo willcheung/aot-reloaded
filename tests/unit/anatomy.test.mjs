@@ -19,6 +19,7 @@ import { rig } from "../../src/animation/rig.mjs";
 import { suit } from "../../src/characters/costume.js";
 import { joinGrip } from "../../src/characters/palm.js";
 import { fist } from "../../src/characters/fists.js";
+import { throwingHand } from "../../src/characters/throwing-hand.js";
 import { gripCenter, ivoryTurn, gripDigits } from "../../src/animation/ivory.mjs";
 
 const dt = 1 / 120;
@@ -108,7 +109,8 @@ function gripSkin(m) {
   let ring,
     count = 36;
   const triangles = [];
-  fist({
+  const build = m.id === "beast" ? throwingHand : fist;
+  build({
     s,
     hand,
     fingers,
@@ -116,6 +118,7 @@ function gripSkin(m) {
     id: m.id,
     D,
     wrist,
+    wristStart: 0,
     G: arm[7],
     sweep(n, steps, rows, emit, seam, hole) {
       distances.push(Infinity);
@@ -145,7 +148,7 @@ function gripSkin(m) {
       }
       return joinGrip(triangles, n, steps, sample, seam, hole);
     },
-    bodyPoint(x, y, z, shade, [a, b, mix]) {
+    bodyPoint(x, y, z, shade, [a, b = a, mix = 0]) {
       const p = new V(x - D, wrist - y, z - 3).multiplyScalar(m.scale);
       const distance = p.clone().sub(center).projectOnPlane(axis).length();
       const i = distances.length - 1;
@@ -160,31 +163,68 @@ function gripSkin(m) {
   return { distances, sections, triangles, count };
 }
 
-test("War Hammer • all five digits share skin with the palm and close at the tips", () => {
-  const { triangles, count } = gripSkin(rig("war", 0, true));
-  const edges = new Map();
-  const used = new Set();
-  for (let k = 0; k < triangles.length; k += 3) {
-    for (let j = 0; j < 3; j++) {
-      const a = triangles[k + j],
-        b = triangles[k + ((j + 1) % 3)];
-      assert.ok(Number.isInteger(a) && a >= 0 && a < count && a !== b);
-      used.add(a);
-      const key = a * count + b;
-      assert.ok(!edges.has(key), "duplicate directed edge");
-      edges.set(key, [a, b]);
+for (const [id, name] of [
+  ["war", "War Hammer"],
+  ["beast", "Beast"],
+]) {
+  test(name + " • all five digits share skin with the palm and close at the tips", () => {
+    const { triangles, count } = gripSkin(rig(id, 0, true));
+    const edges = new Map();
+    const used = new Set();
+    for (let k = 0; k < triangles.length; k += 3) {
+      for (let j = 0; j < 3; j++) {
+        const a = triangles[k + j],
+          b = triangles[k + ((j + 1) % 3)];
+        assert.ok(Number.isInteger(a) && a >= 0 && a < count && a !== b);
+        used.add(a);
+        const key = a * count + b;
+        assert.ok(!edges.has(key), "duplicate directed edge");
+        edges.set(key, [a, b]);
+      }
+    }
+    // The only open boundary must be the forearm's last 36 vertices.
+    let rim = 0;
+    for (const [a, b] of edges.values()) {
+      if (edges.has(b * count + a)) continue;
+      assert.ok(a < 36 && b < 36 && (a + 35) % 36 === b, "an open seam in the hand");
+      rim++;
+    }
+    assert.equal(rim, 36);
+    // A disk with one boundary has Euler characteristic one.
+    assert.equal(used.size - (edges.size + rim) / 2 + triangles.length / 3, 1);
+  });
+}
+
+test("Beast • the empty hand curls on the swing and the thumb closes outside the index and middle fingers", () => {
+  const m = rig("beast", 0, true);
+  const { sections } = gripSkin(m);
+  const side = m.sides[1];
+  const { hand } = side;
+  const digits = sections.slice(0, 4).flat(),
+    thumb = sections[4];
+  for (const relax of [0, 0.5, 1]) {
+    for (let frame = 0; frame <= 120; frame++) {
+      curlFingers(side, 0, 0, 0, 1, frame / 120, relax);
+      hand.updateWorldMatrix(true, true);
+      for (const ring of digits) ring.pose();
+      for (const ring of thumb) {
+        ring.pose();
+        for (const other of digits) {
+          if (ring.c.distanceToSquared(other.c) <= (ring.radius + other.radius) ** 2)
+            assert.fail("thumb crossed a curled finger at " + frame + " with swing " + relax);
+        }
+      }
     }
   }
-  // The only open boundary must be the forearm's last 36 vertices.
-  let rim = 0;
-  for (const [a, b] of edges.values()) {
-    if (edges.has(b * count + a)) continue;
-    assert.ok(a < 36 && b < 36 && (a + 35) % 36 === b, "an open seam in the hand");
-    rim++;
-  }
-  assert.equal(rim, 36);
-  // A disk with one boundary has Euler characteristic one.
-  assert.equal(used.size - (edges.size + rim) / 2 + triangles.length / 3, 1);
+  const tips = sections.slice(0, 4).map((finger) => finger.at(-1).c.clone());
+  curlFingers(side);
+  hand.updateWorldMatrix(true, true);
+  const travel = tips.map((p, i) => {
+    const end = sections[i].at(-1);
+    end.pose();
+    return end.c.distanceTo(p) / (m.profile.hand * m.scale);
+  });
+  assert.ok(travel[0] > 1.1 && travel[3] > travel[0] + 0.66);
 });
 
 test("War Hammer • the thumb and each curled finger meet the handle without crossing its core", () => {

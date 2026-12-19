@@ -1,4 +1,6 @@
-import { random, smooth, clamp, lerp, tau, pi } from "../shared.mjs";
+import { smooth, clamp, lerp, pi } from "../shared.mjs";
+import { swarmHair } from "./swarm-hair.js";
+import { eyeLine } from "./swarm-gaze.mjs";
 
 // Furthest skin landmarks on the painted 418px tiles. The shout needs a
 // much deeper jaw than the pout. Fitting eyes, nose and lips independently
@@ -16,16 +18,16 @@ const landmarks = [
   [214, 157, 115, 196, 295, 414, 0.714, 0.5, 0.636, 0.791, 0.14, 0.033, 0.077],
   [218, 151, 127, 197, 268, 411, 0.741, 0.5, 0.65, 0.772, 0.466, 0.066, 0.125],
 ];
-const { sin, cos, exp, abs } = Math;
+const { sin, exp, abs } = Math;
 const bump = (x, y, a, b, w, h) => exp(-(((x - a) / w) ** 2 + ((y - b) / h) ** 2));
 const ring = [[0], [1]];
 
 export function swarmHead({ p, sweep, emit, bones }) {
-  const { head, mandible, locks } = bones;
+  const { head, mandible } = bones;
   const { head: H, face } = p,
-    ht = p.joints[0],
-    rand = random(5623 + face * 127);
+    ht = p.joints[0];
   const [cx, r, sy, sn, sm, sy1, jaw, eye, nose, mouth, wide, tall, deep] = landmarks[face];
+  const tilt = eyeLine(face, sy);
   const originX = (face % 3) * 418,
     originY = Math.floor(face / 3) * 418;
   const plump = face === 3 || face === 6,
@@ -42,11 +44,11 @@ export function swarmHead({ p, sweep, emit, bones }) {
     [0.406, 1, 1.14, 0.014],
     [0.528, 0.962, 1.078, 0.071],
     [0.61, plump ? 1.04 : 0.953, 0.992, 0.17],
-    [0.737, plump ? 1.06 : 0.92, 0.879, 0.241],
-    [0.839, jaw, 0.743, 0.358],
-    [0.916, jaw * (plump || bob ? 0.938 : 0.763), 0.586, 0.461],
-    [0.98, jaw * (plump ? 0.674 : 0.434), 0.387, 0.554],
-    [1, 0.007, 0.005, 0.603],
+    [0.737, plump ? 1.042 : 0.936, 0.932, 0.256],
+    [0.839, jaw, 0.827, 0.374],
+    [0.91, jaw * (plump || bob ? 0.894 : 0.812), 0.697, 0.451],
+    [0.971, jaw * (plump ? 0.618 : 0.506), 0.448, 0.519],
+    [1, 0.007, 0.005, 0.652],
   ];
   const photoY = (t) =>
     t < eye
@@ -63,26 +65,78 @@ export function swarmHead({ p, sweep, emit, bones }) {
     // Flatten the frontal arc a little so far-apart human eyes wrap naturally.
     const arc = c >= 0 ? 1 - 0.87 * (1 - c) - 0.13 * (1 - c) ** 3 : c;
     let v = z + d * arc;
-    const brow = 0.081 * bump(xa, t, 0.423, eye - 0.06, 0.31, 0.044);
-    const orbit = -0.106 * bump(xa, t, 0.42, eye, 0.218, 0.058);
+    const brow = (long ? 0.047 : 0.081) * bump(xa, t, 0.423, eye - 0.06, 0.31, 0.044);
+    const orbit = (long ? -0.047 : -0.106) * bump(xa, t, 0.42, eye, 0.218, 0.058);
     const cheek = (plump ? 0.18 : 0.107) * bump(xa, t, 0.628, nose - 0.014, 0.256, 0.083);
-    const bridge = 0.164 * bump(q, t, 0, nose - 0.067, 0.132, 0.091);
+    // The bridge, nostrils and upper lip meet on a rounded plane in
+    // profile. The cheek remains forward of the sides of the mouth.
+    const bridge = 0.112 * bump(q, t, 0, nose - 0.074, 0.161, 0.093);
     const tip =
-      0.28 * bump(q, t, 0, nose, 0.149, 0.058) + 0.106 * bump(xa, t, 0.144, nose + 0.006, 0.097, 0.034);
-    const upper = 0.072 * bump(q, t, 0, mouth - 0.015, 0.526, 0.048);
+      (plump ? 0.166 : 0.195) * bump(q, t, 0, nose, 0.162, 0.061) +
+      0.126 * bump(xa, t, 0.164, nose + 0.01, 0.106, 0.037);
+    const upper =
+      0.042 * bump(q, t, 0, mouth - 0.015, 0.526, 0.048) + 0.087 * bump(q, t, 0, mouth - 0.055, 0.463, 0.087);
     const lower = (face === 0 ? 0.173 : 0.073) * bump(q, t, 0, mouth + 0.043, 0.385, 0.035);
     const chin = 0.125 * bump(q, t, 0, 0.929, 0.51, 0.046);
     const opening = deep ? deep * smooth(1.57 - ((q / wide) ** 2 + ((t - mouth) / tall) ** 2)) : 0;
-    const tongue = face === 8 ? 0.18 * bump(q, t, 0.423, 0.865, 0.18, 0.089) : 0;
-    v += h * (brow + orbit + cheek + bridge + tip + upper + lower + chin - opening + tongue);
-    const px = clamp(cx + q * r, 6, 412),
-      py = clamp(photoY(t), 5, 412);
-    const blend =
-      smooth((c - 0.274) / 0.366) * smooth((t - 0.214) / 0.099) * (1 - smooth((t - 0.939) / 0.063));
+    v += h * (brow + orbit + cheek + bridge + tip + upper + lower + chin - opening);
+    const px = clamp(cx + q * r, 6, 412);
+    let py = clamp(photoY(t), 5, 412);
+    if (tilt && h > 0 && abs(t - eye) < 0.19) {
+      const fit = smooth(xa / 0.27) * smooth((0.94 - xa) / 0.29) * smooth((0.19 - abs(t - eye)) / 0.146);
+      const open = long ? 0.226 : 0;
+      py += fit * (tilt[q < 0 ? 0 : 1] + open * (sy - py));
+    }
+    const templeEdge = smooth(((plump ? 0.896 : 0.93) - xa) / 0.266);
+    let blend =
+      templeEdge * smooth(c / 0.5) * smooth((t - 0.214) / 0.099) * (1 - smooth((t - 0.939) / 0.063));
+    if (face === 8) {
+      // Remove the painted tongue where it leaves the cheek. The same
+      // patch is wrapped over a separate moving surface below.
+      const lip = smooth((t - 0.805) / 0.049);
+      const patch = smooth((q - 0.14) / 0.12) * smooth((0.936 - q) / 0.166);
+      blend *= 1 - lip * patch;
+    }
     const weight = smooth((t - mouth + 0.024) / 0.082) * smooth((c + 0.04) / 0.74);
-    const ao = 1 - 0.159 * smooth((t - 0.88) / 0.119) - 0.18 * opening;
-    emit(q * H, t * ht, v * H, originX + px, originY + py, blend, ao, [head, mandible, weight]);
+    const ao = 1 - 0.121 * smooth((t - 0.88) / 0.119) - 0.18 * opening;
+    const temple = bald ? smooth((0.54 - c) / 0.42) * smooth((0.48 - t) / 0.18) : 0;
+    const stubble = 0.3 * temple * smooth((t - 0.103) / 0.162);
+    // The brow has its own channel above the socket. The iris and lid
+    // stay at exactly the same height, even during a one-sided flinch.
+    const browBone = q < 0 ? bones.browLeft : bones.browRight;
+    const raise = h * smooth((eye - t - 0.058) / 0.059) * bump(xa, t, 0.37, eye - 0.109, 0.31, 0.072);
+    const skin = [head, mandible, weight, browBone, raise];
+    emit(q * H, t * ht, v * H, originX + px, originY + py, blend, ao - stubble, skin);
   });
+
+  if (face === 8) {
+    // The tongue rolls over the lip, curls down and drags behind the jaw.
+    // Atlas rows are centre x/y, depth, half-width, thickness and UV centre.
+    const tongue = [
+      [0, 0.208, 0.839, 0.882, 0.167, 0.066, 247, 293],
+      [0.254, 0.296, 0.827, 1.063, 0.232, 0.11, 259, 299],
+      [0.522, 0.406, 0.841, 1.218, 0.197, 0.138, 281, 322],
+      [0.734, 0.502, 0.878, 1.287, 0.166, 0.118, 296, 347],
+      [0.891, 0.524, 0.922, 1.283, 0.128, 0.084, 306, 362],
+      [1, 0.497, 0.948, 1.261, 0.006, 0.006, 306, 371],
+    ];
+    sweep(46, 40, tongue, ([t, x, y, z, width, thick, px, py], u, c) => {
+      const angle = smooth((t - 0.311) / 0.468) * 1.68;
+      const depth = thick * c * (1 - 0.197 * exp(-17 * u * u));
+      const hue = 0.344 + 0.21 * c + 0.292 * t;
+      const follow = smooth((t - 0.12) / 0.71);
+      emit(
+        H * (x + u * width),
+        ht * y - H * depth * Math.cos(angle),
+        H * (z + depth * sin(angle)),
+        originX + px + u * width * 116,
+        originY + py,
+        1,
+        hue,
+        [mandible, bones.tongue, follow],
+      );
+    });
+  }
 
   for (const s of [-1, 1]) {
     // The ear cups, lobe and rolled outer rim are visible in a fly-by.
@@ -93,95 +147,24 @@ export function swarmHead({ p, sweep, emit, bones }) {
       const curl = bump(rim, t, 0.576, 0.36, 0.188, 0.44);
       const cup = bump(across, t, 0.033, 0.49, 0.575, 0.263);
       const ridge = bump(across, t, 0.112, 0.516, 0.193, 0.196);
-      const x = s * (0.999 + 0.192 * across + 0.046 * curve - 0.115 * t + 0.015 * c * curl);
-      const z =
-        0.06 +
-        0.145 * t -
-        0.154 * across +
-        0.133 * c * curve +
-        Math.max(0, c) * (0.066 * curl - 0.078 * cup + 0.033 * ridge);
-      const ao = 0.869 + smooth(c) * (0.154 * curl - 0.647 * cup + 0.236 * ridge);
-      emit(H * x, ht * (eye - 0.023 + t * 0.228), H * z, 0, 0, 0, ao, [head]);
-    });
-  }
-
-  if (bald) return;
-  // Scalp and locks share a polar reference around the crown. Hair consists
-  // of closed, tapered ribbons with a ridge that catches the real sun.
-  const sideAt = (a) => smooth((0.89 - cos(a)) / 0.72);
-  const rearAt = (a) => smooth((0.18 - cos(a)) / 0.85);
-  function hairline(a) {
-    const side = sideAt(a),
-      rear = rearAt(a);
-    let t = bob ? 0.343 : long ? 0.31 : face === 3 ? 0.228 : face === 2 ? 0.174 : 0.247;
-    t += 0.034 * sin(3 * a + face) + 0.012 * cos(7 * a);
-    return lerp(lerp(t, 0.492, side), long ? 0.93 : 0.767, rear);
-  }
-  const cap = (a, t) => {
-    let k = Math.min(1, t / 0.369),
-      r = Math.sqrt(k * (2 - k));
-    const back = rearAt(a);
-    const spread = 1 + back * smooth((t - 0.48) / 0.29) * 0.041;
-    return [r * spread, -0.116 + 0.159 * smooth(t / 0.53) - back * smooth((t - 0.42) / 0.35) * 0.066];
-  };
-  // Trace the grain of the base cap from the crown to the hairline.
-  sweep(134, 51, ring, (_, u, c, t, a) => {
-    const v = t * hairline(a),
-      [r, z] = cap(a, v);
-    let volume = 1.1 + 0.012 * sin(a * 13 + v * 6);
-    const x = u * r * volume * H;
-    const zz = (z + c * r * volume * 1.163) * H;
-    emit(x, ht * v - 4 * (1 - t), zz, a * 0.32 + v * 0.076, v * 0.47, 0, 0.791, [head], 1);
-  });
-  const locksN = long ? 112 : bob ? 75 : 94;
-  const short = face === 6 || face === 8;
-  const curl = face === 3 || face === 7;
-  for (let i = 0; i < locksN; i++) {
-    const ang = ((i + rand() * 0.78) / locksN) * tau;
-    const bang = cos(ang) > 0.72;
-    const strand = i % 3 === 2;
-    const start = i % 2 === 1 ? 0.003 + 0.015 * rand() : 0.019 + 0.11 * rand();
-    const line = hairline(ang);
-    const waterfall = long ? smooth((0.846 - cos(ang)) / 0.57) : 0;
-    const end = bob
-      ? line + 0.041 + rand() * 0.023
-      : long
-        ? lerp(0.342 + rand() * 0.031, 1.26 + 0.26 * rand(), waterfall)
-        : line + 0.044 + (bang ? 0.114 : 0.145) * rand();
-    const width = H * (strand ? 0.012 + rand() * 0.021 : (0.046 + rand() * 0.067) * (long ? 1.09 : 1));
-    const sweepA =
-      bang && face === 0 ? -0.398 : long || bob ? 0.068 * (rand() - 0.5) : 0.41 * (rand() - 0.47);
-    const flick = rand() - 0.5;
-    const tone = (strand ? 0.85 : 0.66) + 0.65 * rand(),
-      flow = rand();
-    const peak = (strand ? 0.114 : 0.046) * rand(),
-      part = face === 8 ? 1.18 : face === 0 ? -0.56 : 0.32;
-    sweep(11, long ? 33 : curl ? 28 : 23, ring, (_, u, c, t) => {
-      const v = lerp(start, end, t);
-      const [r, z0] = cap(ang, v);
-      const swerve = curl ? 0.085 * sin(t * 7 + ang * 4) : 0;
-      const a = ang + (t - 0.66) * sweepA + swerve + 0.31 * flick * t ** 4 + part * (1 - t) ** 2;
-      const thick = width * (0.014 + sin(pi * (0.08 + 0.917 * t)) ** 0.64 * (1 - 0.34 * t));
-      const rise = sin(pi * t) * (0.058 + peak + (curl ? 0.079 : 0.025));
-      const spike = (bob ? 0.006 : short ? 0.254 : curl ? 0.206 : 0.084) * t ** 5;
-      const volume = 0.966 + 0.132 * smooth(t / 0.31) + rise + spike;
-      const trail = waterfall * smooth((v - 0.523) / 0.89);
-      const x = sin(a) * (r * volume + 0.126 * trail) * H + u * thick * cos(a);
-      const z = (z0 + cos(a) * r * volume * 1.16 - 0.95 * trail) * H - u * thick * sin(a);
-      const y = v * ht - (short ? 16 : long || bob ? 8 : 12) * sin(t * pi) - ht * peak * sin(t * pi) * 0.389;
-      const sh = tone * (0.813 + 0.246 * sin(t * pi) + 0.093 * c);
-      const hinge = locks ? [head, locks, waterfall * smooth((v - 0.65) / 0.45)] : [head];
+      const relief = 0.09 * c * curve + Math.max(0, c) * (0.054 * curl - 0.082 * cup + 0.035 * ridge);
+      const x = s * ((plump ? 1.03 : 0.994) + 0.132 * across + 0.055 * curve - 0.071 * t + 0.8 * relief);
+      const z = 0.041 + 0.161 * t - 0.201 * across + 0.6 * relief;
+      const ao = 0.919 + smooth(c) * (0.16 * curl - 0.52 * cup + 0.214 * ridge);
+      // Reuse the intact helix on the right edge of the blond tile.
+      const ink = 0.697 * smooth(c) * smooth((0.53 - abs(t - 0.5)) / 0.24);
       emit(
-        x + c * thick * sin(a) * 0.66,
-        y,
-        z + c * thick * cos(a) * 0.66,
-        flow + 0.036 * u,
-        t * 0.127,
-        0,
-        sh,
-        hinge,
-        1,
+        H * x,
+        ht * (eye - 0.023 + t * 0.228),
+        H * z,
+        398 + across * 15 - t * 11,
+        1016 + t * 138,
+        ink,
+        ao,
+        [head],
       );
     });
   }
+
+  if (!bald) swarmHair({ p, sweep, emit, bones });
 }

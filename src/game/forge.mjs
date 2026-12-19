@@ -142,6 +142,7 @@ export function materialize(g, a, targetHeight) {
   // caught in it, grow the effect around the victim instead of empty space.
   const victim = a === g.you ? g.e : g.you;
   const site = at.clone();
+  let supportHeight = 0;
   if (
     victim &&
     form.type !== "wall" &&
@@ -150,8 +151,9 @@ export function materialize(g, a, targetHeight) {
   ) {
     site.x = victim.pos.x;
     site.z = victim.pos.z;
+    if (form.type === "spire") supportHeight = victim.h;
   }
-  g.emit("ice", site, form.radius, a.id, { form, yaw, height });
+  g.emit("ice", site, form.radius, a.id, { form, yaw, height, supportHeight });
   if (form.type === "wall") a.ward = 2.28;
   return { form, at };
 }

@@ -514,6 +514,7 @@ export function study(m, cam, key, stage) {
     titanPose(m, t, {
       normal: true,
       walk,
+      run: walk,
       phase: (distance * info.cadence) / info.height,
       aim: 0.012,
       portrait: face,
@@ -522,6 +523,7 @@ export function study(m, cam, key, stage) {
     titanPose(m, t, {
       wind,
       smash,
+      pounceRest: low && perform && time >= 2.64 ? time - 2.64 : null,
       // Face is a continuous camera zoom. Keep the stance throughout, even
       // while the camera is returning from a close-up.
       show: !perform && m.id in openingAngles ? 1 : 0,
@@ -566,7 +568,9 @@ export function study(m, cam, key, stage) {
     Math.max(
       display * 1.39,
       ((stage.actor?.normal
-        ? 0.96
+        ? mode === 2 && info.gait === "Bank"
+          ? 1.065
+          : 0.96
         : low
           ? 0.91
           : beast

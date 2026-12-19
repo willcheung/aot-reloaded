@@ -1,13 +1,66 @@
 import { V, pi, sat, clamp, lerp, deltaAngle, decay, smooth } from "../shared.mjs";
 import { horizontal, facing } from "../characters/giant.mjs";
+import { spring3, stepSpring } from "../animation/spring.mjs";
 import { riseTime } from "../animation/recovery.mjs";
+import {
+  acrossRidge,
+  neckAtEave,
+  eaveLift,
+  followArc,
+  frameBoots,
+  fixtureOffset,
+  projectBoom,
+} from "./flight-frame.mjs";
+import { finishFrame } from "./finish-frame.mjs";
+import { skimFrame } from "./skim.mjs";
+import { frameHammer } from "./duel-frame.mjs";
+import { crossing, passCrowd } from "./crowd-frame.mjs";
 import { bell } from "../world/gantry.mjs";
 import { shiftTiming } from "../game/shift.mjs";
 import { clearLane, downed } from "../game/zones.mjs";
 const { sin, cos, min, max, abs, atan2 } = Math;
 const UP = new V(0, 1, 0);
+// The walkable footprint ends at the walls. The tile courses, ridge
+// and gable trim in city.js reach past that footprint. In a high shot
+// keep the lens and both sight lines outside the last row of tiles.
+function roofLens(district) {
+  const contact = {};
+  return {
+    surface(x, z, pad) {
+      const y = district.surface(x, z, Math.max(pad, 0.54), contact);
+      const b = contact.support;
+      if (!b) return y;
+      if (!b.rise || b.tower || b.rubble || b.fixture) return district.surface(x, z, pad);
+      const t = b.axis === "x" ? Math.abs(x - b.x) / (b.w + 0.64) : Math.abs(z - b.z) / (b.d + 0.64);
+      return Math.max(y, b.h + b.rise * Math.max(0, 1 - 2 * t) + 0.16);
+    },
+  };
+}
+
+// Hold the last collapse in a wave through the supply cut. A transfer
+// to another living target must leave the next hook in the player's sight.
+function finishingFall({ e, p, swarm }) {
+  return e?.fall && !e.hp && !p.free && p.cable !== "roof" && !swarm?.alive ? e.fall : null;
+}
+
 export function cameraRig(cam) {
   let detail = 0,
+    flightFrame = 0,
+    airborne = 0,
+    wire = 0,
+    sightRange = 0,
+    shiftSide = 0,
+    ridgeView = 0,
+    tileLift = 0,
+    overlook = 0,
+    lastPass = 0,
+    crossingUnit = null,
+    hang = 0,
+    guideBias = 0,
+    reveal = 0,
+    highCut = false,
+    withdraw = 0,
+    ledge = 0,
     yaw = 0,
     pitch = 0,
     roll = 0,
@@ -19,6 +72,13 @@ export function cameraRig(cam) {
     focus = new V(),
     actual = new V(),
     previous = cam.quaternion.clone();
+  const departure = new V();
+  const bypass = new V();
+  const skim = skimFrame();
+  const finish = finishFrame();
+  const eaveSlide = spring3(4.15, 1);
+  const stepUp = spring3(2.42, 1);
+  let neckFrame = 0;
   let alarm = 0,
     watched,
     pan = 0,
@@ -33,7 +93,8 @@ export function cameraRig(cam) {
   // the line turns much faster than the scout moves. Swing the boom
   // along that wall rather than collapsing it into the Titan's hair.
   const probe = new V(),
-    lastLens = new V();
+    lastLens = new V(),
+    lastAnchor = new V();
   function steerBoom(g, anchor, point, height, before, dt) {
     const { district, e } = g;
     const head = new V(0, e.model.profile.head * e.model.scale, 0).applyMatrix4(
@@ -83,12 +144,25 @@ export function cameraRig(cam) {
     }
     yaw = before + clamp(yaw + aim - before, -dt * 5.2, dt * 5.2);
   }
-  function avoid(district, origin, desired, velocity, dt, grounded, subject) {
+  const previousEye = new V(),
+    eyeVelocity = new V();
+  const forecast = [{ t: 0.052 }, { t: 0.113 }];
+  const surfaceHit = {};
+  function avoid(district, origin, desired, velocity, dt, grounded, subject, crossing) {
     let length = origin.distanceTo(desired);
+    if (dt && !first) {
+      const travel = probe
+        .subVectors(desired, previousEye)
+        .multiplyScalar(1 / dt)
+        .clampLength(0, 35);
+      eyeVelocity.lerp(travel, decay(36, dt));
+    }
+    previousEye.copy(desired);
     let n = Math.ceil(length / 0.19),
-      height = 0,
+      height = crossing ? min(rise + dt * 19, eaveLift(district, desired, eyeVelocity)) : 0,
       limit = 1;
     const ahead = velocity.lengthSq() > 16;
+    if (ahead) projectBoom(forecast, district, origin, desired, velocity, grounded);
     for (let i = 1; i <= n; i++) {
       let u = i / n,
         pt = actual.lerpVectors(origin, desired, u);
@@ -101,18 +175,15 @@ export function cameraRig(cam) {
         }
       }
       if (ahead && u < 0.7 && limit > 0.16) {
-        for (let k of [0.052, 0.113]) {
-          let h = district.surface(pt.x + velocity.x * k, pt.z + velocity.z * k, 0.28);
-          // Walking up a roof raises the whole camera. Predict the same
-          // step as the feet instead of retracting into the scout's back.
-          const floor = grounded
-            ? district.surface(origin.x + velocity.x * k, origin.z + velocity.z * k, 0.29)
-            : 0;
-          const lift =
-            floor && floor - origin.y < 2 * Math.hypot(velocity.x, velocity.z) * k
-              ? max(0, floor + 1.05 - origin.y)
-              : 0;
-          if (h > pt.y + velocity.y * k + 1.17 * u + lift) limit = min(limit, u + 3.4 * k);
+        for (const sample of forecast) {
+          if (sample.blocked) continue;
+          // Once a chimney has prompted a shoulder change the
+          // straight-line forecast crosses it on the way down.
+          // Keep the real sweep, but do not retract on that guess.
+          const hit = ridgeView > 0.31 && !subject ? surfaceHit : undefined;
+          const h = district.surface(pt.x + sample.dx, pt.z + sample.dz, 0.28, hit);
+          if (hit?.support?.fixture) continue;
+          if (h > 0 && h > pt.y + sample.height + 1.17 * u) limit = min(limit, u + 3.4 * sample.t);
         }
       }
     }
@@ -144,7 +215,7 @@ export function cameraRig(cam) {
     }
     // Predict the near corner, then ease back out once it has passed. Never
     // interpolate through a solid wall to get to a newly obstructed position.
-    boom = min(limit, settle(boom, 1, subject ? 4.4 : 7.1, dt));
+    boom = min(limit, finish.limit, settle(boom, 1, subject ? 4.4 : 7.1, dt));
     rise = max(height, settle(rise, 0, 9, dt));
     desired.lerpVectors(origin, desired, boom);
     desired.y += rise * boom;
@@ -185,7 +256,8 @@ export function cameraRig(cam) {
       cam.position.copy(probe);
       return amount;
     }
-    return 1;
+    cam.position.copy(origin);
+    return 0;
   }
   // Look ahead along the knockback arc and move to the open side before
   // the scout reaches a wall. Keep the lens out of the tumbling body.
@@ -209,9 +281,19 @@ export function cameraRig(cam) {
       pt.y = max(0.16, pt.y - 11.5 * t * t);
       const floor = g.district.surface(pt.x, pt.z, 0.12);
       if (floor > pt.y) {
-        // Include the landing, even when the last full look-ahead step
-        // would already be inside the roof.
-        if (vel.y < -4 && floor < path.at(-1).y + 0.48) {
+        // A descending scout beside a gable can hit a wall, then
+        // fall through the alley beneath the roof. Include that path
+        // before the camera commits to looking across the ridge.
+        const lastPoint = path.at(-1);
+        const shelf = g.district.surface(lastPoint.x, lastPoint.z, 0.12);
+        if (vel.y < -3 && floor > shelf + 1.1 && lastPoint.y > shelf + 1.18) {
+          for (let j = i; j <= 12; j++) {
+            const dt = 0.035 * j;
+            const y = anchor.y + vel.y * dt - 11.5 * dt * dt;
+            path.push(lastPoint.clone().setY(max(shelf + 0.37, y)));
+            if (y < shelf + 0.37) break;
+          }
+        } else if (vel.y < -4 && floor < lastPoint.y + 0.48) {
           pt.y = floor + 0.37;
           path.push(pt);
         }
@@ -373,13 +455,41 @@ export function cameraRig(cam) {
         : e.pivot.clone().lerp(e.nape, 0.34)
       : anchor.clone().add(g.trial.reach);
     if (e && e.hp <= 0) aim.lerp(e.heart, 0.52);
+    const injury = p.cutLook;
+    // Input immediately releases the cut target. Travel out of the
+    // shoulder offset over the next few frames. Removing the offset
+    // on the input edge used to teleport the lens across the grapple.
+    if (injury || first) {
+      reveal = injury?.open || 0;
+      highCut = injury?.zone === 0;
+      withdraw = 0;
+    } else withdraw = min(1, withdraw + dt / (p.lookHold ? 0.123 : 0.226));
+    const opening = reveal * (1 - smooth(withdraw));
+    // The high exit rotates in place about the harness. Stay close
+    // enough to read the legs opening across the wounded shoulder.
+    // Keep this weight through the ease back to manual control.
+    const aerial = highCut ? opening : 0;
+    const separate = opening * range * Math.min(0.51, 0.395 * cam.aspect);
+    if (injury) aim.copy(injury.point);
     // A finishing pass can send the scout and the body to opposite sides
     // of a roof. In tracking mode, ease out with the fall until the next
     // target. A hand-steered camera or a fresh roof hook always wins.
-    const fall = e?.fall && !e.hp && !p.free && p.cable !== "roof" && !g.swarm ? e.fall : null;
-    const watch = fall ? smooth((fall.age - 0.065) / 0.43) * smooth(g.next / 0.32) : 0;
+    const fall = finishingFall(g);
+    const watch = fall ? smooth((fall.age - 0.065) / 0.43) * (g.swarm ? 1 : smooth(g.next / 0.32)) : 0;
+    lastPass = g.swarm ? watch || max(0, lastPass - 2.7 * dt) : 0;
+    const release = watch ? 0 : smooth(lastPass);
     const torso = watch ? fall.chest.p.clone().lerp(fall.hip.p, 0.25) : null;
     if (torso) aim.lerp(torso, watch);
+    crossingUnit = crossing(g, anchor, crossingUnit);
+    if (crossingUnit) aim.copy(crossingUnit.pivot);
+    // If the scout lands a storey up, gain enough height to look
+    // over the tiles. Ease the height out independently of the aim
+    // so the player can look away immediately without a camera cut.
+    const lift =
+      torso && g.swarm && !still
+        ? watch * smooth((fall.age - 0.16) / 0.68) * smooth((anchor.y - torso.y + 1) / 6)
+        : 0;
+    overlook = watch ? settle(overlook, lift, 9, dt) : min(overlook, release);
     const d = horizontal(aim, anchor),
       near = g.trial ? 0 : 1 - smooth((d - 4) / 11);
     const dy = aim.y - anchor.y;
@@ -392,7 +502,11 @@ export function cameraRig(cam) {
     assisting = p.guided && p.free && !!e?.hp;
     const locked = follow || assisting;
     const u = locked ? atan2(aim.x - anchor.x, anchor.z - aim.z) : p.view;
-    const v = locked ? clamp(atan2(dy - 0.45, d), -0.96, 1.06) : p.free || g.trial ? p.pitch : -0.11;
+    const v = locked
+      ? clamp(atan2(dy - 0.45, d), p.perch ? -1.14 : -0.96, 1.06)
+      : p.free || g.trial
+        ? p.pitch
+        : -0.11;
     if (watched !== e) {
       watched = e;
       pan = Math.abs(deltaAngle(yaw, u)) > 0.89 ? 0.48 : 0;
@@ -410,7 +524,7 @@ export function cameraRig(cam) {
     pitch = settle(
       pitch,
       lerp(v, -0.265, landing),
-      recovery ? 5.5 : assisting ? 10.5 : p.free ? 33 : 8.2,
+      recovery ? 5.5 : assisting ? 10.5 : p.free ? 33 - 29 * release : 8.2,
       dt,
     );
     let motion = sat((speed - 7) / 36);
@@ -430,16 +544,77 @@ export function cameraRig(cam) {
         ? 0
         : (1 - portrait * 0.89) * (1 - watch) * max(approach, p.pass && locked ? 1 : 0, exit);
     detail = settle(detail, closeUp, closeUp > detail ? 8.9 : 5.3, dt);
+    // Let the pilot fill the foreground during a fast catch. Preserve the
+    // full search angle on manual aim, the flight course and small screens.
+    // A cut already has its own close shot; blend between the two booms.
+    const airborneFrame =
+      still || g.trial || p.lookHold || !p.grappleAssist || holdShot
+        ? 0
+        : (1 - smooth((0.95 - cam.aspect) / 0.48)) *
+          (1 - watch) *
+          max(flying * 0.88, motion, p.cable ? 0.83 : 0);
+    flightFrame = settle(flightFrame, airborneFrame, airborneFrame > flightFrame ? 9.4 : 5, dt);
+    const catchUp = flightFrame * (1 - 0.66 * detail);
+    const stretch = followArc(g, locked, still, speed);
+    airborne = settle(airborne, stretch ?? 0, stretch === null ? 11.6 : stretch > airborne ? 7 : 4.2, dt);
+    const chase = airborne * (1 - 0.86 * detail);
+    // Come forward along a fast hip line in open air. Release this
+    // framing as the player aims, the floor rises or a cut takes over.
+    const along = speed > 1 ? (p.vel.x * sin(p.view) - p.vel.z * cos(p.view)) / speed : 0;
+    const onWire =
+      stretch && p.cable === "roof" && !p.swing
+        ? smooth((along - 0.6) / 0.31) *
+          stretch *
+          smooth((speed - 21) / 18) *
+          smooth((cam.aspect - 0.96) / 0.57)
+        : 0;
+    wire = settle(wire, onWire, onWire > wire ? 13.4 : stretch === null || p.swing ? 12 : 7, dt);
+    // At the top of a jump the posture opens and the legs hang below
+    // the harness. Lower the eye with them without changing mouse pitch.
+    const tall = stretch === null ? 0 : flying * (1 - smooth((speed - 12) / 14));
+    hang = settle(hang, tall, tall > hang ? 12.5 : 8, dt);
+    const absorb = stretch !== null && p.land ? 1 - smooth((p.land / p.impactDuration - 0.37) / 0.6) : 0;
     fov = settle(
       fov,
-      58 - 6.7 * detail + watch * 7 + 13 * motion + near * 4 + (p.dash ? 8 : 0) + portrait * 9 + coast * 3,
+      58 -
+        8.6 * catchUp -
+        5.7 * chase -
+        4.3 * wire +
+        9 * absorb -
+        6.7 * detail -
+        6 * aerial +
+        watch * 7 -
+        13 * overlook * (1 - portrait) +
+        13 * motion +
+        near * 4 +
+        (p.dash ? 8 : 0) +
+        portrait * 9 +
+        coast * 3,
       6.2,
       dt,
     );
     const wideShot =
       locked && holdShot ? (recovery ? smooth((1 - recovery.age / recovery.duration) / 0.46) : 1) : 0;
+    // During a grapple on a fallen neck a thick back can fill the frame.
+    // Open the view above the shoulder until it rolls away on the rise.
+    const breadth = locked && holdShot ? e.model.profile.body[1] * e.model.scale : 0;
+    const ease = e?.fall
+      ? smooth((e.fall.age - 0.16) / 0.49)
+      : recovery
+        ? 1 - smooth(recovery.age / (recovery.duration * 0.48))
+        : 0;
+    const shoulderView = smooth((breadth - 0.187) / 0.129) * ease;
+    // Once tension checks the pilot's approach, move in along the
+    // clear side of the neck. Open back up before the next acceleration.
+    const settleAtNeck = shoulderView
+      ? shoulderView * smooth((6.8 - anchor.distanceTo(point)) / 3.8) * (1 - smooth((speed - 3) / 16))
+      : 0;
+    neckFrame = settle(neckFrame, settleAtNeck, settleAtNeck > neckFrame ? 5 : 9, dt);
     const boomLength =
       3.67 +
+      shoulderView * 1.96 +
+      1.18 * opening -
+      1.66 * aerial +
       watch * min(6, e?.h * 0.21 || 0) +
       2.54 * wideShot +
       0.81 * motion +
@@ -447,19 +622,96 @@ export function cameraRig(cam) {
       0.24 * flying +
       portrait * 0.88 +
       1.38 * coast -
-      detail * (p.free ? 1.62 : 0.76);
-    range = settle(range, boomLength, boomLength > range ? 7.3 : 4.9, dt);
-    shoulder = settle(shoulder, (1.12 + 0.22 * near - 0.31 * coast) * min(cam.aspect / 1.54, 1), 5, dt);
-    const height = 0.72 + flying * 0.31 + near * 0.1 + watch * 2.28 - 0.23 * detail;
+      catchUp * (0.97 + 1.31 * coast) -
+      detail * (p.free ? 1.62 : 0.76) -
+      chase * (0.69 + 1.62 * portrait);
+    const travel = boomLength - wire * clamp(boomLength - 2.84, 0, 1.38);
+    range = settle(range, travel, travel > range ? 7.3 : 4.9 + 3.1 * wire, dt);
+    shoulder = settle(
+      shoulder,
+      (1.12 + 0.22 * near - 0.31 * coast + 0.039 * catchUp + 0.219 * wire) * min(cam.aspect / 1.54, 1),
+      5,
+      dt,
+    );
+    // Looking down from a ledge, lift the view over its near edge.
+    // Pitch alone can bury the crouching target beneath the parapet.
+    ledge = settle(ledge, e?.low && p.ground ? 0.92 * smooth((-pitch - 0.54) / 0.51) : 0, 18, dt);
+    const height =
+      0.72 +
+      ledge +
+      flying * 0.31 -
+      0.27 * catchUp +
+      near * 0.1 +
+      max(watch, release) * 2.28 -
+      0.33 * detail -
+      0.31 * chase -
+      0.405 * hang -
+      0.244 * wire;
     if (recovery && !first) steerBoom(g, anchor, point, height, before, dt);
     let f = new V(sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch));
     const r = new V(cos(yaw), 0, sin(yaw)),
       up = r.clone().cross(f);
+    const slideBy =
+      ((p.free && !locked) || (follow && !holdShot && !p.cable)) && !p.pass && !p.ready && !g.trial
+        ? fixtureOffset(g.district, anchor, r, p.vel, shoulder, range, locked)
+        : 0;
+    shiftSide = settle(shiftSide, slideBy, slideBy < shiftSide ? 19 : 8, dt);
     cam.position
       .copy(anchor)
       .addScaledVector(f, -range)
-      .addScaledVector(r, shoulder)
+      .addScaledVector(r, shoulder + separate + shiftSide)
       .addScaledVector(up, height);
+    if (overlook > 0.001) {
+      cam.position.y += Math.min(6.4, e.h * 0.46) * overlook;
+      cam.position.addScaledVector(r, 2.8 * overlook * (1 - portrait));
+    }
+    finish.place(cam, g, anchor, r, torso, portrait, dt, still, lastLens, lastAnchor);
+    // As the view passes over a sloping roof, open enough space
+    // under the boots to see the instant they take the weight.
+    const backing = follow && !holdShot && !p.cable;
+    ridgeView = settle(ridgeView, backing ? smooth(-slideBy / (shoulder + 1.52)) : 0, backing ? 11 : 17, dt);
+    cam.position.y += 0.83 * ridgeView;
+    const clearBoot =
+      backing && !p.pass && !p.ready && !still ? acrossRidge(g.district, p.pos, cam.position) : 0;
+    tileLift = settle(tileLift, clearBoot, clearBoot > tileLift ? 28 : 14, dt);
+    cam.position.y += tileLift;
+    // Across a crest the feet disappear before the harness does.
+    // Lift through the last stride and carry that rise into the hook.
+    const running =
+      stretch !== null && p.ground && !p.cable && !p.ready && !p.pass
+        ? smooth((speed - 4) / 4) * smooth((0.16 - pitch) / 0.16)
+        : 0;
+    const ridgeLift = running
+      ? running * min(1.43 + 0.83 * portrait, acrossRidge(g.district, p.pos, cam.position, p.vel))
+      : 0;
+    const sweepHeight = stepSpring(stepUp, probe.set(0, ridgeLift, 0), dt).y;
+    cam.position.y += sweepHeight;
+    const crest = locked ? ridgeView : 0;
+    if (shoulderView > 0) {
+      cam.position.y += 2.58 * shoulderView;
+      cam.position.z = lerp(cam.position.z, anchor.z, 0.24 * shoulderView);
+      cam.position.x = lerp(cam.position.x, anchor.x, 0.24 * shoulderView);
+    }
+    if (shoulderView && neckFrame > 0.002) {
+      // Offset toward the street before the ordinary roof sweep.
+      const slide = -clamp(probe.subVectors(e.nape, e.pivot).dot(r), -1, 1);
+      probe
+        .set(-sin(yaw) * 5.26, 1.43, cos(yaw) * 5.26)
+        .add(anchor)
+        .addScaledVector(r, 2.53 * slide);
+      cam.position.lerp(probe, neckFrame);
+    }
+    const passing = g.swarm
+      ? passCrowd(
+          g,
+          anchor,
+          cam.position,
+          bypass,
+          dt,
+          locked && !still && !holdShot && !p.lookHold && !p.pass,
+          cam.aspect,
+        )
+      : 0;
     // A high shot from a roof puts the ideal camera below the scout's
     // feet. Slide in along the roof instead of bouncing the lens above
     // her head, which would point the reticle back down at a Titan.
@@ -469,16 +721,22 @@ export function cameraRig(cam) {
     cam.position.lerp(anchor, 0.39 * nearFloor);
     if (lookingUp) cam.position.y = max(cam.position.y, floor);
     cam.position.y = max(0.46, cam.position.y);
+    const lens = ((locked && holdShot) || finish.releasing) && !g.forest ? roofLens(g.district) : g.district;
+    probe.setScalar(0);
+    if (lens !== g.district && !p.zone && !recovery && p.cable === "titan")
+      neckAtEave(g.district, point, cam.position, surfaceHit, probe);
+    cam.position.add(stepSpring(eaveSlide, probe, dt));
     avoid(
-      g.district,
+      lens,
       anchor,
       cam.position,
       p.vel,
       dt,
       p.ground,
-      locked && holdShot ? point : watch > 0.38 ? torso : null,
+      locked && holdShot ? point : watch > 0.38 ? torso : injury?.point,
+      locked && holdShot && !p.ready && !recovery && !g.forest,
     );
-    wide = Math.max(smooth(1 - boom) * 21, 27 * nearFloor, settle(wide, 0, 6, dt));
+    wide = Math.max(smooth(1 - boom) * 21, 27 * nearFloor, ridgeView * 4.2, settle(wide, 0, 6, dt));
     // Do not react to a single tight frame on a new target. Start the
     // sideways drift once the feet are planted and the boom retracts.
     const tight =
@@ -493,23 +751,54 @@ export function cameraRig(cam) {
     squeeze = tight ? min(0.26, squeeze + dt) : 0;
     const alley = squeeze ? shoulderRoom(g.district, anchor) : 0;
     const gap = cam.position.distanceTo(anchor);
+    // The lock can switch while the pilot flies around the shoulder. Ease
+    // out of the long look-ahead instead of moving the aim to the nape in one tick.
+    sightRange = settle(sightRange, p.free && !p.lookHold && !p.ground ? 1 : 0, 14, dt);
     focus
       .copy(anchor)
-      .addScaledVector(f, p.free || g.trial ? 24 : clamp(d, 4, 24))
+      .addScaledVector(
+        f,
+        p.free || g.trial
+          ? 24 / (1 + 4.4 * smooth(release * 3))
+          : lerp(clamp(d, 4, 24), 24, max(wire, sightRange)),
+      )
       .addScaledVector(r, -0.43 * min(cam.aspect, 1))
-      .addScaledVector(up, 0.51);
+      .addScaledVector(up, 0.51 - 0.405 * hang);
+    // The body extends well below the belt in a tucked release. Hold space
+    // for the trailing boot and the strike cue while the line is guiding.
+    guideBias = settle(
+      guideBias,
+      locked && !holdShot && !p.lookHold ? 0.037 * catchUp + 0.049 * detail : 0,
+      p.lookHold ? 24 : 14,
+      dt,
+    );
+    if (guideBias || wire)
+      focus.addScaledVector(up, -(guideBias + 0.105 * wire) * focus.distanceTo(cam.position));
     if (landing || (follow && (p.ground || p.pass?.move))) {
       const center = anchor.clone().addScaledVector(f, 0.85);
       const close = p.pass?.move ? 0.25 * smooth(p.pass.progress * 6) * smooth((1 - p.pass.progress) * 6) : 0;
       const low = p.ground ? 0.41 * smooth((v - 0.18) / 0.66) : 0;
       focus.lerp(center, max(landing * 0.98, low, close));
     }
-    if (torso) {
+    if (opening) {
       const pilot = anchor.clone().sub(cam.position).normalize();
-      const target = torso.clone().sub(cam.position).normalize();
-      const middle = pilot.lerp(target, 0.47).normalize();
-      focus.lerp(middle.multiplyScalar(focus.distanceTo(cam.position)).add(cam.position), watch);
+      // The departing frame tracks the current bearing. It never keeps
+      // a hidden lock on a wound after a player moves the mouse.
+      const face = probe;
+      if (injury) {
+        face.subVectors(aim, cam.position).normalize();
+        departure.set(face.dot(r), face.dot(up), face.dot(f));
+      } else {
+        face
+          .copy(f)
+          .multiplyScalar(departure.z)
+          .addScaledVector(r, departure.x)
+          .addScaledVector(up, departure.y);
+      }
+      const midpoint = pilot.lerp(face, 0.5).normalize();
+      focus.lerp(midpoint.multiplyScalar(focus.distanceTo(cam.position)).add(cam.position), opening * 0.97);
     }
+    finish.aim(cam.position, focus, anchor, torso, watch, overlook);
     // The armoured boss can turn while the scout changes targets. Blend
     // toward the angular midpoint ahead of a close pass on narrow screens.
     // Never pull against mouse look or a manually chosen rooftop.
@@ -521,7 +810,10 @@ export function cameraRig(cam) {
         .add(point.clone().sub(cam.position).normalize())
         .normalize();
       const delta = focus.clone().sub(cam.position);
-      focus.lerp(middle.multiplyScalar(delta.length()).add(cam.position), 0.66 * near * portrait);
+      focus.lerp(
+        middle.multiplyScalar(delta.length()).add(cam.position),
+        0.66 * near * portrait * (1 - opening),
+      );
     }
     if (recovery) {
       const pilot = anchor.clone().sub(cam.position).normalize();
@@ -532,10 +824,19 @@ export function cameraRig(cam) {
         wideShot * smooth(recovery.age / 0.21),
       );
     }
+    // Keep the same shoulder framing as the boom rises. The corner
+    // solver below can shorten the focus vector to a single metre.
+    if (sweepHeight > 0.001) {
+      focus.y -=
+        sweepHeight *
+        0.82 *
+        max(0, focus.distanceTo(cam.position) / max(1.5, cam.position.distanceTo(anchor)) - 1);
+    }
     // When a parapet sweeps behind the pilot, arc the shortened boom up over
     // the free end of the line. The pilot stays in frame even on a narrow phone.
-    if (gap < 3.85) {
-      const fraction = smooth((3.85 - gap) / 2.91) * (1 - lookingUp);
+    const corner = 3.85 - 0.96 * chase;
+    if (gap < corner) {
+      const fraction = smooth((corner - gap) / (corner - 0.94)) * (1 - lookingUp);
       // In narrow alleys, ease up before a prone head starts to rise
       // under the lens. Keep the current side of the roof.
       const lead = locked && e?.fall?.temporary ? smooth(1 - (riseTime(e.fall) - e.fall.age) / 0.34) : 0;
@@ -562,16 +863,37 @@ export function cameraRig(cam) {
     // if it would put the lens in a wall or hide the strike window.
     // Finish the turn after the boom clears the corner. An abrupt
     // return to its full length can put the scout behind the old lens.
-    const closeWall = (gap < 3.85 || rounding) && !p.pass && !p.ready && p.cable !== "roof";
+    const closeWall = (gap < corner || rounding) && !p.pass && !p.ready && p.cable !== "roof";
     rounding = false;
     if (!first && dt && locked && (holdShot || torso || closeWall)) {
       const travel = lastLens.distanceTo(cam.position);
       const advance = dt * (alley && p.ground ? 25 : 56);
-      const { district } = g;
-      const blocked = p.ready && !clearLane(district, cam.position, point, 0.22);
+      const blocked = p.ready && !clearLane(lens, cam.position, point, 0.22);
       if (travel > advance || blocked) {
         const step = Math.min(1, advance / Math.max(travel, 0.001));
         const aim = lastLens.clone().lerp(cam.position, step);
+        // A line between two short booms can intersect the pilot as she
+        // rises past a parapet. Swing in her moving frame on tight turns.
+        // The same visibility and clearance tests below still apply.
+        if (closeWall && !holdShot && !torso && lastAnchor.lengthSq()) {
+          const from = lastLens.clone().sub(lastAnchor);
+          const to = cam.position.clone().sub(anchor);
+          const arc = from.angleTo(to);
+          if (arc > 8.5 * dt && from.length() < 6) {
+            const reach = clamp(to.length(), from.length() - advance, from.length() + advance);
+            const rotation = cam.quaternion.clone().setFromUnitVectors(from.normalize(), to.normalize());
+            const swing = cam.quaternion
+              .clone()
+              .identity()
+              .rotateTowards(rotation, 8.5 * dt);
+            from.applyQuaternion(swing).multiplyScalar(max(1.85, reach)).add(anchor);
+            // A broad display has room to cut the corner until the
+            // lens is nearly over the pilot. Follow the same arc there
+            // to avoid overtaking her during a vertical dash.
+            const close = smooth((4.9 - lastLens.distanceTo(lastAnchor)) / 2.4);
+            aim.lerp(from, max(portrait, close));
+          }
+        }
         // A prone neck can come to rest right against the bark. If a
         // padded sight line misses every candidate, try the narrower
         // visible slit before snapping the lens several metres forward.
@@ -580,15 +902,32 @@ export function cameraRig(cam) {
         // Camera right can run parallel to the very edge that hides the
         // neck. If the orbit failed, slide across the roof or trunk along
         // world axes within the same motion budget.
-        const slide = holdShot && p.ready ? 32 : 0;
-        for (let n = 0; n < end + slide; n++) {
+        const slide = holdShot && p.ready ? 32 : closeWall && !holdShot ? 2 : 0;
+        // The scout can already be below an overhang. In a pinched
+        // alley keep a continuous path inside the eave before allowing
+        // a camera cut. Both searches still reject the walls.
+        const fanSize = end + slide;
+        const attempts = lens === g.district ? fanSize : 2 * fanSize;
+        for (let candidate = 0; candidate < attempts; candidate++) {
+          const n = candidate % fanSize;
+          const district = candidate < fanSize ? lens : g.district;
           const i = n % fan;
           probe.copy(aim);
-          if (n >= end) {
+          if (n >= end && !holdShot) {
+            // On a dash parallel to a facade, camera right can run
+            // along the wall. Try the scout's own lane on each street
+            // axis before cutting directly to an overhead view.
+            probe.lerpVectors(lastLens, cam.position, step);
+            const axis = n === end ? "x" : "z";
+            probe[axis] = anchor[axis];
+          } else if (n >= end) {
             const j = n - end;
             probe.lerp(lastLens, 0.5);
             probe[j % 2 ? "x" : "z"] += (j % 4 < 2 ? 1 : -1) * (1 + Math.floor(j / 4)) * 0.45;
-            probe.sub(lastLens).clampLength(0, advance + 0.45).add(lastLens);
+            probe
+              .sub(lastLens)
+              .clampLength(0, advance + 0.45)
+              .add(lastLens);
           } else if (i === 1 || i === 2) {
             // The view can be nearly parallel to an eave. An offset along
             // camera right would send it backwards down the street. Slide
@@ -654,6 +993,24 @@ export function cameraRig(cam) {
       aim.applyAxisAngle(UP, deltaAngle(yaw, bearing) * align);
       focus.copy(cam.position).add(aim);
     }
+    skim.adjust(
+      e,
+      p,
+      cam.position,
+      focus,
+      anchor,
+      r,
+      lens,
+      dt,
+      !still &&
+        !first &&
+        !recovery &&
+        !holdShot &&
+        !g.trial &&
+        !p.ground &&
+        !p.lookHold &&
+        (p.cable || p.pass || p.ready || p.vel.lengthSq() > 144),
+    );
     // A large body can stand up through the interpolated boom even
     // when the ideal position was clear. Ease the lens out of the path
     // of the skull, keeping both lines of sight and manual look intact.
@@ -688,9 +1045,9 @@ export function cameraRig(cam) {
           probe.copy(cam.position).addScaledVector(direction, travel);
           if (probe.distanceTo(lastLens) > 1 + 60 * dt) continue;
           if (
-            probe.y > g.district.surface(probe.x, probe.z, 0.15) + 0.14 &&
-            clearLane(g.district, anchor, probe, 0.1) &&
-            (!p.ready || clearLane(g.district, probe, point, 0.18))
+            probe.y > lens.surface(probe.x, probe.z, 0.15) + 0.14 &&
+            clearLane(lens, anchor, probe, 0.1) &&
+            (!p.ready || clearLane(lens, probe, point, 0.18))
           ) {
             cam.position.copy(probe);
             break;
@@ -698,13 +1055,41 @@ export function cameraRig(cam) {
         }
       }
     }
-    // A trunk can split the scout from a rising shoulder. Hold the pilot
-    // in the narrow portrait frame until the next opening comes into view.
-    if (recovery && portrait && !p.ready && !p.pass) {
+    // With a falling target, the boom can have to climb a whole
+    // gable. Follow the line between the two bodies from the current
+    // lens, including any obstruction, as the head goes down.
+    const tumble =
+      locked && e?.fall?.temporary
+        ? smooth((e.fall.age - 0.11) / 0.22) * (1 - smooth((e.fall.age - 0.62) / 0.36))
+        : 0;
+    if (shoulderView > 0 || tumble || (locked && passing) || crest) {
+      const pilot = anchor.clone().sub(cam.position).normalize();
+      const target = point.clone().sub(cam.position).normalize();
+      const middle = pilot
+        .lerp(target, 0.52 - crest * (0.177 + 0.073 * portrait))
+        .setLength(focus.distanceTo(cam.position))
+        .add(cam.position);
+      focus.lerp(middle, max(shoulderView * 0.89, tumble * 0.88, passing * 0.76, crest * 0.9));
+    }
+    if (follow && !holdShot && !p.pass && !p.ready && !injury && !torso && !p.cable) {
+      const weight = p.ground ? 1 : smooth((-p.vel.y - 1.5) / 8);
+      frameBoots(cam.position, focus, anchor, fov + wide, weight);
+    }
+    // Keep the last stride of a landing in shot without changing the
+    // aiming ray of a stationary scout or a manual upward hook.
+    if (stretch !== null && cam.aspect > 0.96 && airborne > 0.001) {
+      const ease = smooth(airborne / 0.1) * smooth((0.16 - p.pitch) / 0.16);
+      frameBoots(cam.position, focus, anchor, fov + wide, ease * smooth((cam.aspect - 0.96) / 0.32));
+    }
+    lastAnchor.copy(anchor);
+    // A trunk during a rise or a fast knockback across the line of sight
+    // can split the pilot from the shoulder. Keep the scout in the portrait
+    // safe area until the next opening. Manual aim keeps control of the lens.
+    if (locked && portrait && !p.ready && !p.pass) {
       const aim = probe.subVectors(focus, cam.position);
       const subject = anchor.clone().sub(cam.position).setLength(aim.length());
       const angle = aim.angleTo(subject);
-      const limit = Math.atan(cam.aspect * 0.64);
+      const limit = Math.atan(cam.aspect * (recovery ? 0.64 : 0.8));
       if (angle > limit) focus.lerp(subject.add(cam.position), portrait * (1 - limit / angle));
     }
   }
@@ -747,11 +1132,16 @@ export function cameraRig(cam) {
       actor.wind *
       (1 - smooth((actor.smash - 0.41) * 1.9)) *
       ({ female: 0.726, beast: 0.388, jaw: 0.44, armored: 0.265, war: 0.126, attack: 0.362 }[actor.id] || 0);
-    const track = max(action(a), action(b));
-    // The Beast carries the rock on the far side of its body. Pull
-    // behind its shoulder to reveal the hand before the throw.
-    const windup = a.id === "beast" ? action(a) : 0;
-    const u = v - 0.966 + narrow * 0.231 - track * (1 - 0.73 * narrow) + windup * (2.74 - 1.19 * narrow);
+    // Hold a three-quarter profile through a combination so the lead
+    // shoulder doesn't hide the opponent's guard. Drift in with range
+    // rather than swinging the lens once per punch.
+    const exchange = smooth((0.84 - d / height) / 0.4);
+    const track = max(action(a), action(b), 0.321 * exchange);
+    // Meet the rock over the shoulder while it rises. Return to the
+    // open side as the elbow leads so the rival and the airborne stone
+    // are separated before release.
+    const windup = a.id === "beast" ? action(a) * (1 - smooth((a.wind - 0.67 + a.smash * 0.85) / 0.64)) : 0;
+    const u = v - 0.966 + narrow * 0.231 - track * (1 - 0.56 * narrow) + windup * (2.04 - 0.84 * narrow);
     yaw += first ? deltaAngle(yaw, u) : deltaAngle(yaw, u) * decay(6.82, dt);
     const dir = new V(sin(yaw), 0, -cos(yaw));
     const center = at.clone().lerp(bt, 0.498);
@@ -759,6 +1149,8 @@ export function cameraRig(cam) {
     const span = a.low || b.low ? 0.66 : 0.45;
     const framing = (d * 0.71 + height * span) / (1.17 * cam.aspect) + d * 0.34;
     let dist = max(19, height * 1.204 + d * 0.346, (d * 0.84 + height * 0.48) * 0.79, framing) + loft * 1.17;
+    const smith = a.id === "war" ? a : b.id === "war" ? b : null;
+    if (smith && !fallen) dist += frameHammer(center, dir, cam.aspect, smith, smith === a, height, d);
     if (fallen) {
       // Keep the victor and the falling head in the finish, including when
       // the lighter fighter slides far beyond the feet of the heavier one.
@@ -800,7 +1192,29 @@ export function cameraRig(cam) {
   return {
     reset() {
       first = true;
-      detail = 0;
+      crossingUnit = null;
+      detail =
+        flightFrame =
+        airborne =
+        wire =
+        sightRange =
+        shiftSide =
+        ridgeView =
+        tileLift =
+        overlook =
+        lastPass =
+          0;
+      hang = guideBias = ledge = reveal = withdraw = 0;
+      highCut = false;
+      lastAnchor.set(0, 0, 0);
+      bypass.setScalar(0);
+      skim.reset();
+      finish.reset();
+      eaveSlide.value.setScalar(0);
+      eaveSlide.rate.setScalar(0);
+      stepUp.value.setScalar(0);
+      stepUp.rate.setScalar(0);
+      eyeVelocity.set(0, 0, 0);
       roll = 0;
       last = 0;
       alarm = 0;
@@ -847,6 +1261,7 @@ export function cameraRig(cam) {
       else if (g.you) clash(g, dt);
       else hunt(g, dt, still);
       cam.up.copy(UP);
+      if (!g.you && !shot && !g.down) finish.orient(cam, yaw);
       let t = g.total,
         k = still ? 0 : alarm * (g.you ? 3.5 : 1);
       cam.position.x += sin(t * 121) * k * 0.072;
@@ -877,12 +1292,11 @@ export function cameraRig(cam) {
       // The collision boom may retract in one frame at a roof corner.
       // Keep that necessary position change from also snapping the view.
       const maxTurn = (g.p.free && !g.down ? 18 : 11.7) * dt;
-      if (!first && !g.you && !shot && dt > 0 && previous.angleTo(cam.quaternion) > maxTurn) {
+      const catchingUp = !first && !g.you && !shot && dt > 0 && previous.angleTo(cam.quaternion) > maxTurn;
+      if (catchingUp) {
         cam.quaternion.copy(previous.rotateTowards(cam.quaternion, maxTurn));
       }
-      const trackingFall =
-        (downed(g.e) && (assisting || !g.p.free)) ||
-        (g.e?.fall && !g.e.hp && !g.p.free && !g.swarm && g.p.cable !== "roof");
+      const trackingFall = (downed(g.e) && (assisting || !g.p.free)) || finishingFall(g);
       if (
         !g.you &&
         !shot &&
@@ -890,10 +1304,11 @@ export function cameraRig(cam) {
         (rounding ||
           boom < 0.9 ||
           trackingFall ||
-          ((g.p.ready || cam.aspect < 1) && (!g.p.free || assisting)))
+          ((catchingUp || g.p.ready || cam.aspect < 1) && (!g.p.free || assisting)))
       ) {
-        // At street level a wall can force the camera almost directly
-        // above the scout. Fit the scout in the retracted field of view.
+        // A wall can force the boom overhead. Keep fitting the scout
+        // until the view has also caught up, including the first frame
+        // after the lens itself has cleared the corner.
         actual.copy(g.p.pos).add(UP).sub(cam.position).applyQuaternion(cam.quaternion.clone().invert());
         const extent = max(abs(actual.y), abs(actual.x) / cam.aspect);
         let need = (360 / pi) * atan2(extent, -0.82 * actual.z);

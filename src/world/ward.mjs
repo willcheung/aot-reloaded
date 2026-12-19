@@ -1,4 +1,5 @@
-import { V, random } from "../shared.mjs";
+import { loadFrame } from "./bearing.mjs";
+import { V, random, lerp, smooth } from "../shared.mjs";
 // Height at the foundation, two suspended floors and the eaves.
 export const floorLevels = [0.105, 0.345, 0.64, 1];
 export const fortification = { segments: 92, radius: 184, depth: 6, height: 51 };
@@ -56,7 +57,8 @@ for (let i = -4; i <= 3; i++)
         home(x, z, w, d, h, rng() > 0.64 ? "z" : "x");
       }
   }
-blocks.push({ x: 0, z: 65.5, w: 13.45, d: 12.4, h: launch.y, rise: 0, platform: true });
+export const terrace = { x: 0, z: 65.5, w: 13.45, d: 12.4, h: launch.y, rise: 0, platform: true };
+blocks.push(terrace);
 // Titan Clash clears the centre of the district. The actual outer piers
 // can still catch a very tall fighter driven to the edge.
 export const arcade = Array.from({ length: 12 }, (_, i) => {
@@ -260,6 +262,11 @@ export class District {
     if (energy < (b.tower ? 3 : 6)) return 0;
     const prev = this.changed.get(b);
     const stress = energy + (prev?.stress || 0);
+    const bearing =
+      !b.tower && speed > 0 && (prev?.floors ?? 3)
+        ? loadFrame(b, prev?.frame, point, normal, energy, floorLevels, prev?.floors)
+        : null;
+    const frame = bearing?.frame || prev?.frame;
     // A slender belfry fails in bending. Loss of a buttress below the
     // arches can take the floor beneath the bell with it. A strike on
     // the cap sheds the spire first and needs more load to reach the base.
@@ -269,7 +276,7 @@ export class District {
         : stress >= 18
           ? 2
           : 1
-      : stress >= 83
+      : stress >= 83 || frame?.floors < 3
         ? 3
         : stress >= 36
           ? 2
@@ -287,9 +294,13 @@ export class District {
         : speed && stress > 295
           ? 1
           : 2;
-    const floors = stage < 3 ? 3 : Math.min(prev?.floors ?? 3, remaining);
+    const floors = stage < 3 ? 3 : Math.min(prev?.floors ?? 3, remaining, frame?.floors ?? 3);
     if (stage === prev?.stage && floors >= prev.floors) {
       if (stage < 3 || speed > 3.5) prev.stress = stress;
+      if (bearing?.fresh) {
+        prev.frame = frame;
+        this.version++;
+      }
       return 0;
     }
     const deck = b.h * floorLevels[floors];
@@ -298,6 +309,7 @@ export class District {
     const section = {
       ...b,
       stress,
+      frame,
       stage,
       floors,
       deck,
@@ -324,8 +336,9 @@ export class District {
 
   // One coarse ridge per exposed wall. Fine stones are instanced by
   // the renderer, while all bodies walk on the same settled profile.
-  deposit(b, d) {
+  deposit(b, d, fraction = 1) {
     if (d.course === 3) return;
+    if (!d.bed) d.bed = { h: d.spill?.[0]?.h || 0, rise: d.spill?.[0]?.rise || 0 };
     if (!d.spill) {
       const spill = (d.spill = []);
       for (const s of [-1, 1])
@@ -346,7 +359,14 @@ export class District {
         }
       grid(spill, this.rubble);
     }
-    for (const pile of d.spill) pile.rise = 0.235 + 0.148 * (2 - d.course);
+    // Accumulate rubble while this course comes down. A new ridge
+    // appearing under a settled hand in one tick would launch it.
+    const end = 0.235 + 0.148 * (2 - d.course);
+
+    for (const pile of d.spill) {
+      pile.h = lerp(d.bed.h, 0.075, fraction);
+      pile.rise = lerp(d.bed.rise, end, fraction);
+    }
   }
   // Fixed-step bearing surface common to limbs, scout, hooks and camera.
   // Rafters fold first. The floor below them can arrest the fall or pass
@@ -360,14 +380,20 @@ export class District {
         d.rise = Math.max(0, d.rise - drop);
         if (d.rise > 0) continue;
       } else {
-        d.h = Math.max(b.h * floorLevels[d.course], d.h - drop);
-        if (d.h > b.h * floorLevels[d.course]) continue;
+        const base = b.h * floorLevels[d.course];
+        d.h = Math.max(base, d.h - drop);
+        if (d.course < 3 && d.course === d.floors) {
+          const roof = b.h * floorLevels[d.course + 1];
+          // Material clears the frame before it piles up in the street.
+          const descent = (roof - d.h) / (roof - base);
+          if (descent > 0.55) this.deposit(b, d, smooth((descent - 0.55) / 0.45));
+        }
+        if (d.h > base) continue;
       }
       const final = d.course === d.floors;
       const strength = Math.min(1, d.crush / 14);
       if (final) {
         this.collapsing.delete(b);
-        this.deposit(b, d);
         onSpill?.(g, b, d);
         d.crush = 0;
       } else {
