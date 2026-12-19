@@ -1,6 +1,6 @@
 // One clock per contact. Sample the same curves for gameplay sockets and
 // rendering. The order of the peaks matters more than the size of a flinch.
-import { protect, protectiveSide } from "./protection.mjs";
+import { protect, protectiveSide, shelter } from "./protection.mjs";
 import { liftChest, liftLimbs } from "./knockup.mjs";
 import { advanceBlows, recoilBody, recoilArms } from "./duel-impact.mjs";
 import { Euler, Quaternion } from "three";
@@ -55,6 +55,20 @@ export function plantedRate(e, dt) {
   return 1 - loading * a.load * unloaded * Math.min(0.93, 1.42 * force(a));
 }
 
+// Let the intact leg drive and shorten the next step under the wounded
+// one. Use the same footfall phase for pursuit speed and body compression.
+function bearing(side, phase) {
+  return smooth((0.18 - side * Math.cos(phase || 0)) / 0.95);
+}
+
+export function chaseRate(e) {
+  const a = e.pose.impacts?.at(-1);
+  if (a?.kind !== "leg") return 1;
+  const t = a.age / a.mass;
+  const load = pulse(t, 0, 0.21, a.duration / a.mass);
+  return 1 - load * (0.28 + 0.45 * bearing(a.side, e.phase)) * Math.min(1, force(a) * 1.4);
+}
+
 export function advanceReactions(p, dt) {
   if (p.blows) advanceBlows(p, dt);
   const list = p.impacts;
@@ -79,6 +93,15 @@ function force(a) {
 export function absorb(m, p) {
   if (p.loft) liftChest(m, p);
   if (p.blows) recoilBody(m, p);
+  if (p.hunch > 0.001) {
+    const { hips, spine, chest, neck, head } = m.bones;
+    const h = p.hunch * (m.id === "jaw" ? 0.36 : 1);
+    hips.position.y -= 0.11 * h;
+    spine.rotation.x += 0.21 * h;
+    chest.rotation.x += 0.13 * h;
+    neck.rotation.x -= 0.28 * h;
+    head.rotation.x += 0.11 * h;
+  }
   if (!p.impacts) {
     if (p.flinch) p.flinch = null;
     return;
@@ -111,12 +134,12 @@ export function absorb(m, p) {
     if (kind === "leg") {
       // On the first few steps, compression returns precisely when the
       // injured foot takes load. Keep foot timing and travel unchanged.
-      const stance = smooth((0.18 - s * Math.cos(p.phase || 0)) / 0.95);
+      const stance = bearing(s, p.phase);
       const limping = k * pulse(t, 0.326, 0.67, end) * (p.walk || 0);
       const reluctant = (0.26 + 0.74 * stance) * limping;
-      hips.position.y -= 0.081 * reluctant;
-      hips.position.x -= s * 0.054 * reluctant;
-      hips.rotation.z -= s * 0.092 * reluctant;
+      hips.position.y -= 0.14 * reluctant;
+      hips.position.x -= s * 0.1 * reluctant;
+      hips.rotation.z -= s * 0.14 * reluctant;
       spine.rotation.x += 0.137 * reluctant;
       chest.rotation.z += s * 0.191 * reluctant;
       neck.rotation.z -= s * 0.098 * reluctant;
@@ -194,8 +217,15 @@ function bend(limb, pitch, yaw, flare, flex) {
 // cancelled swing masks the fast forearm beat. Leave supports and grips
 // with their contact solvers.
 export function counterbalance(m, p) {
+  shelter(m, p);
   if (p.blows) recoilArms(m, p, bend);
   if (p.loft) liftLimbs(m, p, bend);
+  if (p.enclose > 0.001) {
+    for (const arm of m.sides) {
+      const w = p.enclose * (arm.s === 1 ? 1 : 0.8);
+      bend(arm, -0.64 * w, -0.23 * arm.s * w, 0.19 * w, 1.23 * w);
+    }
+  }
   if (!p.impacts || m.id === "jaw") return;
   for (const a of p.impacts) {
     const t = a.age / a.mass,

@@ -139,12 +139,16 @@ function circle(x, z, r) {
   c.depth = r + radius - d;
   return true;
 }
-function rodContact(o, x, z, y, head) {
+function rodContact(o, x, z, y, head, rounded = false) {
   const { a, x: dx, y: dy, z: dz, r, length } = o;
   x -= a.x;
   z -= a.z;
   let t = length > 1e-8 ? clamp((x * dx + z * dz) / length, 0, 1) : 0;
-  if (abs(dy) > 0.0001) {
+  if (rounded && a.y + dy * t > head - radius) {
+    // On a sloping branch the point nearest the crown will usually
+    // be farther down the branch than its horizontal projection.
+    t = clamp((x * dx + z * dz + (head - radius - a.y) * dy) / (length + dy * dy || 1), 0, 1);
+  } else if (abs(dy) > 0.0001) {
     // A leaning stem must only block at the height occupied by the scout.
     const lower = (y - a.y - r) / dy,
       upper = (head - a.y + r) / dy;
@@ -160,7 +164,7 @@ function rodContact(o, x, z, y, head) {
 function contact(o, d, x, z, y, head) {
   if ((o.shop && d.wrecks.has(o.shop)) || (o.facade && d.changed.get(o.facade)?.course < 3)) return false;
   if (o.balcony && d.changed.get(o.balcony)?.course < 2) return false;
-  if (o.rod) return rodContact(o.rod, x, z, y, head);
+  if (o.rod) return rodContact(o.rod, x, z, y, head, true);
   if (o.tree) {
     const bent = d.timber.get(o.tree);
     if (bent) {
@@ -305,20 +309,27 @@ export function sweepScenery(d, p, end) {
         // Glance off the underside of a projecting ledge with the rounded
         // crown of the scout capsule. A flat top catches on a few cm of
         // trim forever when a line pulls the scout up alongside a wall.
-        const below = c.lo - (y + height - radius);
-        if (below > 0 && c.depth < radius && !o.rod && !o.tree) {
-          const out = radius - c.depth;
+        // A tree limb has a rounded underside too. Treating its end as
+        // a flat ceiling can wedge a reeling Scout against a flared root.
+        const bark = o.rod?.r || 0;
+        const combined = radius + bark;
+        const below = c.lo + bark - (y + height - radius);
+        if (below > 0 && c.depth < combined && !o.tree) {
+          const out = combined - c.depth;
           const dist = hypot(out, below);
-          if (dist >= radius) continue;
+          if (dist >= combined) continue;
           // On a solid floor the capsule cannot resolve a low overhang
           // (notably the swinging rim) by moving its feet into the deck.
-          if (p.ground && dy <= 0 && y >= pos.y - skin) {
-            c.depth = sqrt(radius * radius - below * below) - out;
+          if (
+            (p.ground && dy <= 0 && y >= pos.y - skin) ||
+            (o.rod && y < ((combined - dist + skin) * below) / dist)
+          ) {
+            c.depth = sqrt(combined * combined - below * below) - out;
           } else {
             const nx = (c.nx * out) / dist,
               nz = (c.nz * out) / dist,
               ny = -below / dist;
-            const push = radius - dist + skin;
+            const push = combined - dist + skin;
             x += push * nx;
             y += push * ny;
             z += push * nz;

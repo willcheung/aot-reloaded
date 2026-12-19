@@ -48,11 +48,14 @@ test("the trailing blade sweeps around the hip as a sprint becomes an aimed cut"
     [552, 551, 1],
     [275, 371, 1],
     [549, 296, -1],
-    [506, 635, -1],
+    // A part change supersedes the queued special. Check both strokes
+    // of the resulting left-right pair over the eave.
+    [506, 635, 1],
+    [506, 680, -1],
     [640, 43, -1],
     [654, 578, 1],
     [555, 335, -1],
-    [394, 427, -1],
+    [394, 383, 1],
   ]) {
     crossing(seed, tick, side, ({ p }, dt, d) => {
       if (dt < -5 || dt > 6) return;

@@ -77,6 +77,18 @@ async function check(browser, base, mobile) {
     assert.equal(await page.getAttribute("#invertY", "aria-pressed"), "true");
     // Simulate opening the walkthrough link with saved settings. The fragment
     // is a menu preset, never a shortcut past the user's Start gesture.
+    await page.goto(new URL("#guard-break", base).href);
+    await page.reload();
+    await page.waitForSelector("body[data-ready][data-screen=menu]", { state: "attached", timeout: 45000 });
+    assert.equal(await page.getAttribute("#hunt", "aria-pressed"), "true");
+    assert.equal(await page.getAttribute("#ward", "aria-pressed"), "true");
+    assert.equal(await page.textContent("#selection"), "Armored Titan");
+    assert.match(
+      await page.textContent("#description"),
+      mobile ? /Hook.*Strike.*Tap Nape.*arm.*leg/ : /Space.*click.*Press T.*arm.*leg/,
+    );
+    await click("#elderwood");
+    assert.doesNotMatch(await page.textContent("#description"), /guarding arm/);
     await page.goto(new URL("#leg-combo", base).href);
     await page.reload();
     await page.waitForSelector("body[data-ready][data-screen=menu]", { state: "attached", timeout: 45000 });

@@ -3,6 +3,7 @@
 // The controller supplies signed, damped load so swapping sides never
 // exchanges the arms or feet in one render.
 import { aerial } from "./scout-aerial.mjs";
+import { corkPose, disarmPose } from "./corkscrew.mjs";
 import { motionTrack } from "./tracks.mjs";
 import { followTime } from "../game/flight.mjs";
 import { Quaternion } from "three";
@@ -406,8 +407,15 @@ export function followThrough(m, f, a, turn) {
   const d = a.exit.side;
   const spin = a.exit.roll;
   const full = spin && !a.zone && a.move === "strike" && a.clearance >= 0.73;
-  const braking = full && a === f.action ? 0.198 : 0.135;
+  const braking = (full || a.exit.cork || a.exit.sweep) && a === f.action ? 0.198 : 0.135;
   const recover = a.cancel == null ? 1 : 1 - smooth((a.age - a.cancel) / braking);
+  if (a.exit.cork || a.exit.sweep) {
+    const stop = a.cancel == null ? null : (a.cancel - a.duration - followTime.delay) / followTime.turn;
+    const pivot = turn || m.bones.hips.quaternion;
+    if (a.exit.sweep) disarmPose(m, pivot, d, t, w * recover, stop, braking / followTime.turn);
+    else corkPose(m, pivot, d, t, w, stop, braking / followTime.turn, true);
+    return w * recover;
+  }
   const curve = full ? wheel : roll;
   if (full) aerial(m, t, d, w * recover);
   else shape(m, spin ? t : 0.71 * t + 0.16, d, w * recover * (spin ? 1 : 0.87), a);

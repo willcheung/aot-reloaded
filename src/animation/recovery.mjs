@@ -1,4 +1,5 @@
 import { bindUpperBody } from "../world/upper-body.mjs";
+import { armRecovery, disabledArm, napeDefense } from "../game/vulnerability.mjs";
 import { advanceReactions } from "./reaction.mjs";
 import { gripAtRest } from "./grip.mjs";
 import { toeReach } from "../characters/foot-shape.mjs";
@@ -39,7 +40,7 @@ export const riseTime = (body) =>
   Math.min(
     4.29,
     Math.max(Math.min(3.78, 1.24 + 1.16 * body.tempo), body.landedAt ? body.landedAt + 0.65 : Infinity),
-  );
+  ) + (body.response?.exposed ? 0.65 : 0);
 
 // Keep shoulder and hip sockets independent of the rotating trunk. Their
 // endpoints start at the last world-space contacts of the fallen body.
@@ -92,17 +93,24 @@ export function standUp(g, body) {
   hips.position.copy(root.worldToLocal(pos));
   hips.quaternion.copy(root.quaternion).invert().multiply(q);
   root.updateMatrixWorld(true);
-  const duration = 1.34 * tempo + (e.low ? 0.02 : 0.36);
+  // The long supporting forearm sweeps farther than the other rigs.
+  // Give the palm time to rotate flat before the shoulder drives up.
+  const duration = 1.34 * tempo + (e.low ? 0.02 : e.id === "beast" ? 0.48 : 0.36);
+  const side = body.response.buckle;
+  // A knee and the hand that pushes the body up need not be on the
+  // same side. The four-legged rig already distributes its weight.
+  const handSide = !e.low && body.response.exposed && !disabledArm(e, -side) ? -side : side;
   e.pose.rise = {
     age: 0,
     duration,
-    side: body.response.buckle,
+    side,
+    handSide,
     grip: gripAtRest(body),
     pads: body.pads,
     contacts: bindUpperBody(body),
     from: m.list.map((b) => ({ name: b.name, q: b.quaternion.clone() })),
     hips: hips.position.clone(),
-    axes: supports(m, body.response.buckle),
+    axes: supports(m, handSide),
     support: {},
     correctedAt: 0,
   };
@@ -117,9 +125,29 @@ export function standUp(g, body) {
   return true;
 }
 
+function armLoad(seconds) {
+  // Leave the hand to the initial two-arm recoil before the pursuit
+  // starts. Two simultaneous IK targets can accelerate the same wrist.
+  return smooth((armRecovery - seconds - 1.5) / 0.48) * smooth(seconds / 0.61);
+}
+
 export function advanceInjury(e, dt) {
   const { pose } = e;
   advanceReactions(pose, dt);
+  if (e.hunt) {
+    const guard = napeDefense(e);
+    // The shoulder rises before the elbows close. A clinch on the last
+    // bar is deeper and lasts until a knee gives way.
+    const seal = guard === "stance" ? 1 : 0;
+    const tuck = seal || (guard === "speed" || guard === "attack" ? 0.57 : 0);
+    pose.hunch = lerp(pose.hunch || 0, tuck, 1 - Math.exp(-13 * dt));
+    const hands = seal && !e.attackTime && !e.stun && !disabledArm(e, 1) && !disabledArm(e, -1) ? 1 : 0;
+    pose.enclose = lerp(pose.enclose || 0, hands, 1 - Math.exp(-8 * dt));
+    if (e.refractory) {
+      pose.protectLeft = armLoad(e.refractory[3]);
+      pose.protectRight = armLoad(e.refractory[4]);
+    }
+  }
   if (pose.rise && (pose.rise.age += dt) >= pose.rise.duration) pose.rise = null;
   if (e.openTime) e.openTime = Math.max(0, e.openTime - dt);
   if (e.refractory)
@@ -193,19 +221,20 @@ function footing(m, rise, limb, u, weight) {
 // Preserve the length of the shin and let the heel lift over the toes.
 function kneel(m, rise, u, press, load) {
   const { root } = m;
-  const { side, support: frames } = rise;
+  const { handSide, support: frames } = rise;
   const palm = 1 - smooth((u - 0.46) / 0.34);
   const weight = 1 - smooth((u - 0.83) / 0.16);
   for (const limb of m.sides) {
     const { s, arm, fore } = limb;
-    const loaded = s !== side;
     footing(m, rise, limb, u, weight);
-    if (!loaded) {
+    if (s === handSide) {
       // The long fingers need a flat palm, the others can press
       // into the ground with the knuckles of a loose fist.
       const flat = m.id === "beast";
       const contact = (flat ? 1.02 : 1.82) * m.scale * m.profile.hand;
-      root.localToWorld(target.set(arm.userData.ref.x + s * 0.14, contact + 0.57 * press, 0.355));
+      // Plant outside the leading foot on a one-sided push.
+      const width = handSide === rise.side ? 0.14 : 0.24;
+      root.localToWorld(target.set(arm.userData.ref.x + s * width, contact + 0.57 * press, 0.355));
       pole.set(s * 0.68, 0.12, -1).applyQuaternion(root.quaternion);
       reachArc(root, limb, target, pole, palm, frames, {
         support: true,
@@ -213,8 +242,9 @@ function kneel(m, rise, u, press, load) {
         roll: flat ? -1.28 : 0,
       });
     } else {
-      arm.quaternion.multiply(brace.setFromAxisAngle(rollAxis, s * 0.51 * load));
-      fore.quaternion.multiply(brace.setFromAxisAngle(elbowAxis, -0.37 * load));
+      const hurt = s === rise.side;
+      arm.quaternion.multiply(brace.setFromAxisAngle(rollAxis, s * (hurt ? 0.17 : 0.51) * load));
+      fore.quaternion.multiply(brace.setFromAxisAngle(elbowAxis, -(hurt ? 0.93 : 0.37) * load));
     }
   }
 }
@@ -242,7 +272,7 @@ function guide(m, bone, axis, angle, side) {
       if (!leg && m.id === "beast") {
         // Lift the long fingers over the paving as the forearm rolls
         // from the back of the hand onto the heel of the palm.
-        const handoff = smooth((t - 0.16) / 0.44) * (1 - smooth((t - 0.96) / 0.04));
+        const handoff = smooth((t - 0.16) / 0.44) * (1 - smooth((t - 0.982) / 0.018));
         target.y += m.root.scale.y * 0.231 * handoff;
       }
       if (leg && s !== side) {
@@ -339,7 +369,7 @@ export function recover(m, rise) {
   hips.rotation.x += 0.59 * bend;
   spine.rotation.x += 0.25 * bend;
   chest.rotation.x += 0.16 * bend;
-  chest.rotation.z -= side * (0.37 - 0.25 * press) * (1 - regain);
+  chest.rotation.z -= rise.handSide * (0.37 - 0.25 * press) * (1 - regain);
   chest.rotation.y += side * 0.16 * shift;
   neck.rotation.x -= 0.21 * bend;
   head.rotation.x -= 0.08 * bend;

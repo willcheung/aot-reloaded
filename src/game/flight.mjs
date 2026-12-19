@@ -9,6 +9,7 @@ import { stepTravel } from "../animation/scout-flow.mjs";
 import { stepExpression } from "../animation/scout-expression.mjs";
 import { swingBearing } from "../animation/scout-rigging.mjs";
 import { aerialBeats } from "../animation/scout-flight.mjs";
+import { advanceCorkscrew } from "../animation/corkscrew.mjs";
 import { advanceWake } from "./slipstream.mjs";
 import { followHooks, pinPair } from "./cables.mjs";
 import { projectCollar } from "../characters/collar.mjs";
@@ -547,6 +548,7 @@ export function advanceFlight(p, e, dt, district, input) {
   f.lineAge = p.cable ? f.lineAge + dt : 0;
   samplePace(f, p, input, dt);
   aerialBeats(f, p, dt, district);
+  advanceCorkscrew(f, p, dt, district, input?.x);
   suspension(f, p, e, dt);
   followHooks(f, p, dt);
   // The hand follows the tension after the line has disappeared.

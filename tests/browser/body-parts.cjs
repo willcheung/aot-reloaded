@@ -65,7 +65,7 @@ async function targeting(browser, name) {
     );
     assert.ok(found, selector + " " + JSON.stringify(await status()));
   };
-  const strike = async (reaction = 5) => {
+  const strike = async (reaction = 5, waitFrames = 19) => {
     await until("#cue.on:not([hidden])");
     await frame(reaction);
     assert.ok(await page.isVisible("#cue.on"), name + " lost the blue cue before the press");
@@ -75,7 +75,7 @@ async function targeting(browser, name) {
       await release(1);
     } else if (pad) await button(2);
     else await k.press("j");
-    await frame(19);
+    if (waitFrames) await frame(waitFrames);
   };
   try {
     await click("#hunt");
@@ -136,11 +136,23 @@ async function targeting(browser, name) {
     await until("#segments.guarded");
     assert.equal(await hp(), 3);
     assert.ok(!(await page.isVisible("#cue.on")));
+    if (touch) {
+      assert.ok(await page.isHidden("#partKey"));
+      assert.match(await page.textContent("#partAction"), /Tap for arm/);
+    } else {
+      assert.ok(await page.isVisible("#partKey"));
+      assert.equal(await page.textContent("#partKey"), pad ? "← →" : "T");
+    }
     await shot("guard-" + name);
     await select();
-    assert.match(await part(), /arm/);
+    const arm = await part();
+    assert.match(arm, /arm/);
     assert.equal(await bars(), "◆");
-    await strike();
+    await strike(5, 0);
+    // A player can tap again during the impact freeze. Act on the first
+    // frame of the opening, without waiting for the exit spin to finish.
+    await until("#partSelect.opening", 30);
+    assert.ok(await page.isEnabled("#partSelect"));
     assert.equal(await hp(), 3);
     assert.equal(await part(), "Nape");
     assert.ok(await page.isVisible("#partSelect.opening"));
@@ -149,6 +161,15 @@ async function targeting(browser, name) {
     assert.ok(await page.isVisible("#followUp"));
     assert.equal(await page.textContent("#followFrom"), "arm");
     await shot("broken-" + name);
+    assert.match(await page.textContent("#cue"), /Target weak leg/);
+    await select();
+    assert.equal(await part(), arm.replace("arm", "leg"));
+    assert.equal(await bars(), "◆");
+    await strike();
+    assert.equal(await bars(), "Down");
+    assert.equal(await part(), "Nape");
+    assert.ok(parseFloat(await page.textContent("#followTime")) > 3.6);
+    assert.equal(await hp(), 3);
     await grapple(false);
     if (touch) await click("#pauseGame");
     else if (pad) await button(9);

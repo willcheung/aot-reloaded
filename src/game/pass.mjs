@@ -6,6 +6,7 @@ import { facing } from "../characters/giant.mjs";
 import { neckLead } from "./pounce.mjs";
 import { followNape, partExit } from "./zones.mjs";
 import { strikeDuration, followTime } from "./flight.mjs";
+import { clearArc } from "../animation/corkscrew.mjs";
 
 function leave(g, pass, at, out) {
   if (pass.direct) return partExit(g, pass, at, out);
@@ -18,18 +19,18 @@ function leave(g, pass, at, out) {
 // A clean strike with room to recover earns a full roll. Check the
 // predicted flight path, including gravity. A skim uses a smaller bank.
 export function releasePose(g, pass) {
-  const { pos, vel } = g.p;
-  let roll = pass.crit && !pass.low && vel.y > 4 && vel.length() > 16;
-  for (let i = 0; roll && i <= 9; i++) {
-    const t = (i * (followTime.turn + followTime.delay)) / 9,
-      x = pos.x + vel.x * t,
-      z = pos.z + vel.z * t;
-    const feet = pos.y + t * (vel.y - 11.5 * t);
-    if (feet < g.district.surface(x, z, 1.2) + 1.26 || g.district.treeAt?.(x, z, 1.2)) roll = false;
-  }
+  const { vel } = g.p;
+  const topple = (pass.zone === 1 || pass.zone === 2) && !!g.e.fall?.temporary;
+  const disarm = (pass.zone === 3 || pass.zone === 4) && g.e.refractory?.[pass.zone] > 0;
+  const roll =
+    (pass.crit || topple || disarm) &&
+    !pass.low &&
+    vel.y > 4 &&
+    vel.length() > 16 &&
+    clearArc(g.p, g.district, followTime.turn + followTime.delay, disarm ? 1.8 : 1.26);
   const heading = pass.heading ?? pi - g.e.yaw;
   const side = Math.sign(vel.x * Math.cos(heading) + vel.z * Math.sin(heading)) || pass.dir;
-  return { axis: vel.clone().normalize(), side, roll };
+  return { axis: vel.clone().normalize(), side, roll, cork: topple && roll, sweep: disarm && roll };
 }
 
 // Integral of the decelerating half of a smoothstep ramp.

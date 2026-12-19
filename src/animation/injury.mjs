@@ -5,6 +5,45 @@ import { V, clamp } from "../shared.mjs";
 import { blocksWith, integrity, parts, regionOf, sideOf } from "../game/zones.mjs";
 import { cancel } from "../characters/giant.mjs";
 import { startFall } from "./fall.mjs";
+import { armRecovery, braced, disabledArm } from "../game/vulnerability.mjs";
+
+// A strong side can arrest the fall on a palm. With the supporting
+// arm out, the shoulder rolls through and the other arm has to save it.
+function buckle(g, side, cut, speed) {
+  const { e } = g;
+  const force = Math.sqrt(e.h / 18);
+  const forward = new V(Math.sin(e.yaw), 0, Math.cos(e.yaw));
+  const right = new V(forward.z, 0, -forward.x);
+  const rush = clamp(e.vel.dot(forward) / 8, 0, 1);
+  const exposed = disabledArm(e, side);
+  const across = side * cut.sweep.dot(right);
+  const drive = 0.63 + 0.34 * cut.sweep.dot(forward) + 0.47 * rush;
+  const impulse = right.clone().multiplyScalar(side * (1 + 0.16 * across));
+  impulse.y = exposed ? -0.51 : -0.31;
+  impulse.addScaledVector(forward, drive).multiplyScalar(force * clamp(8.4 + speed * 0.094, 8.4, 11.2));
+  const body = startFall(g, e, impulse);
+  body.temporary = true;
+  body.response.lead = side;
+  body.response.buckle = side;
+  body.response.exposed = exposed;
+  body.response.rush = rush;
+  const index = side > 0 ? 1 : 0;
+  const weak = body.legs[index];
+  weak.knee.v.addScaledVector(forward, (4.5 + 2 * rush) * force);
+  weak.knee.v.y -= 3.9 * force;
+  weak.leg.v.y -= 4.3 * force;
+  weak.ankle.v.addScaledVector(forward, -2.7 * force);
+  // Apply a couple around the ribs. No teleports to a canned landing
+  // point and no change to the translation of the whole body.
+  const drop = force * (exposed ? 6.4 : 2.8 + 1.5 * rush);
+  body.arms[index].shoulder.v.y -= drop;
+  body.arms[1 - index].shoulder.v.y += drop;
+  if (exposed) {
+    body.chest.v.addScaledVector(right, 2.4 * force * side);
+    body.head.v.addScaledVector(forward, 2.1 * force);
+  }
+  return exposed;
+}
 
 // Limb hits have a separate resource. They never subtract nape bars,
 // trigger wave advancement, grant a kill, or refill the scout's gas.
@@ -33,25 +72,13 @@ export function hitPart(g, pass) {
   if (e.normal) e.injuryZone = zone;
   if (!remaining) {
     p.zone = 0;
-    openFollowUp(g, zone);
-    locks[zone] = kind === "face" ? 7.4 : 5.2;
+    if (kind !== "leg" && !braced(e)) openFollowUp(g, zone);
+    locks[zone] = kind === "face" ? 7.4 : armRecovery;
   }
   if (!remaining && kind === "leg") {
-    // Transfer the moving rig into the same world solver used for a
-    // finishing fall. The damaged knee yields, the opposite foot catches.
-    const force = Math.sqrt(e.h / 18);
-    const forward = new V(Math.sin(e.yaw), 0, Math.cos(e.yaw));
-    const impulse = new V(forward.z, 0, -forward.x).multiplyScalar(side);
-    impulse.y = -0.31;
-    impulse.addScaledVector(forward, 0.63).multiplyScalar(force * clamp(8.4 + pass.speed * 0.094, 8.4, 11.2));
-    const body = startFall(g, e, impulse);
-    body.temporary = true;
-    body.response.lead = side;
-    body.response.buckle = side;
-    const weak = body.legs[side > 0 ? 1 : 0];
-    weak.knee.v.addScaledVector(forward, 3.4 * force);
-    weak.knee.v.y -= 2.9 * force;
-    weak.leg.v.y -= 3.3 * force;
+    e.stanceBroken = true;
+    const exposed = buckle(g, side, cut, pass.speed);
+    openFollowUp(g, zone);
     locks[1] = locks[2] = 6.8;
     e.vel.set(0, 0, 0);
     e.loft = 0;
@@ -60,7 +87,7 @@ export function hitPart(g, pass) {
     cancel(e, 1);
     e.pose.release = null;
     g.topples++;
-    g.emit("topple", point, zone, parts[zone], { cut });
+    g.emit("topple", point, zone, parts[zone], { cut, exposed });
     return true;
   }
   if (!remaining) {

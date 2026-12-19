@@ -96,6 +96,20 @@ function cradle(m, limb, near, weight, arcs) {
   }
 }
 
+// Keep a disabled hand on the ribs between impacts. Give the arm back
+// to the contact solvers while the Titan pushes up or carries a weapon.
+export function shelter(m, p) {
+  if (m.id === "jaw" || (!p.protectLeft && !p.protectRight)) return;
+  const rise = p.rise ? smooth((p.rise.age / p.rise.duration - 0.68) / 0.27) : 1;
+  const free = rise * (1 - Math.max(p.wind || 0, p.smash || 0, p.cover || 0));
+  if (free <= 0) return;
+  for (const limb of m.sides) {
+    if (limb.s === 1 && m.id === "war") continue;
+    const k = limb.s === 1 ? p.protectLeft : p.protectRight;
+    if (k > 0) cradle(m, limb, true, 0.68 * free * k, (p.shelterArcs ??= {}));
+  }
+}
+
 function steadyKnee(m, limb, weight, arcs) {
   const { s, thigh, shin } = limb;
   thigh.getWorldPosition(aim);

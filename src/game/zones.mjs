@@ -1,4 +1,5 @@
 import { carryFromNeck } from "../world/upper-body.mjs";
+import { braced, disabledArm } from "./vulnerability.mjs";
 import { V, clamp, decay, lerp, smooth } from "../shared.mjs";
 
 // Anatomical left is +X on a rig facing +Z. Keep it independent of the
@@ -12,6 +13,8 @@ export const guidedPoint = (p, e) => (p.zone ? p.zonePoint : e.nape);
 export function strength(e, zone) {
   if (!zone) return e.maxHp;
   if (e.normal || zone === 5 || blocksWith(e, zone)) return 1;
+  // Without the arm on this side the Titan cannot save the step.
+  if (zone <= 2 && (braced(e) || disabledArm(e, sideOf(zone)))) return 1;
   const heavy = e.id === "armored" || e.id === "colossal";
   return zone <= 2 ? (heavy ? 3 : 2) : heavy ? 2 : 1;
 }
@@ -20,16 +23,23 @@ export function integrity(e, zone) {
   return Math.max(1, strength(e, zone) - (e.wounds?.[zone] || 0));
 }
 
+export function priorityPart(e) {
+  if (e.guard && !e.guard.done) return e.guard.side > 0 ? 3 : 4;
+  // Come out of a disarm already lined up to take the same side out.
+  return disabledArm(e, -1) && !disabledArm(e, 1) ? 2 : 1;
+}
+
 export function selectPart(g, input) {
   const { p, e } = g;
   if (p.pass || !e?.hp || g.next || g.down || g.you || g.trial || g.swarm?.shift) return;
   const n = parts.length;
-  const reset = input.nape || input.skill || downed(e) || p.queue;
+  const reset =
+    input.nape || (input.skill && !(input.skill === 2 && braced(e))) || downed(e) || (p.queue && !input.part);
   if (!reset && !input.part) return;
   // From the nape, make the covering hand the first forward choice.
   // Swap its slot with the leg instead of skipping a target in the cycle.
-  const hand = e.guard && !e.guard.done ? (e.guard.side > 0 ? 3 : 4) : 1;
-  const slot = (i) => (i === 1 ? hand : i === hand ? 1 : i);
+  const first = priorityPart(e);
+  const slot = (i) => (i === 1 ? first : i === first ? 1 : i);
   const zone = reset ? 0 : slot((slot(p.zone) + Math.sign(input.part) + n) % n);
   if (p.zone === zone) return;
   p.zone = zone;

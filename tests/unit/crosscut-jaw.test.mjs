@@ -97,6 +97,7 @@ test("late Crosscut reaches a deep crouch and carries through a landing between 
 });
 
 test("a single finishing cut clears Jaw's ribs on the way out", () => {
-  assert.deepEqual(cross(true, -1, 0, true), [253]);
-  assert.deepEqual(cross(true, 1, 0, true), [254]);
+  // The wounded Jaw ducks into its pounce, delaying the approach.
+  assert.deepEqual(cross(true, -1, 0, true), [259]);
+  assert.deepEqual(cross(true, 1, 0, true), [260]);
 });

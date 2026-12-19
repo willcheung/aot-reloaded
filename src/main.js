@@ -26,7 +26,14 @@ const gameUI = HUD();
 // The walkthrough opens a normal daylight hunt. Only preselect the menu on
 // load, without changing saved controls or starting a run from a link.
 const legCombo = location.hash === "#leg-combo";
-const mode = { start: 0, rival: 3, night: false, mode: legCombo ? "hunt" : "swarm", forest: false };
+const guardBreak = location.hash === "#guard-break";
+const mode = {
+  start: guardBreak ? 3 : 0,
+  rival: guardBreak ? 0 : 3,
+  night: false,
+  mode: legCombo || guardBreak ? "hunt" : "swarm",
+  forest: false,
+};
 const prefs = {
   quality: touch ? 1 : 0,
   reduced: matchMedia("(prefers-reduced-motion:reduce)").matches,
@@ -249,6 +256,15 @@ function displayMenu() {
     $("description").textContent = mode.night
       ? "Hunt seven Titans by moonlight. Use the trees for cover and finish before time runs out."
       : "Hunt seven Titans in the forest. " + firstCut;
+  if (mode.mode === "hunt" && (ent.id === "armored" || ent.id === "colossal")) {
+    const part = pad ? "D-pad right" : touch ? "Tap Nape" : "Press T";
+    $("description").textContent = part + " to target a leg. Topple this Titan before the final nape cut.";
+    if (guardBreak && ent.id === "armored" && !mode.forest && !mode.night) {
+      $("description").textContent = prefs.grappleAssist
+        ? `Hold ${grapple} and ${strike} on blue. ${part} for the guarding arm, then again for the weak leg.`
+        : "For the guard break, turn on Grapple assist in Pause. Your hook currently catches scenery only.";
+    }
+  }
   if (legCombo && mode.mode === "hunt" && ent.id === "attack" && !mode.forest && !mode.night) {
     const select = pad ? "D-pad right" : touch ? "Nape" : "T";
     $("description").textContent = prefs.grappleAssist
@@ -538,7 +554,9 @@ function guide() {
     ? "Close the gap and chain three punches. Use " +
       a.move.toLowerCase() +
       " when your special is ready. Guard softens a hit. A well-timed dash avoids it."
-    : "Strike on blue, parry on gold, dodge on red. Break a limb, then cut the nape for a bonus.";
+    : mode.mode === "hunt"
+      ? "Strike on blue. Cut the guarding arm, then the same knee. Topple Armored and Colossal to finish."
+      : "Strike on blue, parry on gold, dodge on red. Break a limb, then cut the nape for a bonus.";
   let list = touch
     ? clash
       ? [
@@ -549,7 +567,7 @@ function guide() {
           ["Dash", "Dodge an attack"],
         ]
       : [
-          ["Move", "Steer on the left"],
+          ["Move", "Steer hard sideways on release to flip"],
           [
             "Hook",
             prefs.grappleAssist ? "Hold to reel in. Release to coast" : "Hold to hook the surface in sight",
@@ -575,7 +593,7 @@ function guide() {
             prefs.grappleAssist ? "Hold to grapple a Titan or scenery" : "Hold to grapple an exact surface",
           ],
           ["Left click / J", "Strike"],
-          ["W A S D", "Run and steer in flight"],
+          ["W A S D", "Run. Steer sideways on release to flip"],
           ["Q / E", "Left hook / right hook, one swing per press"],
           ["C", "Jump or wall kick. Hold to rise"],
           ["X", "Dive and hold to slide on landing"],
@@ -612,7 +630,7 @@ function guide() {
           ["Start", "Pause"],
         ]
       : [
-          ["Left stick", "Run and steer in flight"],
+          ["Left stick", "Steer hard sideways on release to flip"],
           [
             "RT",
             prefs.grappleAssist ? "Hold to grapple a Titan or scenery" : "Hold to grapple an exact surface",
@@ -650,7 +668,7 @@ function guide() {
           : "T / wheel";
     list.splice(3, 0, [
       key,
-      touch && !inputs.usingPad() ? "Tap under HP to switch body part" : "Switch body part",
+      touch && !inputs.usingPad() ? "Tap under HP to switch body part" : "Target legs, arms, face or nape",
     ]);
     if (!swarm && !inputs.usingPad() && !touch) list.splice(4, 0, ["R", "Return to nape"]);
   }

@@ -3,6 +3,7 @@ import { wallPose, touchWall, plantWall } from "./scout-wall.mjs";
 import { stepDown, leaveSurface } from "./scout-step.mjs";
 import { resetSockets, shoulderGirdle } from "./scout-back.mjs";
 import { loadTurn } from "./scout-turn.mjs";
+import { lineCorkscrew } from "./corkscrew.mjs";
 import { trailSwords } from "./scout-stride.mjs";
 import { scoutHands } from "./scout-hands.mjs";
 import { motionTrack } from "./tracks.mjs";
@@ -427,6 +428,7 @@ export function scoutPose(m, t, p = {}) {
   bankAndClimb(m, t, p, 1 - action);
   slidePoseAtWall(m, f, 1 - action);
   wallPose(m, f, turn, 1 - action);
+  if (f?.cork) lineCorkscrew(m, f, turn);
   m.bones.hips.quaternion.premultiply(offset.setFromAxisAngle(up, yaw));
   footwork(m, p, yaw);
   const slide = max(f?.brake || 0, f?.skid ?? p.slide ?? 0);

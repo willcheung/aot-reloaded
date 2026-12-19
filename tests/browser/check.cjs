@@ -109,6 +109,7 @@ async function hunt(browser, night) {
   await key.press("f");
   await key.down("Space");
   let count = 0,
+    knees = 0,
     targets = new Set();
   for (let i = 0; i < 110; i++) {
     let state = await waitOpening(1000 / 15, keys);
@@ -129,6 +130,7 @@ async function hunt(browser, night) {
     await frame(2, 1000 / 15);
     const current = await status();
     if (!current.on || !current.cue.includes("Strike")) continue;
+    const leg = (await p.textContent("#partLabel")).endsWith("leg");
     if (count % 2) await key.press("j");
     else await p.mouse.click(417, 252);
     await frame(6, 1000 / 15);
@@ -136,7 +138,8 @@ async function hunt(browser, night) {
       const q = await status();
       console.log(i, q.target, q.score, q.cue, q.on, q.lock);
     }
-    count++;
+    if (leg) knees++;
+    else count++;
     assert.deepEqual(errors, []);
   }
   await key.up("Space");
@@ -144,6 +147,7 @@ async function hunt(browser, night) {
   console.log(night ? "NIGHT" : "DAY", result.heading, count, targets.size, result.score);
   assert.equal(result.heading, "Victory", JSON.stringify(result));
   assert.equal(count, night ? 36 : 29);
+  assert.equal(knees, 2);
   assert.equal(targets.size, 7);
   assert.match(result.result, /personal best/i);
   await click("#resume");

@@ -1,6 +1,7 @@
 import { CatmullRomCurve3 } from "three";
 import { enterSkill, departure, bankCrosscut, finishSpiral, crossShoulder, crossLow } from "./skill-path.mjs";
 import { spendGas } from "./traversal.mjs";
+import { braced } from "./vulnerability.mjs";
 import { aimHook } from "./grapple.mjs";
 import { clearShot } from "../world/anchors.mjs";
 import { firstContactFraction } from "./flight.mjs";
@@ -70,6 +71,13 @@ export function tickMoves(g, input, dt) {
   }
   const key = input.skill || p.bufferMove;
   p.bufferMove = 0;
+  // Vault still repositions and Cyclone still stuns. Crosscut alone
+  // needs a damage window, so never charge for a sealed target.
+  if (braced(e) && (p.queue?.index === 1 || key === 2)) {
+    cancelApproach(p);
+    g.emit("unavailable", p.pos, 0, "Nape sealed  ·  Cut a leg");
+    return;
+  }
   if (!key || !moves[key - 1]) return;
   if (p.pass) {
     // A follow-up pressed during the last part of a flip is intentional.
@@ -317,7 +325,7 @@ export function performMove(g, dt, collision, survey) {
       if (p.gas && !e.hp && g.swarm?.alive && a.move === "crosscut" && !a.double && !a.second)
         p.relay = e.nape.clone();
       if (e.hp && a.move === "cyclone") cancel(e, 1.87);
-    } else g.emit("missedMove", p.pos, 0, a.move);
+    } else if (!braced(e)) g.emit("missedMove", p.pos, 0, a.move);
   }
   p.ready = p.precision = false;
   if (t >= 1) {

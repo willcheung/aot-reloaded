@@ -438,7 +438,8 @@ test("Knockback • camera clears the eaves in the alley after Armored's rush", 
     return { camera, rig: cameraRig(camera) };
   });
   let falling = 0;
-  while (!g.result && g.total < 70) {
+  // This route now takes an extra pass to bring Colossal down.
+  while (!g.result && g.total < 75) {
     g.step(1 / 30, huntInput(g, 0, false));
     const observe = g.e.id === "armored" && g.down;
     if (observe) falling++;

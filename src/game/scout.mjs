@@ -36,6 +36,7 @@ import { guidedPoint, strikeAxis, locatePart, reelPart, downed, proneOpening, cl
 import { strikeArc, releasePose } from "./pass.mjs";
 import { hitPart } from "../animation/injury.mjs";
 import { stopCut } from "./nape.mjs";
+import { napeDefense } from "./vulnerability.mjs";
 const { sin, cos, abs, atan2, max, min } = Math;
 export function pilot() {
   const p = {
@@ -130,7 +131,7 @@ function survey(p, e, district) {
   const grace = p.ready ? 0.62 : 0;
   p.ready =
     e.hp > 0 &&
-    !e.covered &&
+    !napeDefense(e, p) &&
     p.stun === 0 &&
     p.reload === 0 &&
     p.dist < (e.low ? 4.3 : 4.65 + e.h * 0.033) + grace &&
@@ -727,7 +728,7 @@ function steer(g, input, dt) {
       p.reload = 0.82;
       p.invuln = 0.83;
       p.cable = "";
-      p.pass = { start: p.pos.clone(), age: 0, dir: p.dir, crit, speed, zone: p.zone };
+      p.pass = { start: p.pos.clone(), age: 0, dir: p.dir, crit, speed, zone: p.zone, committed: true };
       if (p.zone || downed(e)) {
         p.pass.direct = true;
         p.pass.axis = strikeAxis(p, e);

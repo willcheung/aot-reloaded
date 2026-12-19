@@ -82,6 +82,20 @@ test("Scenery • the broad visible base of an Elderwood tree extends beyond its
   assert.ok(p.pos.z - t.z > 1.2 * t.radius + 0.22, "feet inside flared bark");
   assert.ok(p.pos.y < 2.2);
 });
+test("Elderwood • a rising Scout can slide out from the fork between a root and a low limb", () => {
+  // A Colossal-first approach leaves the pilot under the round tip here.
+  const { p, district } = place(-37.8, 26.8, 0.44, true);
+  const end = new V();
+  for (let i = 0; i < 96; i++) {
+    p.vel.set(0, 8, 0);
+    end.copy(p.pos).addScaledVector(p.vel, dt);
+    sweepScenery(district, p, end);
+    assert.ok(end.y >= 0 && !district.treeAt(end.x, end.z, 0.29));
+    p.pos.copy(end);
+  }
+  assert.ok(p.pos.y > 5, "stuck under branch");
+  assert.ok(p.pos.x < -37.9, "rise should glance off the bark");
+});
 test("Scenery • glancing contact slides and conserves tangential velocity", () => {
   const { p, district } = place(oak.x + 0.25, oak.z + 1);
   const end = p.pos.clone();

@@ -6,7 +6,7 @@ import { through } from "./spline.js";
 import { exhaust } from "./exhaust.js";
 import { bladeImpact } from "./blade-impact.js";
 import { bootContact, scuff } from "./boot-dust.mjs";
-import { strokeTime } from "../game/flight.mjs";
+import { strokeTime, followTime } from "../game/flight.mjs";
 import { bolt } from "./bolt.js";
 import { manifestations } from "./hardening.js";
 import { updateBatch } from "./instances.js";
@@ -430,9 +430,19 @@ export function effects(host, scoutSight) {
         position.y = p.pos.y;
         scuff(pieces, boot, g, position, (p.slide * Math.hypot(p.vel.x, p.vel.z)) / 29, true);
       }
+      const { cork, action: a } = p.flightState;
+      const spinPhase = cork
+        ? cork.age / cork.duration
+        : a?.exit?.cork || a?.exit?.sweep
+          ? (a.age - a.duration - followTime.delay) / followTime.turn
+          : 0;
+      // A cold, narrow wake from the tips. Reserve the wide gold trail
+      // and sparks for a real cut, even if it interrupts the roll.
+      const airTrail = reduced
+        ? 0
+        : 0.24 * smooth((spinPhase - 0.07) / 0.29) * (1 - smooth((spinPhase - 0.61) / 0.27));
       for (let i = 0; i < 2; i++) {
         const side = hero.sides[i];
-        const a = p.flightState?.action;
         const move = a?.move;
         const spin = move === "vault" || move === "cyclone";
         const spinHeat = spin ? sin(pi * sat(a.age / a.duration)) ** 0.73 : 0;
@@ -454,8 +464,11 @@ export function effects(host, scoutSight) {
           side.tip.getWorldPosition(position),
           side.blade.getWorldPosition(other),
           t,
-          heat * (reduced ? 0.48 : 1) * (move === "vault" ? 0.47 : move === "cyclone" ? 0.76 : 0.91),
-          move === "vault" ? 0x83dfff : move === "cyclone" ? 0x76f2d9 : 0xffe3a7,
+          max(
+            airTrail,
+            heat * (reduced ? 0.48 : 1) * (move === "vault" ? 0.47 : move === "cyclone" ? 0.76 : 0.91),
+          ),
+          airTrail > heat ? 0xb7e4fa : move === "vault" ? 0x83dfff : move === "cyclone" ? 0x76f2d9 : 0xffe3a7,
         );
       }
       if (

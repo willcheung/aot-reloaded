@@ -68,7 +68,8 @@ export function hands(model, fall, rise) {
       let open = (reach * (a.extend * 0.78 + 0.16) * (1 - rest) + 0.22 * rest) * recover;
       open += (1 - open) * brace * (1 - rest);
       // Spread the fingers of the hand that takes the load on the way up.
-      if (rise && sign === rise.side) open += (1 - open) * smooth((u - 0.013 - lag * 0.24) / 0.195) * recover;
+      if (rise && sign === rise.handSide)
+        open += (1 - open) * smooth((u - 0.013 - lag * 0.24) / 0.195) * recover;
       if (d.release) {
         // Clear the thumb before the index finger can open into it.
         // Close in the reverse order as the construct returns.

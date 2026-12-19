@@ -2,6 +2,7 @@ import * as T from "three";
 import { V, clamp, smooth } from "../shared.mjs";
 import { cablePoint, hookTravel, guideFraction, pinPair, swapPins, rewindTime } from "../game/cables.mjs";
 import { ribbon } from "./ribbon.js";
+import { clearStrand } from "./cable-clearance.mjs";
 
 // One draw for both hooks. The tip is at the local origin and the
 // ferrule trails the point, so a shot ends on the actual surface.
@@ -86,7 +87,8 @@ function strand(scene) {
   }
   return {
     clear,
-    draw(start, anchor, side, p, t, eye, bolts, sparks, reduced, spool) {
+    draw(start, anchor, limb, p, t, eye, bolts, sparks, reduced, spool) {
+      const side = limb.s;
       const end = path[samples - 1];
       let strength = 1;
       if (anchor) {
@@ -96,7 +98,8 @@ function strand(scene) {
         const f = guideFraction(start, guide, anchor);
         const edge = clamp(Math.round(f * steps), 1, steps - 1);
         for (let i = 0; i < samples; i++) {
-          const u = bent ? parameter(i, f, edge) : i / steps;
+          const v = i / steps;
+          const u = bent ? parameter(i, f, edge) : p.cable === "titan" ? v * (0.24 + 0.76 * v) : v;
           cablePoint(path[i], start, anchor, p, u, t, side, f);
         }
         tip.copy(end);
@@ -137,6 +140,7 @@ function strand(scene) {
         }
       }
       if (start.distanceToSquared(end) < 0.026) return clear();
+      if (anchor && p.cable === "titan") clearStrand(path, limb);
       for (let i = 0; i < samples; i++) {
         const v = path[i];
         along.subVectors(path[Math.min(i + 1, samples - 1)], path[Math.max(0, i - 1)]).normalize();
@@ -183,7 +187,7 @@ export function tethers(scene) {
         wires[i].draw(
           starts[i],
           anchor,
-          hero.sides[i].s,
+          hero.sides[i],
           p,
           t,
           eye,

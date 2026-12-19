@@ -8,6 +8,7 @@ import { fastestThreat, resupply } from "../../src/game/swarm.mjs";
 import { releaseAt } from "../../src/game/rival.mjs";
 import { sweepTime } from "../../src/game/nape.mjs";
 import { approachInput, huntInput } from "../helpers/hunt-input.mjs";
+import { guidedPoint } from "../../src/game/zones.mjs";
 const swarm = process.argv.includes("--swarm");
 const unguarded = process.argv.includes("--no-dodge");
 // At 45 Hz, a Jaw-first run without dodges ends with a Colossal
@@ -69,12 +70,16 @@ for (const { rate, aspect } of views) {
                   strike: p.ready && (p.precision || p.contact > 0.113),
                   dash: (dodge || approach.dash) && !unguarded,
                 }
-              : huntInput(g, dir, !unguarded),
+              : // Take the double cut under time pressure after spending
+                // the two extra approaches on the heavy bosses' knees.
+                huntInput(g, dir, !unguarded, !unguarded && night && g.remaining < 10),
           );
           rig.update(g);
           let anchor = p.pos.clone().add(new V(0, 1, 0));
           let h = anchor.clone().project(cam);
-          let e = g.e.nape.clone().project(cam);
+          // The strike window belongs to the selected joint. A Colossal
+          // nape can be several storeys above a valid knee approach.
+          let e = guidedPoint(p, g.e).clone().project(cam);
           let clip = Math.abs(h.x) > 0.94 || Math.abs(h.y) > 0.94 || h.z >= 1;
           let foe = Math.abs(e.x) > 0.91 || Math.abs(e.y) > 0.9 || e.z >= 1;
           let gap = cam.position.distanceTo(anchor);
@@ -95,7 +100,7 @@ for (const { rate, aspect } of views) {
               p.vel.toArray().map(Math.round),
               "gap",
               gap.toFixed(2),
-              "nape",
+              "target",
               e.toArray().map((n) => n.toFixed(2)),
             );
           if (g.time > 0.2 && !cutToNextWave) peak = Math.max(peak, turn);

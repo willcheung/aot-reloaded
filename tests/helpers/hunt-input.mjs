@@ -3,6 +3,7 @@
 import { aimHook } from "../../src/game/grapple.mjs";
 import { deltaAngle } from "../../src/shared.mjs";
 import { sweepTime } from "../../src/game/nape.mjs";
+import { braced } from "../../src/game/vulnerability.mjs";
 import { releaseAt } from "../../src/game/rival.mjs";
 
 // Fly to the next approach under player controls. A new Titan requires a
@@ -28,10 +29,12 @@ export function huntInput(g, x = 0, react = true, crosscut = false) {
   let eta = sweepTime(e);
   if (e.wind && !e.resolved && e.id !== "beast") eta = Math.min(eta, releaseAt(e) - e.attackTime);
   for (const s of g.stones) eta = Math.min(eta, s.duration - s.age);
-  const skill = crosscut && p.ready && e.hp > 1 && !p.cooldowns[1] && p.gas >= 36 ? 2 : 0;
+  const reserve = g.night && g.remaining < 10 ? 6 : 36;
+  const skill = crosscut && p.ready && e.hp > 1 && !p.cooldowns[1] && p.gas >= reserve ? 2 : 0;
   const approach = approachInput(g, x);
   return {
     ...approach,
+    part: braced(e) && !p.zone ? 1 : 0,
     skill,
     strike: !skill && p.ready && p.contact >= 0.11,
     dash: approach.dash || (react && eta > 0 && eta < 0.3 && p.invuln < eta && !p.ready && !p.pass && !p.cd),

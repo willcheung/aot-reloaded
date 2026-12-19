@@ -190,6 +190,8 @@ async function play(
               return "dodge";
             if (document.querySelector("#cue.on:not([hidden])")) return true;
             if (pilot) {
+              const parts = document.querySelector("#partSelect.blocking:enabled:not([hidden])");
+              if (parts?.querySelector("#partBars").textContent === "Sealed") return "leg";
               const line = document.querySelector("#lock").dataset.line;
               if (line === "release") return "release";
               if (line === "open") {
@@ -210,7 +212,9 @@ async function play(
         await controls.move(false);
         moving = false;
       }
-      if (result === "release") {
+      if (result === "leg") {
+        await controls.part();
+      } else if (result === "release") {
         await controls.hook(false);
       } else if (result === "move") {
         await controls.move(true);
@@ -229,6 +233,7 @@ async function play(
     throw Error("No opening after re-aiming: " + JSON.stringify(await status()));
   };
   const keys = {
+    part: () => page.keyboard.press("t"),
     hook: (on) => page.keyboard[on ? "down" : "up"]("Space"),
     dive: (on) => page.keyboard[on ? "down" : "up"]("x"),
     async move(on) {

@@ -875,7 +875,8 @@ export function cameraRig(cam) {
         // A line between two short booms can intersect the pilot as she
         // rises past a parapet. Swing in her moving frame on tight turns.
         // The same visibility and clearance tests below still apply.
-        if (closeWall && !holdShot && !torso && lastAnchor.lengthSq()) {
+        const leavingKnee = e?.fall?.temporary && !p.cable && point.y > anchor.y + 6;
+        if (closeWall && (!holdShot || leavingKnee) && !torso && lastAnchor.lengthSq()) {
           const from = lastLens.clone().sub(lastAnchor);
           const to = cam.position.clone().sub(anchor);
           const arc = from.angleTo(to);
@@ -1065,8 +1066,11 @@ export function cameraRig(cam) {
     if (shoulderView > 0 || tumble || (locked && passing) || crest) {
       const pilot = anchor.clone().sub(cam.position).normalize();
       const target = point.clone().sub(cam.position).normalize();
+      // At a high knee exit a short boom can pass between the Scout and
+      // the falling head. Do not aim through the midpoint of opposite rays.
+      const split = tumble && !p.ready && !p.pass ? smooth((0.24 - pilot.dot(target)) / 0.66) : 0;
       const middle = pilot
-        .lerp(target, 0.52 - crest * (0.177 + 0.073 * portrait))
+        .lerp(target, 0.52 - crest * (0.177 + 0.073 * portrait) - split * 0.26)
         .setLength(focus.distanceTo(cam.position))
         .add(cam.position);
       focus.lerp(middle, max(shoulderView * 0.89, tumble * 0.88, passing * 0.76, crest * 0.9));

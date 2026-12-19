@@ -1,6 +1,7 @@
 import { inSwipeLane } from "./swipe.mjs";
+import { disabledArm, armMove } from "./vulnerability.mjs";
 import { roundhouseThreat } from "./roundhouse.mjs";
-import { plantedRate } from "../animation/reaction.mjs";
+import { chaseRate, plantedRate } from "../animation/reaction.mjs";
 import { pounceTime, pounceHeight } from "./pounce.mjs";
 import { stonePosition, traceStone, strikeStone } from "../world/strikes.mjs";
 import { trackDefender, advanceThrow } from "./stone-contact.mjs";
@@ -64,6 +65,7 @@ export function walkStreet(e, dt, woods) {
   } else if (e.groundVelocity) e.groundVelocity.pending = false;
 }
 export function startWind(g, e, point, length) {
+  if (disabledArm(e, 1) && armMove(e, 3)) return;
   length *= prepare(g, e, point);
   e.attackTime = 0.00001;
   e.attackLength = length;
@@ -392,7 +394,7 @@ export function oppose(g, dt, e = g.e) {
     let enter = id === "colossal" ? 14 : e.low ? 7.8 : 9.8;
     let forward = facing(e.yaw);
     let intent = clamp((d - enter) * 0.2, 0, 1) * clamp(1.65 - abs(deltaAngle(e.yaw, yaw)), 0, 1);
-    e.vel.lerp(forward.multiplyScalar(speed * intent), decay(4, dt));
+    e.vel.lerp(forward.multiplyScalar(speed * intent * chaseRate(e)), decay(4, dt));
     if (!e.timeout && d < reach && (!e.low || destination === target) && abs(deltaAngle(e.yaw, yaw)) < 1.5) {
       startWind(g, e, target, e.delay * (g.night ? 0.84 : 1) * (1 - 0.21 * pressure));
     }

@@ -6,7 +6,7 @@ const windowSeconds = { leg: 3.6, arm: 3.1, face: 2.7 };
 export function openFollowUp(g, zone) {
   const part = regionOf(zone);
   const reach = part === "arm" ? Math.max(0, g.e.h - 26) / 20 : 0;
-  const duration = windowSeconds[part] + reach;
+  const duration = windowSeconds[part] + reach + (part === "leg" && g.e.fall?.response.exposed ? 0.65 : 0);
   g.opening = { target: g.e, part, duration, until: g.time + duration };
 }
 

@@ -1,4 +1,5 @@
 import { guardBeats } from "../animation/nape-cover.mjs";
+import { braced, disabledArm, napeDefense } from "./vulnerability.mjs";
 import { V, smooth, clamp, deltaAngle } from "../shared.mjs";
 
 // A guard has a visible entry, contact interval, optional counter-sweep and
@@ -20,7 +21,7 @@ export function guardTiming(id, night = false) {
 }
 
 export function guardNape(g, e) {
-  if (!e.hp || e.fall || e.pose.rise || e.normal || g.you || g.swarm?.shift) return;
+  if (!e.hp || e.fall || e.pose.rise || e.normal || g.you || g.swarm?.shift || braced(e)) return;
   if (e.openTime > 0) {
     e.openTime = 0;
     return;
@@ -33,7 +34,11 @@ export function guardNape(g, e) {
   const first = wounds === 1 || (combo && wounds === 2);
   if (!first && e.hp !== 1 && !(e.id === "armored" && wounds === 3) && !(g.night && wounds === 3)) return;
   const profile = style[e.id];
-  const side = profile.side || ((g.p.angle || g.p.dir) > 0 ? 1 : -1);
+  let side = profile.side || ((g.p.angle || g.p.dir) > 0 ? 1 : -1);
+  if (disabledArm(e, side)) {
+    if (profile.side || disabledArm(e, -side)) return;
+    side = -side;
+  }
   const { rise, strikeAt } = guardTiming(e.id, g.night);
   const swat = first || g.night || e.id === "armored" || e.id === "colossal";
   e.guard = {
@@ -115,8 +120,10 @@ export function inSweep(p, e, pad = 0) {
   aim.y += 0.91;
   return aim.distanceToSquared(e.nape) <= r * r;
 }
-export function stopCut(g, e) {
-  if (!e.covered) return false;
+export function stopCut(g, e, pass) {
+  const defense = napeDefense(e, g.p);
+  // A turn starting after a blue-window launch cannot undo a manual cut.
+  if (!defense || (pass?.committed && (defense === "attack" || defense === "speed"))) return false;
   const { p } = g;
   p.ready = p.precision = false;
   p.intent = p.contact = p.focus = 0;

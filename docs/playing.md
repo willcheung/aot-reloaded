@@ -22,6 +22,8 @@ In **Scout hunt** and **Swarm**, aim before you fire. With **Grapple assist** on
 
 Tap **C** to jump, then hold **E** for one right-hand swing or **Q** for one on the left. Let go early to coast, then press again to keep moving. Each hand gets one anchor per press. Passing the anchor, losing tension or breaking the roof releases the cable. Without another line, gravity brings you down.
 
+**Turn between anchors.** As you let go of a fast swing, steer hard left or right to flip around the belt. Try jumping with **W** held, catching the left line with **Q**, then pressing **D** as you release **Q**. Catch the right line with **E**. The Scout keeps gliding if the turn would hit a roof or tree. You can hook again or dodge mid-turn.
+
 For a precise line, turn off **Grapple assist** in Pause or tap **G**. Hold **Space** on a solid cyan diamond to catch that exact roof, wall or tree. Space now ignores Titans and nearby anchors. The switch affects your next shot, and the browser remembers it between runs. Tap **G** again to bring back Titan grapples. With the cursor free, you can click either switch in the bottom right. **Q** and **E** still swing left and right.
 
 In Elderwood, thick trunks can intercept a boulder and catch a falling Titan. The giant trees stay standing.
@@ -98,7 +100,7 @@ A warning bar shows when a Titan is about to attack. Dash just before it fills. 
 
 ### Target a body part
 
-Press **T** or roll the wheel in Scout hunt. The label below the HP bars names the target. Left and right belong to the Titan. Filled diamonds count the hits still needed **on that side**. When the part gives way, the hook returns to the nape. A countdown marks a brief recovery period before the part can be targeted effectively again. Use **R** to return to the nape early.
+**T selects a target. Click or press J on blue to cut it.** You can keep holding the grapple. The highlighted figure below the HP bars shows the target from behind. Left and right belong to the Titan. Filled diamonds count the hits still needed on that side. When the part gives way, the hook returns to the nape. A countdown shows how long the part needs to recover. In Scout hunt you can also use the wheel to cycle and **R** to return to the nape early.
 
 | Target | Hits | Effect |
 | --- | --- | --- |
@@ -106,6 +108,14 @@ Press **T** or roll the wheel in Scout hunt. The label below the HP bars names t
 | Left or right arm | 1, or 2 on Armored and Colossal | Interrupt the arm and buy time for a follow-up. A covering arm takes just one hit. From the nape, **T** selects that arm first. |
 | Face | 1 | Briefly daze the Titan and interrupt its attack. |
 | Nape | 1 HP per connected cut | Only these cuts reduce HP. Get behind the target and wait for a clear path. A covering hand blocks the cut. |
+
+**[Break Armored’s guard](https://aot-reloaded.vibecodingdad.com/#guard-break).** Hold **Space** and click on blue. When the hand covers the nape, press **T** to select that arm. Cut it, then press **T** again to select the leg on that side. A single leg hit while the arm is disabled drops the Titan onto its shoulder and adds 0.65 seconds to the follow-up window. You can also take the open nape immediately.
+
+In Hunt, disabling the left arm prevents Attack’s swipe, Beast’s throw or War Hammer’s weapon attack. Watch for kicks, charges, pounces and steam from the other bosses.
+
+**Moving or tucked.** Wounded bosses can pull the neck out of reach during a sprint or windup. Steer close behind the spine or wait for the attack to pass. A quick Jaw pounce closes the opening earlier than Beast’s throw.
+
+**Sealed.** In Hunt, Armored and Colossal protect their last HP until you knock them down once. Press **T** and cut either leg once to break the stance. Crosscut saves its gas and cooldown while the nape is sealed. An earlier knockdown still counts after the Titan stands up.
 
 **[Try a leg combo against Attack](https://aot-reloaded.vibecodingdad.com/#leg-combo).** The link selects a daylight hunt in Vesper Ward and keeps your settings. Use Grapple assist for this route. Tap **T** once, hold **Space** and click on each blue opening. Cut the same knee twice, then go for the nape. Hitting a loaded leg can delay the windup. Once the swing starts, be ready to dodge.
 

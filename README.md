@@ -14,6 +14,10 @@ Aim at the nearest Titan in **Swarm**. When the ring turns gold, **hold Space** 
 
 **[Try a leg combo](https://aot-reloaded.vibecodingdad.com/#leg-combo).** Choose **Begin hunt** with Attack selected. Press **T** once to select the leg, hold Space and click on blue twice, once per pass. When the knee gives way, the target returns to the nape. Click on the next blue opening for bonus points.
 
+**Break a guard.** In Scout hunt, press **T** when the Titan covers its neck. Cut the guarding arm, then press **T** again to select the leg on the injured side. One more cut drops the Titan and gives you extra time at the nape. Armored and Colossal need at least one knockdown before the finishing blow.
+
+**Try a corkscrew.** Jump from the starting roof, catch a side line with **Q** and release it at speed as you steer hard right with **D**. Leave room above the rooftops for the flip. Catch the next line with **E**.
+
 **Try a roof swing.** In Vesper Ward, tap **C** to jump and hold **E** for one right-hand swing. Let go early to keep your momentum. Press **Q** to catch a roof on the left. Holding a key never fires a second line.
 
 | [Scout hunt in Elderwood](docs/playing.md#scout-hunt) | [Flight trial at night](docs/playing.md#flight-trial) |
@@ -38,6 +42,7 @@ Aim at the nearest Titan in **Swarm**. When the ring turns gold, **hold Space** 
 | **W A S D** | Run or steer | Approach, retreat or circle |
 | **Space** | Hold to grapple a nearby Titan or swing to scenery | Use a skill |
 | **J** or left mouse | Strike on blue, parry on gold | Punch or chain a combo |
+| **T** | Choose a leg, arm, face or nape. In Hunt, **R** returns to the nape. | — |
 | **Q** / **E** | Q hooks left, E hooks right. Both catch roofs, walls and tall trees. | Cycle War Hammer creations |
 | **C** / **Shift** | Jump or climb / dash | Guard / dodge |
 | **P** or **Esc** | Pause and release the mouse | Pause |

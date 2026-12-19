@@ -1,4 +1,5 @@
 import { approachInput } from "../helpers/hunt-input.mjs";
+import { braced } from "../../src/game/vulnerability.mjs";
 // A scout can call a special at launch, in transit, or right at the neck.
 // Vary both sides of the orbit as well as the timing of the input.
 import assert from "node:assert/strict";
@@ -126,9 +127,12 @@ for (const mode of ["hunt", "swarm"])
               : Infinity,
         );
         const dash = !p.pass && !p.ready && danger > 0 && danger < 0.26 && !p.cd && !p.invuln;
-        if (dash) skill = 0;
+        // The numbered attacks aim at the nape. A sealed stance calls
+        // for a leg selection and a manual blade pass first.
+        const sealed = braced(g.e);
+        if (dash || sealed) skill = 0;
         const strike = !skill && p.ready && !p.pass && !p.relay && !p.queue && p.contact > 0.1;
-        g.step(1 / 30, { ...approachInput(g), skill, dash, strike });
+        g.step(1 / 30, { ...approachInput(g), part: sealed && !p.zone ? 1 : 0, skill, dash, strike });
         for (const event of g.take()) {
           if (event.type === "skill") uses[event.number]++;
           if (event.type === "relay") relays++;

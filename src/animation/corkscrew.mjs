@@ -1,0 +1,290 @@
+import { Quaternion } from "three";
+import { V, lerp, smooth, tau } from "../shared.mjs";
+import { curve, motionTrack } from "./tracks.mjs";
+import { armPose, joint, legs } from "./articulation.mjs";
+
+// An off-axis turn about the gear, with the inside heel arriving before
+// the outside one. The loaded shoulder closes first. Angular speed peaks
+// with both knees in, then the trailing boot and blades brake the turn.
+const rotation = curve([
+  [0, 0],
+  [0.13, 0.024],
+  [0.28, 0.146],
+  [0.41, 0.343],
+  [0.54, 0.639],
+  [0.72, 0.9],
+  [0.86, 0.979],
+  [1, 1],
+]);
+const shape = motionTrack({
+  load: [
+    [0, 0],
+    [0.17, 1],
+    [0.46, 0],
+  ],
+  fold: [
+    [0.07, 0],
+    [0.29, 0.81],
+    [0.37, 1],
+    [0.54, 0.57],
+    [0.76, 0],
+  ],
+  trail: [
+    [0.2, 0],
+    [0.39, 0.22],
+    [0.57, 1],
+    [0.67, 0.81],
+    [0.89, 0],
+  ],
+  scissor: [
+    [0.2, 0],
+    [0.45, 1],
+    [0.67, 0.53],
+    [0.8, 0],
+  ],
+  open: [
+    [0.49, 0],
+    [0.745, 1],
+    [0.99, 0.42],
+  ],
+  spot: [
+    [0.39, 0],
+    [0.635, 1],
+    [0.94, 0.25],
+  ],
+});
+const sample = {};
+const axis = new V();
+const arc = new Quaternion();
+
+export function clearArc(p, district, seconds, margin) {
+  if (!district) return false;
+  const { pos, vel } = p;
+  for (let i = 0; i <= 9; i++) {
+    const t = (seconds * i) / 9;
+    const x = pos.x + t * vel.x,
+      z = pos.z + t * vel.z;
+    const feet = pos.y + t * (vel.y - 11.5 * t);
+    if (feet < district.surface(x, z, 1.2) + margin || district.treeAt?.(x, z, 1.2)) return false;
+  }
+  return true;
+}
+
+// The facing sign is fixed on release. Reversing the stick can bend the
+// trajectory but cannot mirror the pose halfway through a turn.
+export function advanceCorkscrew(f, p, dt, district, steer) {
+  if (!f.cork) {
+    if (
+      // Key-up and steering may arrive in different display frames.
+      // Allow a short handoff, then leave later steering in a glide.
+      f.releaseAge > 0.12 ||
+      !(Math.abs(steer) >= 0.76) ||
+      f.releaseDrive < 0.5 ||
+      f.weight < 0.88 ||
+      f.action ||
+      p.pass ||
+      p.swing ||
+      p.dash ||
+      p.kick ||
+      p.plunge ||
+      f.rollAngle ||
+      f.rebound?.angle ||
+      p.stun ||
+      p.ground ||
+      p.land ||
+      p.cable ||
+      p.vel.y < -3 ||
+      p.vel.lengthSq() < 23 ** 2 ||
+      p.pos.y - p.floor < 2.85
+    )
+      return;
+    const duration = 0.84 - 0.12 * smooth((p.vel.length() - 23) / 28);
+    if (!clearArc(p, district, duration, 1.6)) return;
+    f.cork = { side: Math.sign(steer), duration, age: 0 };
+  }
+  const c = f.cork;
+  c.age += dt;
+  if (c.age >= c.duration || (c.stop != null && c.age >= c.stop + c.brake)) {
+    f.cork = null;
+    return;
+  }
+  const near = p.vel.y < 0 && p.pos.y - p.floor < 1.9 - 0.22 * p.vel.y;
+  if (
+    c.stop == null &&
+    (p.pass || p.swing || p.kick || p.plunge || p.stun || p.dash || p.cable || p.land || near)
+  ) {
+    c.stop = c.age;
+    c.brake = Math.min(c.duration - c.age, p.pass ? 0.14 : p.land || near ? 0.2 : 0.26);
+  }
+}
+
+// End at the nearer upright pose, preserving angular velocity as a new
+// line takes the load. Never slerp a complete turn to an idle quaternion.
+function turnPhase(path, t, stop, brake) {
+  if (stop == null) return path(t);
+  const u = Math.min(1, (t - stop) / brake);
+  const start = path(stop);
+  const rate = (path(stop + 0.001) - path(stop - 0.001)) / 0.002;
+  return lerp(start, start > 0.37 ? 1 : 0, smooth(u)) + rate * brake * u * (1 - u) ** 2;
+}
+
+export function corkPose(m, turn, side, t, w, stop, brake, cutting = false) {
+  const phase = turnPhase(rotation, t, stop, brake);
+  if (stop != null) w *= 1 - smooth((t - stop) / brake);
+  const { load, fold, trail, open, spot, scissor } = shape(t, sample);
+  const { hips, spine, chest, neck, head } = m.bones;
+  const waist = -0.31 * load + 0.26 * trail + 0.17 * open;
+  joint(
+    hips,
+    w,
+    0.34 - 0.43 * fold - 0.22 * scissor + 0.27 * open,
+    side * waist,
+    side * (0.22 * load - 0.19 * open),
+  );
+  joint(spine, w, 0.13 + 0.28 * fold - 0.21 * open, -0.69 * side * waist, -0.16 * side * trail);
+  joint(chest, w, 0.14 + 0.17 * trail - 0.18 * open, side * (0.41 * load - 0.45 * spot), -0.18 * side * load);
+  joint(neck, w, -0.22 + 0.43 * fold - 0.21 * spot, side * (0.14 * load - 0.35 * spot));
+  joint(head, w, -0.17 + 0.24 * fold - 0.14 * open, -0.28 * side * spot, side * (0.17 * spot - 0.13 * load));
+  for (const limb of m.sides) {
+    if (limb.s === side) {
+      legs(
+        limb,
+        w,
+        0.53 + 1.6 * fold - 1.07 * open,
+        0.84 + 1.58 * fold - 0.6 * open,
+        0.27 + 0.4 * scissor,
+        0.48,
+        -0.22,
+      );
+      armPose(
+        limb,
+        w,
+        0.58 + 0.6 * load - 1.42 * trail - 1.01 * open,
+        1.02 - 0.52 * fold + 0.32 * open,
+        0.36 + 0.65 * fold,
+        0.2,
+        -0.24,
+        1.39,
+        -0.29,
+      );
+    } else {
+      legs(
+        limb,
+        w,
+        -0.68 + 2.31 * trail + 1.09 * open,
+        0.32 + 1.68 * trail + 0.61 * open,
+        0.26 + 0.38 * scissor,
+        0.56,
+      );
+      armPose(
+        limb,
+        w,
+        -1.06 + 0.84 * fold + 1.93 * spot,
+        1.28 - 0.64 * trail + 0.18 * open,
+        0.34 + 0.37 * trail,
+        0.09,
+        0.15,
+        1.25,
+        0.14,
+      );
+    }
+  }
+  // The leg cut throws the Scout upwards, so that exit tips forward
+  // more than the flatter, lateral turn between two anchors.
+  axis.set(cutting ? 0.85 : 0.54, 0.13 * side, (cutting ? 0.51 : 0.83) * side).normalize();
+  turn.premultiply(arc.setFromAxisAngle(axis, tau * phase));
+}
+
+// The wrist cut exits high. Carry the cut across the shoulder, draw one
+// boot to the belt and turn on a tilted vertical axis. The eyes spot the
+// next line before the hips arrive. Opening both blades brakes the spin.
+const sweepPhase = curve([
+  [0, 0],
+  [0.16, 0.052],
+  [0.38, 0.285],
+  [0.58, 0.672],
+  [0.82, 0.96],
+  [1, 1],
+]);
+const sweepShape = motionTrack({
+  wrap: [
+    [0, 0],
+    [0.17, 0.7],
+    [0.34, 1],
+    [0.61, 0],
+  ],
+  gather: [
+    [0, 0],
+    [0.28, 0.4],
+    [0.47, 1],
+    [0.61, 0.85],
+    [0.85, 0],
+  ],
+  lead: [
+    [0.16, 0],
+    [0.4, 1],
+    [0.72, 0.1],
+    [0.93, 0],
+  ],
+  reach: [
+    [0.41, 0],
+    [0.7, 1],
+    [0.86, 0.75],
+    [1, 0],
+  ],
+});
+export function disarmPose(m, turn, side, t, w, stop, brake) {
+  const { wrap, gather, lead, reach } = sweepShape(t, sample);
+  const { hips, spine, chest, neck, head } = m.bones;
+  const direction = side * (0.32 * wrap - 0.42 * reach);
+  joint(hips, w, 0.47 - 0.22 * gather + 0.49 * reach, -0.52 * direction, side * (0.27 - 0.49 * lead));
+  joint(spine, w, 0.08 + 0.17 * gather - 0.19 * reach, direction, -0.12 * side * wrap);
+  joint(chest, w, -0.07 + 0.16 * wrap, 0.86 * direction, side * (0.18 * wrap - 0.15 * reach));
+  joint(neck, w, -0.21 - 0.22 * reach, side * (0.39 * lead + 0.27 * reach));
+  joint(head, w, -0.14 + 0.16 * gather - 0.14 * reach, side * (0.37 * lead + 0.3 * reach), -0.13 * side);
+  for (const limb of m.sides) {
+    if (limb.s === side) {
+      legs(limb, w, 0.96 + 0.91 * gather - 0.51 * reach, 1.21 + 1.04 * gather, 0.51 - 0.24 * gather, 0.4);
+      armPose(
+        limb,
+        w,
+        0.89 + 0.32 * wrap - 0.53 * reach,
+        1.42 - 1.21 * wrap - 0.36 * gather,
+        0.26 + 1.12 * wrap,
+        -0.22 * wrap,
+        -0.18,
+        1.32,
+        -0.17,
+      );
+    } else {
+      legs(
+        limb,
+        w,
+        -0.74 + 0.96 * gather + 1.04 * reach,
+        0.43 + 1.53 * gather + 0.53 * reach,
+        0.31 + 0.25 * reach,
+        0.51,
+      );
+      armPose(
+        limb,
+        w,
+        -0.58 - 0.44 * lead + 0.74 * reach,
+        1.33 - 0.62 * gather + 0.12 * reach,
+        0.26 + 0.74 * gather,
+        0.2,
+        0.11,
+        1.34,
+        0.07,
+      );
+    }
+  }
+  axis.set(0.21, side * 0.92, -side * 0.32).normalize();
+  turn.premultiply(arc.setFromAxisAngle(axis, tau * turnPhase(sweepPhase, t, stop, brake)));
+}
+
+export function lineCorkscrew(m, f, turn) {
+  const { side, age, duration, stop, brake } = f.cork;
+  const t = age / duration;
+  const w = smooth(t / 0.21) * (1 - smooth((t - 0.73) / 0.27));
+  corkPose(m, turn, side, t, w, stop == null ? null : stop / duration, stop == null ? 0 : brake / duration);
+}

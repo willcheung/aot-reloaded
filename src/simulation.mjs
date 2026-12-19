@@ -159,6 +159,7 @@ export class Run {
     }
     let index = (this.start + this.defeated) % roster.length;
     this.e = giant(index, x, z, Math.atan2(p.pos.x - x, p.pos.z - z));
+    this.e.hunt = true;
     if (this.night) {
       this.e.maxHp = ++this.e.hp;
       this.e.timeout = 0.72;
@@ -220,7 +221,7 @@ export class Run {
   }
   critical(perfect, speed, pass = this.p.pass) {
     const e = this.e;
-    if (!e.hp || stopCut(this, e)) return false;
+    if (!e.hp || stopCut(this, e, pass)) return false;
     const binding = {};
     const point = napeSurface(e, pass, binding);
     const cut = registerCut(this, point, 0, speed, pass);
@@ -274,7 +275,15 @@ export class Run {
         input.skillShot = aimHook(this, input.dx, input.dy, true);
     }
     if (this.you) useForge(this.you, input);
-    else selectPart(this, input);
+    else {
+      // Body selection is immediate, even during the two hit-stop ticks.
+      // A buffered nape special should never undo a deliberate switch.
+      if (input.part || input.nape) {
+        cancelApproach(this.p);
+        input.skill = 0;
+      }
+      selectPart(this, input);
+    }
     // Subtracting two browser timestamps can turn 2 ticks into
     // 2.00000000001. A spurious third integration changes the grip,
     // rope tension and even which roof is reached. Snap only within

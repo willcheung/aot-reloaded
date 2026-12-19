@@ -4,7 +4,17 @@ import { canRefuel } from "../game/supply.mjs";
 import { sat } from "../shared.mjs";
 import { roster } from "../characters/blueprints.mjs";
 import { releaseAt, counterWindow, clearedSwipe } from "../game/rival.mjs";
-import { parts, guidedPoint, integrity, strength, downed } from "../game/zones.mjs";
+import {
+  parts,
+  guidedPoint,
+  integrity,
+  strength,
+  downed,
+  blocksWith,
+  priorityPart,
+  sideOf,
+} from "../game/zones.mjs";
+import { armMove, braced, napeDefense, disabledArm } from "../game/vulnerability.mjs";
 import { sweepTime } from "../game/nape.mjs";
 import { fastestThreat } from "../game/swarm.mjs";
 import { radar } from "./radar.js";
@@ -70,7 +80,66 @@ function supplyPoint(g, cam, touch, pad) {
   }
   write("gasDistance", "Gas · " + Math.ceil(dist) + " m");
 }
-function mark(g, cam, needle, ready = g.p.ready, hints = false) {
+function partPanel(g, touch, pad, defense) {
+  const { p, e, swarm } = g;
+  const button = $("partSelect");
+  const down = downed(e),
+    sealed = defense === "stance",
+    hand = defense === "hand";
+  const zone = p.zone;
+  const next = priorityPart(e);
+  const lock = e.refractory?.[zone] || 0;
+  button.hidden = !e.hp;
+  button.classList.toggle("targeted", !!zone);
+  button.classList.toggle("opening", !sealed && (!!e.openTime || down));
+  button.classList.toggle("resting", down);
+  button.classList.toggle("blocking", !zone && (sealed || hand));
+  button.disabled = !!p.pass || down;
+  $("partKey").hidden = touch;
+  write("partKey", pad ? (swarm ? "View" : "← →") : "T");
+  if (button.dataset.zone !== String(zone)) {
+    button.dataset.zone = zone;
+    for (const joint of button.querySelectorAll("[data-zone]"))
+      joint.classList.toggle("selected", Number(joint.dataset.zone) === zone);
+    button.setAttribute("aria-label", parts[zone] + " selected. Switch body part");
+  }
+  const bars = integrity(e, zone);
+  let status = "",
+    action = touch ? "Tap to switch" : "Switch part";
+  if (zone) {
+    status = lock ? Math.ceil(lock) + "s" : "◆".repeat(bars) + "◇".repeat(strength(e, zone) - bars);
+    if (!lock) {
+      const move = armMove(e, zone);
+      const effect =
+        zone <= 2
+          ? "Topple"
+          : zone === 5
+            ? "Stun"
+            : blocksWith(e, zone)
+              ? "Break guard"
+              : move
+                ? "Stop " + move
+                : "Disable arm";
+      action = effect + " · " + (touch ? "Switch" : pad || swarm ? "Cycle" : "R Nape");
+    }
+  } else if (down) {
+    status = e.pose.rise ? "Rising" : "Down";
+    action = "Strike on blue";
+  } else if (hand || sealed) {
+    status = sealed ? "Sealed" : "Guarded";
+    action = (touch ? "Tap for " : "Target ") + (sealed ? "leg" : "arm");
+  } else if (next <= 2 && disabledArm(e, sideOf(next))) {
+    action = (touch ? "Tap for " : "Target ") + parts[next];
+  } else if (defense) {
+    status = defense === "speed" ? "Moving" : "Tucked";
+  }
+  write("partLabel", parts[zone]);
+  write("partBars", status);
+  write("partAction", action);
+  $("segments").classList.toggle("guarded", hand || sealed);
+  return lock;
+}
+function mark(g, cam, needle, ready = g.p.ready, hints = false, defense = "") {
   const { e, p } = g;
   const aim = g.trial ? activeGate(g.trial).center : guidedPoint(p, e);
   const point = aim.clone().project(cam);
@@ -79,7 +148,7 @@ function mark(g, cam, needle, ready = g.p.ready, hints = false) {
     ready ||
     p.zone ||
     downed(e) ||
-    ((p.dist > 10 || e?.covered) && Math.abs(p.angle) > 1.41 && p.cable !== "roof");
+    ((p.dist > 10 || defense) && Math.abs(p.angle) > 1.41 && p.cable !== "roof");
   // The target name also lives in the corner. Give the blades and the
   // first part of the reaction the centre of the screen to themselves.
   const cutting = !g.trial && (!!p.pass || g.time - e.cuts?.at(-1)?.time < 0.4);
@@ -94,7 +163,7 @@ function mark(g, cam, needle, ready = g.p.ready, hints = false) {
     target.style.transform =
       "translate(" + ((1 + point.x) * innerWidth) / 2 + "px," + ((1 - point.y) * innerHeight) / 2 + "px)";
     target.classList.toggle("open", ready);
-    const guarded = !p.zone && !!e.covered;
+    const guarded = !p.zone && (defense === "hand" || defense === "stance");
     target.classList.toggle("covered", guarded);
     // Leave the actual hand visible. Put the shield opposite the elbow,
     // flipping it in toward the playfield near the edge of the view.
@@ -103,7 +172,17 @@ function mark(g, cam, needle, ready = g.p.ready, hints = false) {
     target.classList.toggle("limb", !!p.zone);
     write(
       "meters",
-      p.zone ? (ready ? "" : parts[p.zone]) : e.covered ? "Guarded" : ready ? "" : Math.round(p.dist) + " m",
+      p.zone
+        ? ready
+          ? ""
+          : parts[p.zone]
+        : guarded
+          ? defense === "stance"
+            ? "Sealed"
+            : "Guarded"
+          : ready
+            ? ""
+            : Math.round(p.dist) + " m",
     );
   }
   if (!arrow.hidden) {
@@ -387,10 +466,11 @@ export function HUD() {
         );
       } else if (k.type === "wound")
         popup(g, k.id, k.number + " more " + (k.number === 1 ? "hit" : "hits"), 0.8);
-      else if (k.type === "topple") popup(g, "Knockdown", k.id + " gave way", 1.04);
+      else if (k.type === "topple")
+        popup(g, "Knockdown", k.data?.exposed ? "Arm gave way  ·  Extra time" : k.id + " gave way", 1.04);
       else if (k.type === "arm")
-        popup(g, k.id + " disabled", e.guard ? "Guard still up" : "Nape exposed", 0.91);
-      else if (k.type === "daze") popup(g, "Dazed", "Nape exposed", 0.88);
+        popup(g, k.id + " disabled", e.guard ? "Guard still up" : parts[priorityPart(e)] + " exposed", 0.91);
+      else if (k.type === "daze") popup(g, "Dazed", braced(e) ? "Cut a leg" : "Nape exposed", 0.88);
       else if (k.type === "resist") popup(g, "Recovering", "Switch targets", 0.75);
       else if (k.type === "hurt") popup(g, "−" + k.number + " HP", null, 0.69);
       else if (k.type === "grappleMode")
@@ -419,7 +499,8 @@ export function HUD() {
           p.zone ? "Close in on the " + parts[p.zone].toLowerCase() : "Circle behind the neck",
           0.72,
         );
-      else if (k.type === "deflect") popup(g, "Blocked", "Wait for blue or use Cyclone", 0.83);
+      else if (k.type === "deflect")
+        popup(g, "Blocked", braced(e) ? "Cut a leg" : "Wait for blue or use Cyclone", 0.83);
       else if (k.type === "disarm")
         popup(g, "Guard broken", k.number ? parts[k.number] + " disabled" : "Cyclone", 0.91);
       else if (k.type === "empty")
@@ -582,31 +663,8 @@ export function HUD() {
         write("followTime", (Math.ceil(left * 10) / 10).toFixed(1) + "s");
         bar("followBar", left / g.opening.duration);
       }
-      $("partSelect").hidden = !e.hp;
-      $("partSelect").classList.toggle("targeted", !!p.zone);
-      $("partSelect").classList.toggle("opening", !!e.openTime || downed(e));
-      $("partSelect").classList.toggle("blocking", !p.zone && !!e.covered && !e.guard?.done);
-      $("partSelect").disabled = !!p.pass || downed(e);
-      $("partKey").hidden = touch;
-      write("partKey", pad ? (s ? "View" : "← →") : "T");
-      const lock = e.refractory?.[p.zone] || 0;
-      const bars = p.zone ? integrity(e, p.zone) : 0;
-      write("partLabel", parts[p.zone]);
-      write(
-        "partBars",
-        p.zone
-          ? lock
-            ? Math.ceil(lock) + "s"
-            : "◆".repeat(bars) + "◇".repeat(strength(e, p.zone) - bars)
-          : e.covered && !e.guard?.done
-            ? "› Arm"
-            : downed(e)
-              ? e.pose.rise
-                ? "Rising"
-                : "Down"
-              : "",
-      );
-      $("segments").classList.toggle("guarded", !!e.covered);
+      const defense = napeDefense(e, p);
+      const lock = partPanel(g, touch, pad, defense);
       for (let i = 0; i < e.maxHp; i++) $("segments").children[i].classList.toggle("live", i < e.hp);
       write("hp", Math.ceil(p.health));
       bar("hpBar", p.health * 0.01);
@@ -632,12 +690,15 @@ export function HUD() {
                   ? "Grappled"
                   : "Tracking",
       );
-      mark(g, cam, needle, p.ready && !keepDodge, hints);
+      mark(g, cam, needle, p.ready && !keepDodge, hints, defense);
       if (p.pass || counter || armed || warnDodge) {
         cue = "";
       } else if (lock && !p.pass && !p.stun) {
         cue = "Recovering  ·  Switch part";
-      } else if (!p.zone && e.covered && !p.pass && !p.stun) {
+      } else if (!p.zone && defense === "stance" && !p.stun) {
+        cue = touch ? "Tap Nape  ·  Target leg" : (pad ? "→" : "T") + "  ·  Target leg to topple";
+        color = "guarded";
+      } else if (!p.zone && defense === "hand" && !p.stun) {
         const arm = pad ? (s ? "View" : "→") + "  Arm" : touch ? "Tap Nape" : "T  Target arm";
         const use = pad ? "↓  Cyclone" : touch ? "Cyclone" : "3  Cyclone";
         cue =
@@ -662,6 +723,21 @@ export function HUD() {
       } else if (!p.gas) {
         cue = "Out of gas";
         color = "hot";
+      } else if (
+        hints &&
+        !p.zone &&
+        left &&
+        g.opening.part === "arm" &&
+        !p.stun &&
+        !p.dash &&
+        (p.hookDown || p.cable === "titan") &&
+        !e.guard
+      ) {
+        const key = pad ? (s ? "View" : "→") : "T";
+        cue = (touch ? "Tap Nape" : key) + "  ·  Target weak leg";
+        color = "guarded";
+      } else if (!p.zone && defense && p.cable === "titan" && hints && !p.stun && !p.dash) {
+        cue = "Close in behind";
       } else if (
         hints &&
         !p.free &&

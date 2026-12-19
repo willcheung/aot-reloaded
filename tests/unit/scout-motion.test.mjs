@@ -3,6 +3,7 @@ import { Line3, Ray } from "three";
 import { cablePoint } from "../../src/game/cables.mjs";
 import assert from "node:assert/strict";
 import { advanceFlight } from "../../src/game/flight.mjs";
+import { clearArc } from "../../src/animation/corkscrew.mjs";
 import { Run } from "../../src/simulation.mjs";
 import { V, pi } from "../../src/shared.mjs";
 import { rig } from "../../src/animation/rig.mjs";
@@ -226,6 +227,86 @@ test("a hip catch stretches into a quiet trailing guard before the opposite reel
   }
   assert.ok(catchAgain.b.y - catchAgain.a.y > 0.33);
   assert.ok(catchAgain.ankle.z > catchAgain.boot.z + 0.34);
+});
+
+function releaseLine(steer, observe, interrupt = "", delay = 0) {
+  const g = new Run({ intro: true });
+  if (!g.p.free) g.toggleLook();
+  for (let i = 0; i < 210; i++) {
+    g.step(dt, {
+      z: 1,
+      jump: i === 40,
+      left: i >= 56 && i < 96,
+      x: i >= 96 + delay && i < 160 ? steer : 0,
+      right: interrupt === "catch" && i >= 132,
+      dash: interrupt === "dodge" && i === 132,
+    });
+    if (i >= 95) observe(g, i, g.p.flightState.cork);
+  }
+}
+
+test("a full steering throw turns around the belt with split boots and a smooth return on either side", () => {
+  for (const steer of [-1, 1]) {
+    const m = suit(rider(true));
+    let upsideDown = 0,
+      previous,
+      finished = false;
+    releaseLine(steer, (g, tick, cork) => {
+      if (cork) assert.equal(cork.side, steer);
+      const pose = sample(m, g);
+      const orientation = m.bones.hips.quaternion.clone();
+      if (previous) assert.ok(previous.angleTo(orientation) < 0.24, "hip snap at " + tick);
+      previous = orientation;
+      if (pose.hips.y - pose.head.y > 0.28) {
+        assert.ok(cork);
+        assert.ok(pose.ankle.distanceTo(pose.boot) > 0.51);
+        upsideDown++;
+      }
+      if (tick > 185 && !cork && pose.head.y > pose.hips.y) finished = true;
+    });
+    assert.ok(upsideDown >= 6 && finished);
+  }
+});
+
+test("steering just after release catches the flip, but a later course correction stays level", () => {
+  for (const delay of [1, 6, 12, 19]) {
+    let first;
+    releaseLine(
+      1,
+      (g, tick, cork) => {
+        if (cork) first ??= tick;
+      },
+      "",
+      delay,
+    );
+    assert.equal(first, delay < 19 ? 96 + delay : undefined);
+  }
+});
+
+test("steering gently stays in glide and a low roof or a tree rules out the rotation", () => {
+  releaseLine(0.72, (g, tick, cork) => assert.ok(!cork));
+  const p = { pos: new V(0, 14, 0), vel: new V(0, 3, 30) };
+  const across = (_x, z) => z > 10 && z < 15;
+  const district = { surface: () => 0 };
+  assert.ok(clearArc(p, district, 0.8, 1.6));
+  assert.ok(!clearArc(p, { surface: (x, z) => (across(x, z) ? 15 : 0) }, 0.8, 1.6));
+  assert.ok(!clearArc(p, { ...district, treeAt: across }, 0.8, 1.6));
+});
+
+test("a fresh hook and a dodge take control mid-turn before the Scout has righted herself", () => {
+  for (const kind of ["catch", "dodge"]) {
+    releaseLine(
+      1,
+      (g, tick, cork) => {
+        if (tick === 133) {
+          assert.ok(cork?.stop > 0);
+          assert.ok(kind === "catch" ? g.p.cable === "roof" : g.p.dash > 0);
+        }
+        if (tick >= 170) assert.ok(!cork);
+      },
+      kind,
+    );
+  }
 });
 
 test("a second roof hook seats independently while the old hand still owns a line", () => {

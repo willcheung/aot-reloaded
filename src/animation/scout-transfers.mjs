@@ -232,7 +232,7 @@ export function avoidTurn(f, p, district) {
       f.releaseAge < 0.34 &&
       f.releaseDrive > 0.71 &&
       (p.thrust?.exit ?? p.vel).length() > 31;
-    f.barrel = canRoll(f, p, district);
+    f.barrel = !f.cork && canRoll(f, p, district);
     f.pike &&= f.barrel;
     if (f.pike) f.evadeSide = f.releaseSide;
     // Reserve the full kick for a free pilot. A boost from a wall

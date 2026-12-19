@@ -35,12 +35,18 @@ export function finishFrame() {
       // wrong side of a parapet when the next target comes in.
       const { pos, vel, surface } = g.p;
       const roof = surface > 3 || g.district.surface(pos.x + vel.x * 0.39, pos.z + vel.z * 0.39, 0.3) > 3;
+      // A prone finish can carry the Scout off the far side of a roof.
+      // Keep the high angle while the two are still separating, then
+      // ease back to the chase view before the next grapple.
+      const span = Math.hypot(anchor.x - torso.x, anchor.z - torso.z);
+      const held = g.e.fall.finishedAt == null ? 0 : smooth((span - 11) / 9) * smooth((g.next - 0.44) / 0.63);
       overRoof = Math.min(1, Math.max(0, overRoof + (roof ? 4 : -2.6) * dt));
       const rise = smooth((g.e.fall.age - 0.29) / 0.73) * smooth((anchor.y - torso.y - 1) / 5);
-      weight = smooth(overRoof) * rise * smooth(g.next / 0.448);
+      weight = Math.max(smooth(overRoof) * rise, held) * smooth(g.next / 0.448);
       if (!weight) return;
       temp.lerpVectors(anchor, torso, 0.457).addScaledVector(right, 4.93 - 3.91 * portrait);
-      temp.y = anchor.y + Math.min(17, g.e.h * (0.455 + 0.232 * portrait));
+      const height = Math.min(17, g.e.h * (0.455 + 0.232 * portrait));
+      temp.y = anchor.y + lerp(height, Math.max(height, Math.min(29, span * 1.08)), held);
       eye.lerp(temp, weight);
     } else if (!remaining && weight < 0.01) {
       // Natural fade at the next spawn has already completed.

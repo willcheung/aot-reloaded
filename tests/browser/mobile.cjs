@@ -68,11 +68,17 @@ async function phone(browser, width, height) {
     await click("#start");
     await touch(0, "#tHook");
     const targets = new Set();
-    let cuts = 0;
+    let cuts = 0,
+      knees = 0;
     for (let i = 0; i < 110; i++) {
       const next = await waitOpening(1000 / 15, {
         hook: (on) => (on ? touch(0, "#tHook") : release(0)),
         move,
+        part: async () => {
+          await touch(2, "#partSelect");
+          await frame(1, 1000 / 15);
+          await release(2);
+        },
         dive: (on) => (on ? touch(31, "#tDive") : release(31)),
       });
       if (next === "dodge") {
@@ -88,17 +94,19 @@ async function phone(browser, width, height) {
       await frame(2, 1000 / 15);
       if (!(await p.isVisible("#cue.on"))) continue;
       if (i === 0) await shot("touch-" + width + "-strike");
+      if ((await p.textContent("#partLabel")).endsWith("leg")) knees++;
+      else cuts++;
       await touch(1, "#tStrike");
       await frame(1, 1000 / 15);
       await release(1);
       await frame(5, 1000 / 15);
-      cuts++;
     }
     await release(0);
     const complete = await status();
     assert.equal(complete.heading, "Victory", JSON.stringify(complete));
     assert.equal(targets.size, 7);
     assert.equal(cuts, night ? 36 : 29);
+    assert.equal(knees, 2);
     await shot("touch-" + width + "-result");
     await click("#quit");
     assert.equal((await status()).screen, "menu");

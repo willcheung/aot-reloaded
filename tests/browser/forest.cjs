@@ -39,7 +39,8 @@ async function hunt(browser) {
   assert.equal(start.lock, "Free look");
   assert.ok(await p.isVisible("#timer"));
   let evaded = false,
-    strikes = 0;
+    strikes = 0,
+    knees = 0;
   // Respond only to the same warnings the player sees.
   await k.press("f");
   for (let i = 0; i < 180; i++) {
@@ -52,13 +53,15 @@ async function hunt(browser) {
     }
     if (cue === true) {
       if (!strikes) await shot("forest-strike");
+      if ((await p.textContent("#partLabel")).endsWith("leg")) knees++;
+      else strikes++;
       await k.press("j");
-      strikes++;
     }
     if (cue) await frame(1, 60);
   }
   await k.up("Space");
   const result = await status();
+  assert.equal(knees, 2);
   assert.ok(
     evaded && strikes === 36,
     "night warnings and nape openings " + strikes + " " + JSON.stringify(result),

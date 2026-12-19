@@ -187,15 +187,21 @@ function planArm(g, body, arm, t, tone, force) {
   const { response: s, ribs, e, age } = body;
   const { shoulder, elbow, wrist, palm, side } = arm;
   const front = side === s.lead;
-  const inside = front || s.pitch > 0.72;
+  const failed = front && s.exposed;
+  const inside = s.exposed ? !front : front || s.pitch > 0.72;
   const contact = Math.min(elbow.stamp, wrist.stamp, palm.stamp, shoulder.stamp);
   const ms = (age - contact) / body.tempo;
   const collapse = smooth((ms - 0.014) / 0.17);
-  const reach = inside ? smooth((t - (front ? 0 : 0.094)) / 0.29) : smooth((t - 0.073) / 0.34);
+  const catchStep = s.buckle && (s.exposed ? !front : front);
+  const reach = catchStep
+    ? smooth(t / 0.22)
+    : inside
+      ? smooth((t - (front ? 0 : 0.094)) / 0.29)
+      : smooth((t - 0.073) / 0.34);
   const descending = smooth((0.63 - shoulder.p.y / e.h) / 0.46);
   const activity = reach * (1 - 0.49 * collapse);
   arm.extend = activity * (0.26 + 0.74 * tone) * (1 - 0.42 * collapse);
-  const reaching = t < 0.91 && !collapse && surfaceAhead(g, body, arm);
+  const reaching = !failed && t < 0.91 && !collapse && surfaceAhead(g, body, arm);
   // The second arm first swings out to oppose the turn. When the leading
   // hand catches, bring the other palm forward to shield the head. An
   // uphill wall or eave should lead the reach even before first contact.
@@ -211,7 +217,19 @@ function planArm(g, body, arm, t, tone, force) {
   const back = max(0, -s.pitch);
   // On the loaded side reach down and out. The other arm swings wide for
   // balance, then crosses the chest. Jaw runs on its forelimbs.
-  if (inside) {
+  if (failed) {
+    // The disabled elbow stays by the ribs, palm turned inside. Let
+    // the uninjured forearm come across to protect the head instead.
+    to.copy(down)
+      .addScaledVector(r, side * 0.19)
+      .addScaledVector(f, 0.12);
+    toFore
+      .copy(f)
+      .multiplyScalar(0.69)
+      .addScaledVector(r, -0.83 * side)
+      .addScaledVector(down, -0.36);
+    arm.extend *= 0.12;
+  } else if (inside) {
     to.copy(s.travel)
       .multiplyScalar(0.88)
       .addScaledVector(s.right, side * (0.28 + 0.54 * back))
@@ -266,7 +284,7 @@ function planArm(g, body, arm, t, tone, force) {
   // Counter-rotate the free arm before the supporting shoulder drops.
   // A wide stagger needs a higher recovery arc than a head-on dive.
   const swing =
-    !inside && !e.low && e.id !== "rider" && t < 0.92
+    !inside && !failed && !e.low && e.id !== "rider" && t < 0.92
       ? smooth((t - 0.01) / 0.17) *
         (1 - smooth((t - 0.36) / 0.49)) *
         smooth((Math.abs(s.across) - 0.55) / 0.39) *
@@ -301,7 +319,7 @@ function planArm(g, body, arm, t, tone, force) {
   const effort =
     (1 + aim * 0.7 + swing * 0.78) *
     force *
-    (front ? 1 : 0.82 + 0.28 * assist) *
+    (catchStep ? 1.38 : front ? 1 : 0.82 + 0.28 * assist) *
     (e.low ? 0.46 : e.id === "beast" ? 0.56 : 1);
   const strength = tone * (1 - 0.79 * collapse);
   drive(shoulder, elbow, ribs, to, activity, effort * 0.011, 2.43, strength);
@@ -319,11 +337,11 @@ function planLeg(body, leg, t, tone, force) {
   const { leg: hip, knee, ankle, toe, side } = leg;
   const lead = s.lead === side;
   const weak = s.buckle === side;
-  const drop = weak ? smooth(t / 0.26) : smooth((t - (lead ? 0.14 : 0.03)) / 0.44);
+  const drop = weak ? smooth(t / 0.2) : smooth((t - (lead ? 0.14 : 0.03)) / 0.44);
   const step = smooth((t - 0.02) / 0.24) * (1 - smooth((t - 0.29) / 0.29)) * (1 - s.airborne);
   const contact = smooth((age - knee.stamp) / 0.11);
   const intensity = drop * (lead ? 1 : 0.53) * (1 - contact * 0.65);
-  const stagger = (weak ? -0.13 : s.buckle ? 0.64 : lead ? 1 : -0.27) * step;
+  const stagger = (weak ? -0.31 : s.buckle ? 0.84 + 0.42 * (s.rush || 0) : lead ? 1 : -0.27) * step;
   const spread = 0.16 + 0.15 * drop;
   // The supporting leg crumples first, the other leg tries a short step.
   // The desired thigh direction and the shin diverge around the knee.
@@ -392,7 +410,7 @@ export function react(g, body, dt) {
   const tone = 1 - 0.963 * relax;
   const strength = clamp(1 / (tempo * tempo), 0.63, 1.37);
   const nod = smooth((t - 0.14) / 0.29) * (1 - smooth((t - 0.71) / 0.62));
-  const catchArm = arms[lead === 1 ? 1 : 0];
+  const catchArm = arms[(s.exposed ? -lead : lead) === 1 ? 1 : 0];
   const contact = Math.min(catchArm.palm.stamp, catchArm.wrist.stamp, catchArm.elbow.stamp);
   const held = smooth((age - contact) / 0.123) * (1 - smooth((age - contact - 0.13) / 0.43));
   const buckle = smooth((t - 0.12) / 0.31) * (1 - smooth((t - 0.57) / 0.71));
@@ -404,7 +422,7 @@ export function react(g, body, dt) {
     .set(
       (0.27 + 0.15 * s.pitch) * buckle + 0.22 * held + 0.1 * give,
       lead * tension * (0.29 * brace - 0.37 * held),
-      s.across * (-0.23 * brace + 0.31 * held),
+      s.across * ((s.exposed ? -0.52 : -0.23) * brace + 0.31 * held),
     )
     .multiplyScalar(tone);
   f.copy(s.forward).applyQuaternion(ribs.rotation);
