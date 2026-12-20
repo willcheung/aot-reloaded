@@ -69,6 +69,7 @@ async function phone(browser, width, height) {
     await touch(0, "#tHook");
     const targets = new Set();
     let cuts = 0,
+      arms = 0,
       knees = 0;
     for (let i = 0; i < 110; i++) {
       const next = await waitOpening(1000 / 15, {
@@ -94,8 +95,10 @@ async function phone(browser, width, height) {
       await frame(2, 1000 / 15);
       if (!(await p.isVisible("#cue.on"))) continue;
       if (i === 0) await shot("touch-" + width + "-strike");
-      if ((await p.textContent("#partLabel")).endsWith("leg")) knees++;
-      else cuts++;
+      const zone = await p.textContent("#partLabel");
+      if (zone.endsWith("leg")) knees++;
+      else if (zone.endsWith("arm")) arms++;
+      else if (zone === "Nape") cuts++;
       await touch(1, "#tStrike");
       await frame(1, 1000 / 15);
       await release(1);
@@ -106,7 +109,7 @@ async function phone(browser, width, height) {
     assert.equal(complete.heading, "Victory", JSON.stringify(complete));
     assert.equal(targets.size, 7);
     assert.equal(cuts, night ? 36 : 29);
-    assert.equal(knees, 2);
+    assert.ok(knees >= 2 && arms >= 1, "assisted leg and arm openings");
     await shot("touch-" + width + "-result");
     await click("#quit");
     assert.equal((await status()).screen, "menu");

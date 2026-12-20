@@ -103,7 +103,7 @@ export function leaderboard({ read, write, sound, play, reduced }) {
   $("scores").hidden = !web;
 
   function chase(run) {
-    if (run.score === lastScore || !rivals.length) return;
+    if (run.practice || run.score === lastScore || !rivals.length) return;
     lastScore = run.score;
     const flight = run.mode === "trial";
     const target = flight ? rivals.at(-1) : rivals.findLast((r) => r.value >= run.score);
@@ -116,7 +116,8 @@ export function leaderboard({ read, write, sound, play, reduced }) {
     rivals = [];
     $("rivalScore").hidden = true;
     lastScore = -1;
-    if (!web) return;
+    ticket = null;
+    if (run.practice || !web) return;
     const request = shared(courseOf(run), run.night, { action: "start" });
     ticket = request;
     request.then((data) => {

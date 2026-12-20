@@ -13,7 +13,7 @@ async function check(browser, width, height, touch) {
     waitOpening,
     keys,
     done,
-  } = await play(browser, { width, height, touch, low: touch, mute: touch });
+  } = await play(browser, { width, height, touch, low: touch, mute: touch, assisted: false });
   const key = p.keyboard;
   const pressed = (id) => p.getAttribute("#" + id, "aria-pressed");
   await p.addStyleTag({ content: "*{transition:none!important}" });

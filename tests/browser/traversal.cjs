@@ -5,7 +5,12 @@ const assert = require("node:assert/strict");
 // key must not replace the line after passing the first anchor, even if
 // keyboard repeat fires and another roof is available.
 async function heldLine(browser) {
-  const { page, click, frame, status, done } = await play(browser, { width: 960, height: 936, low: false });
+  const { page, click, frame, status, done } = await play(browser, {
+    width: 960,
+    height: 936,
+    low: false,
+    assisted: false,
+  });
   const keys = page.keyboard;
   const lock = page.locator("#lock");
   const shot = page.locator("#reticle");
@@ -74,6 +79,7 @@ async function heldLine(browser) {
 
 async function modes(browser) {
   const { page, click, frame, ready, status, done } = await play(browser, {
+    assisted: false,
     width: 1280,
     height: 720,
     low: false,
@@ -159,7 +165,12 @@ async function modes(browser) {
 // No simulation hooks. The sight changes shape in the browser when the
 // camera and the scout can both see the same piece of masonry.
 async function desktop(browser) {
-  const { page, click, frame, status, done } = await play(browser, { width: 1280, height: 720, low: false });
+  const { page, click, frame, status, done } = await play(browser, {
+    width: 1280,
+    height: 720,
+    low: false,
+    assisted: false,
+  });
   const keys = page.keyboard;
   await click("#hunt");
   await click("#start");

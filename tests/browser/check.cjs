@@ -12,7 +12,7 @@ async function hunt(browser, night) {
     done,
     ready,
     errors,
-  } = await play(browser, { width: 800, height: 500 });
+  } = await play(browser, { width: 800, height: 500, assisted: false });
   const key = p.keyboard;
   assert.equal((await status()).screen, "menu");
   await click("#learn");

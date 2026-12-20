@@ -71,8 +71,16 @@
   <div id="selectTitle"><span id="firstLabel">First target</span><strong id="selection">Attack Titan</strong></div>
   <div id="faces" aria-label="Titan selection"></div>
   <div id="course" hidden>
+   <div id="tracks" role="group" aria-label="Flight trial and practice">
+    <button data-course="" aria-pressed="true">Race</button>
+    <button data-course="air" aria-pressed="false">Air drills</button>
+    <button data-course="blade" aria-pressed="false">Blade drills</button>
+   </div>
+   <div id="syllabus" hidden></div>
+   <div id="timedCourse">
    <div class="markers"><span>Bronze <b>0:30</b></span><span>Silver <b>0:22</b></span><span>Gold <b>0:18</b></span></div>
    <div id="record">Personal best <strong id="recordTime">—</strong><button id="paceGhost" title="Race your personal best" aria-pressed="true" hidden>Ghost <b>On</b></button></div>
+   </div>
   </div>
   <div id="versus" hidden>
     <span>Against</span>
@@ -318,6 +326,7 @@
    <input type="file" hidden id="songFile" aria-label="Select local audio" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac">
    <div id="songInfo"><button id="chooseSong">Choose audio…</button><span id="songStatus" role="status">Original battle score</span><button hidden id="nextOpening">Next ›</button></div>
    <button id="tipsToggle">Control hints <strong></strong></button>
+   <button id="pilotMode" title="Assist part selection and aerial turns in Scout hunt and Swarm" aria-pressed="true">Scout controls <strong></strong></button>
    <button id="hookAssist" title="Frame the Titan after the line connects, until you move the camera">Grapple camera <strong></strong></button>
    <div id="lookControls">
     <button id="lookSpeed" title="Mouse, swipe and right stick sensitivity">Look speed <strong>100%</strong></button>
@@ -334,6 +343,7 @@
    </button>
   </section>
   <div id="pauseOptions">
+   <button id="otherLesson" hidden>Next drill</button>
    <button id="restart">Restart</button>
    <button id="instructions">Field guide</button>
    <button id="preferences">Settings</button>

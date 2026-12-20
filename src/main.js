@@ -6,6 +6,8 @@ import { menuNavigation } from "./ui/padmenu.js";
 import { leaderboard } from "./ui/leaderboard.js";
 import { HUD } from "./ui/hud.js";
 import { sightline } from "./ui/sightline.mjs";
+import { bodyAim } from "./ui/body-aim.mjs";
+import { cycleTrack, trainingMenu, trainingSettings, practiceResult } from "./ui/school.js";
 import { drawingDesk } from "./ui/drawing.js";
 import { gallery } from "./ui/gallery.js";
 import { equip, drawingForm } from "./game/forge.mjs";
@@ -27,11 +29,13 @@ const gameUI = HUD();
 // load, without changing saved controls or starting a run from a link.
 const legCombo = location.hash === "#leg-combo";
 const guardBreak = location.hash === "#guard-break";
+const practice = location.hash === "#air-drills" ? "air" : location.hash === "#blade-drills" ? "blade" : "";
 const mode = {
   start: guardBreak ? 3 : 0,
   rival: guardBreak ? 0 : 3,
   night: false,
-  mode: legCombo || guardBreak ? "hunt" : "swarm",
+  mode: practice ? "trial" : legCombo || guardBreak ? "hunt" : "swarm",
+  practice,
   forest: false,
 };
 const prefs = {
@@ -40,6 +44,7 @@ const prefs = {
   hints: true,
   grappleAssist: true, // Which target the primary line catches
   hookAssist: true, // Camera framing after the catch (saved under the original name)
+  assisted: true,
   lookSpeed: 100,
   invertY: false,
   ghost: true,
@@ -85,6 +90,7 @@ const scores = leaderboard({
   sound,
   reduced: () => prefs.reduced,
   play(selection) {
+    mode.practice = "";
     Object.assign(mode, selection);
     displayMenu();
     begin();
@@ -167,13 +173,13 @@ function settings() {
   $("quality").lastElementChild.textContent = qualityNames[prefs.quality];
   $("motion").lastElementChild.textContent = prefs.reduced ? "Off" : "On";
   $("tipsToggle").lastElementChild.textContent = prefs.hints ? "On" : "Off";
-  $("hookAssist").lastElementChild.textContent = prefs.hookAssist ? "Assist" : "Manual";
+  trainingSettings(mode, prefs);
   $("lookSpeed").lastElementChild.textContent = prefs.lookSpeed + "%";
   $("invertY").lastElementChild.textContent = prefs.invertY ? "On" : "Off";
   $("invertY").setAttribute("aria-pressed", prefs.invertY);
   $("paceGhost").lastElementChild.textContent = prefs.ghost ? "On" : "Off";
   $("paceGhost").setAttribute("aria-pressed", prefs.ghost);
-  if (run) run.p.hookAssist = prefs.hookAssist;
+  if (run) run.p.hookAssist = !!run.practice || prefs.hookAssist;
   $("soundSetting").lastElementChild.textContent = muted ? "Off" : "On";
   $("audio")
     .querySelector("use")
@@ -199,6 +205,9 @@ function displayMenu() {
   const swarm = mode.mode === "swarm";
   const trial = mode.mode === "trial";
   const ent = roster[mode.start];
+  $("padLegend").textContent = trial
+    ? "LT / RT   Course   ·   LB / RB   Daylight   ·   Start   Play"
+    : "LB / RB   Titan   ·   X   Mode   ·   Y   Inspect   ·   Start   Play";
   $("hunt").setAttribute("aria-pressed", mode.mode === "hunt");
   $("trial").setAttribute("aria-pressed", trial);
   $("locationName").textContent = trial ? "Elderwood" : "Vesper Ward";
@@ -234,7 +243,9 @@ function displayMenu() {
   const grapple = pad ? "RT" : touch ? "Hook" : "Space";
   const strike = pad ? "press X" : touch ? "tap Strike" : "click";
   const firstCut = prefs.grappleAssist
-    ? "Aim at a Titan, hold " + grapple + " and " + strike + " on blue."
+    ? prefs.assisted
+      ? "Hold " + grapple + " and " + strike + " on blue."
+      : "Aim at a Titan, hold " + grapple + " and " + strike + " on blue."
     : "Hold " + grapple + " on scenery and " + strike + " on blue.";
   $("description").textContent = clash
     ? notes[ent.id]
@@ -264,11 +275,19 @@ function displayMenu() {
         ? `Hold ${grapple} and ${strike} on blue. ${part} for the guarding arm, then again for the weak leg.`
         : "For the guard break, turn on Grapple assist in Pause. Your hook currently catches scenery only.";
     }
+    if (prefs.assisted && prefs.grappleAssist)
+      $("description").textContent =
+        firstCut +
+        (mode.forest
+          ? " Topple this Titan before the final nape cut."
+          : " Your Scout targets the guarding arm, then the weak leg.");
   }
   if (legCombo && mode.mode === "hunt" && ent.id === "attack" && !mode.forest && !mode.night) {
     const select = pad ? "D-pad right" : touch ? "Nape" : "T";
+    const chooseLeg =
+      prefs.assisted && !pad && !touch ? "Hover over a leg" : "Tap " + select + " for the leg";
     $("description").textContent = prefs.grappleAssist
-      ? `Tap ${select} for the leg. Hold ${grapple} and ${strike} on blue. Two leg hits, then the nape.`
+      ? `${chooseLeg}. Hold ${grapple} and ${strike} on blue. Two leg hits, then the nape.`
       : "For the leg combo, turn on Grapple assist in Pause. Your hook currently catches scenery only.";
   }
   if (trial) {
@@ -283,8 +302,24 @@ function displayMenu() {
     $("dayTime").title = mode.night ? "Switch to daylight" : "Switch to narrower gates at night";
     $("dayTime").setAttribute("aria-label", $("dayTime").title);
     $("launchLabel").textContent = "Begin trial";
+  } else if (
+    !clash &&
+    !swarm &&
+    !mode.forest &&
+    prefs.assisted &&
+    prefs.grappleAssist &&
+    !touch &&
+    !pad &&
+    !mode.night &&
+    !legCombo &&
+    ent.id !== "armored" &&
+    ent.id !== "colossal"
+  ) {
+    $("description").textContent = firstCut + " Hover over a limb to aim.";
   }
-  world.world.lighting(mode.night);
+  trainingMenu(mode);
+  trainingSettings(mode, prefs);
+  world.world.lighting(mode.practice ? false : mode.night);
   dirty = true;
 }
 function choose(index) {
@@ -313,6 +348,7 @@ function initMenu() {
   for (const name of ["hunt", "swarm", "clash", "trial"])
     on(name, () => {
       interaction();
+      if (mode.mode !== name) mode.practice = "";
       mode.mode = name;
       displayMenu();
     });
@@ -322,6 +358,18 @@ function initMenu() {
       mode.forest = name === "elderwood";
       displayMenu();
     });
+  for (const button of $("tracks").children)
+    button.addEventListener("click", () => {
+      interaction();
+      mode.practice = button.dataset.course;
+      displayMenu();
+    });
+  on("otherLesson", () => {
+    if (!run?.practice) return;
+    mode.practice = run.practice.id === "air" ? "blade" : "air";
+    displayMenu();
+    begin();
+  });
   on("paceGhost", () => {
     interaction();
     prefs.ghost = !prefs.ghost;
@@ -428,6 +476,16 @@ function initMenu() {
     prefs.invertY = !prefs.invertY;
     settings();
   });
+  on("pilotMode", () => {
+    interaction();
+    prefs.assisted = !prefs.assisted;
+    if (run && !run.you && !run.trial) {
+      run.assisted = prefs.assisted;
+      run.p.aim = null;
+    }
+    settings();
+    if (!run) displayMenu();
+  });
   on("hookAssist", () => {
     interaction();
     prefs.hookAssist = !prefs.hookAssist;
@@ -524,16 +582,33 @@ function home() {
 }
 function begin() {
   listen();
-  run = new Run({ ...mode, intro: !prefs.reduced, splits: mode.mode === "trial" ? bestTrial() : null });
-  run.p.hookAssist = prefs.hookAssist;
-  if (!run.trial && !run.you) run.p.grappleAssist = prefs.grappleAssist;
+  run = new Run({
+    ...mode,
+    assisted: prefs.assisted,
+    intro: !prefs.reduced,
+    splits: mode.mode === "trial" ? bestTrial() : null,
+  });
+  run.p.hookAssist = !!run.practice || prefs.hookAssist;
+  if (!run.trial && !run.you) run.p.grappleAssist = !!run.practice || prefs.grappleAssist;
   if (run.swarm) run.swarm.drawing = drawingForm(saved("drawing", null));
   if (run.you?.id === "war") run.you.drawing = drawingForm(saved("drawing", null));
   change("play");
   scores.start(run);
-  // Start and Restart are user gestures. Request capture before rendering the first frame.
-  if (!run.you && !touch && !inputs.usingPad()) inputs.pointer.setFree(true);
-  world.launchGame(run, prefs.reduced, prefs.ghost && run.trial ? savedFlight(run.trial.record) : null);
+  // Tracking leaves the pointer free for the skinned target. Manual aim
+  // and racing still request capture directly from the launch gesture.
+  if (
+    !run.you &&
+    !run.practice &&
+    !touch &&
+    !inputs.usingPad() &&
+    (!run.assisted || !prefs.grappleAssist || !prefs.hookAssist)
+  )
+    inputs.pointer.setFree(true);
+  world.launchGame(
+    run,
+    prefs.reduced,
+    !run.practice && prefs.ghost && run.trial ? savedFlight(run.trial.record) : null,
+  );
   gameUI.reset(run, touch);
   last = performance.now();
   drawRun(0);
@@ -570,7 +645,9 @@ function guide() {
           ["Move", "Steer hard sideways on release to flip"],
           [
             "Hook",
-            prefs.grappleAssist ? "Hold to reel in. Release to coast" : "Hold to hook the surface in sight",
+            mode.practice || prefs.grappleAssist
+              ? "Hold to reel in. Release to coast"
+              : "Hold to hook the surface in sight",
           ],
           ["Strike", "Tap on blue"],
           ["Swing", "Hook scenery to the left"],
@@ -590,7 +667,9 @@ function guide() {
       : [
           [
             "Space",
-            prefs.grappleAssist ? "Hold to grapple a Titan or scenery" : "Hold to grapple an exact surface",
+            mode.practice || prefs.grappleAssist
+              ? "Hold to grapple a Titan or scenery"
+              : "Hold to grapple an exact surface",
           ],
           ["Left click / J", "Strike"],
           ["W A S D", "Run. Steer sideways on release to flip"],
@@ -633,7 +712,9 @@ function guide() {
           ["Left stick", "Steer hard sideways on release to flip"],
           [
             "RT",
-            prefs.grappleAssist ? "Hold to grapple a Titan or scenery" : "Hold to grapple an exact surface",
+            mode.practice || prefs.grappleAssist
+              ? "Hold to grapple a Titan or scenery"
+              : "Hold to grapple an exact surface",
           ],
           ["X", "Strike"],
           ["LB / RB", "Left hook / right hook, one swing per press"],
@@ -655,7 +736,8 @@ function guide() {
       [inputs.usingPad() ? "D-pad ↑" : touch ? "Shift" : "V", "War Hammer once per run"],
     );
   }
-  if (mode.mode === "hunt" || mode.mode === "swarm") {
+  const fighting = mode.mode === "hunt" || mode.mode === "swarm" || mode.practice === "blade";
+  if (fighting) {
     const swarm = mode.mode === "swarm";
     const key = inputs.usingPad()
       ? swarm
@@ -671,8 +753,14 @@ function guide() {
       touch && !inputs.usingPad() ? "Tap under HP to switch body part" : "Target legs, arms, face or nape",
     ]);
     if (!swarm && !inputs.usingPad() && !touch) list.splice(4, 0, ["R", "Return to nape"]);
+    if (run?.assisted ?? (prefs.assisted || !!mode.practice)) {
+      if (!inputs.usingPad() && !touch) list[1][1] = "Hover to aim. Strike on blue";
+      const move = list.find((row) => row[0] === "Move" || row[0] === "Left stick" || row[0] === "W A S D");
+      if (move) move[1] = "Steer sideways on a fast line to flip";
+      $("tip").textContent = "Hold the grapple. Strike on blue. Your Scout picks an opening unless you aim.";
+    }
   }
-  if (mode.mode === "trial") {
+  if (mode.mode === "trial" && !fighting) {
     const pad = inputs.usingPad();
     $("tip").textContent = mode.night
       ? "Steer left or right to collect eight feathers inside the rings. Each gives you a tailwind for the next turn."
@@ -688,6 +776,11 @@ function guide() {
     ];
     if (!touch && !pad) list.push(["G / MMB", "Hold to anchor to the bark under the reticle"]);
     if (!touch) list.push([pad ? "Y" : "F", "Switch free look and tracking"]);
+    if (mode.practice === "air") {
+      $("tip").textContent =
+        "Follow each cue. Keep the line held while you steer to spin, dash to dodge, then boost on gold. Let go briefly to glide.";
+      list[6][1] = "Reset at the last gate. Keep your progress.";
+    }
   } else if (!clash) {
     const pad = inputs.usingPad();
     for (const [i, move] of moves.entries()) {
@@ -732,6 +825,11 @@ function guide() {
     $("tip2").textContent =
       "A tall drawing launches your rival, a wide one pushes them back and a compact one pins them. The forge pauses the fight.";
   }
+  if (mode.practice)
+    $("tip2").textContent =
+      mode.practice === "air"
+        ? "No timer or penalties. Complete the moves and cross another gate. One gas refill below gate 10."
+        : "Unranked practice. Break the guard, drop the knee and finish at the nape. One gas refill below the launch roof.";
 }
 function openForge() {
   if (state !== "play" || run.you?.id !== "war" || run.next) return;
@@ -763,8 +861,11 @@ function toggleFreeLook() {
 }
 function toggleGrapple() {
   if (!run || run.you || run.trial) return;
-  prefs.grappleAssist = run.p.grappleAssist = !run.p.grappleAssist;
-  save("settings", prefs);
+  run.p.grappleAssist = !run.p.grappleAssist;
+  if (!run.practice) {
+    prefs.grappleAssist = run.p.grappleAssist;
+    save("settings", prefs);
+  }
   // Refresh the preview before a Space press in the same frame. A cable
   // already in flight stays connected to its original anchor.
   sightline(run, world.cam);
@@ -811,6 +912,7 @@ function page(next) {
   if (next === "options") songLabels();
   show("result", result);
   show("pauseOptions", pause || result || camp);
+  show("otherLesson", false);
   show("scoutControls", pause && !run.you);
   if (pause && !run.you) scoutControls();
   show("restart", pause);
@@ -851,7 +953,10 @@ function page(next) {
     $("resume").textContent = "Return to clash";
   }
   if (next === "guide") guide();
-  if (result && run.trial) {
+  if (run?.practice)
+    $("subtitle").querySelector("span").textContent = run.trial ? "Air drills" : "Blade drills";
+  if (result && run.practice) practiceResult(run);
+  else if (result && run.trial) {
     const t = run.trial,
       lastBest = t.record?.at(-1),
       high = !lastBest || t.clock < lastBest;
@@ -921,6 +1026,10 @@ function page(next) {
           run.followPoints +
           " points",
       );
+    if (run.style.points)
+      lines.push(
+        "Style  +" + run.style.points + (run.style.best > 1 ? "  ·  Best finish ×" + run.style.best : ""),
+      );
     if (run.counters)
       lines.push(
         run.counters +
@@ -949,7 +1058,7 @@ function page(next) {
       pane.append(n);
     }
   }
-  if (result || next === "scores") scores.show(mode, result ? run : null, touch);
+  if ((result && !run.practice) || next === "scores") scores.show(mode, result ? run : null, touch);
   document.querySelector(".window").scrollTop = 0;
 }
 function pause() {
@@ -985,7 +1094,11 @@ function menuKeys(ev) {
     inspect();
     return;
   }
-  if (state === "menu" && code === "Enter" && document.activeElement?.closest("#faces,.modeGroup")) {
+  if (
+    state === "menu" &&
+    code === "Enter" &&
+    document.activeElement?.closest("#faces,.modeGroup,#tracks button[aria-pressed=true]")
+  ) {
     ev.preventDefault();
     begin();
     return;
@@ -1024,7 +1137,7 @@ function menuKeys(ev) {
     else back();
   } else if (state === "menu" && (code === "ArrowRight" || code === "ArrowLeft")) {
     ev.preventDefault();
-    if (mode.mode === "trial") return $("dayTime").click();
+    if (mode.mode === "trial") return cycleTrack(mode, code === "ArrowRight" ? 1 : -1);
     choose((mode.start + (code === "ArrowRight" ? 1 : roster.length - 1)) % roster.length);
     $("faces").children[mode.start].focus({ preventScroll: true });
   }
@@ -1043,11 +1156,13 @@ function padMenu(input) {
     if (tap(3)) return inspect();
     if (tap(2)) return $({ swarm: "clash", clash: "trial", trial: "hunt", hunt: "swarm" }[mode.mode]).click();
     if (tap(4) || tap(5)) {
-      if (mode.mode === "trial") return $("dayTime").click();
+      if (mode.mode === "trial")
+        return mode.practice ? cycleTrack(mode, tap(4) ? -1 : 1) : $("dayTime").click();
       choose((mode.start + (tap(4) ? -1 : 1) + roster.length) % roster.length);
       $("faces").children[mode.start].focus({ preventScroll: true });
       return;
     }
+    if (mode.mode === "trial" && (tap(6) || tap(7))) return cycleTrack(mode, tap(6) ? -1 : 1);
     if (mode.mode === "hunt" && (tap(6) || tap(7))) return $(tap(6) ? "ward" : "elderwood").click();
     if (getMode() && (tap(6) || tap(7))) return $(tap(6) ? "prevRival" : "nextRival").click();
     return navigate(input, state, false);
@@ -1065,6 +1180,7 @@ function padMenu(input) {
   navigate(input, state, view === "forge");
 }
 function drawRun(dt, input = {}) {
+  if (dt && run.assisted) bodyAim(run, world.cam, input, innerHeight);
   if (dt) run.step(dt, input);
   inputs.pointer.sync();
   let ev = run.take();
@@ -1095,7 +1211,14 @@ function loop(now) {
     if (dirty || now - lastMenu > 1000 / 29.9) {
       if (!prefs.reduced) t += Math.min(0.118, Math.max(0, now - lastMenu) / 1000);
       if (!prefs.reduced || dirty)
-        world.title(t, mode.start, mode.mode === "swarm", mode.mode === "trial", mode.night, inGlade());
+        world.title(
+          t,
+          mode.practice === "blade" ? 3 : mode.start,
+          mode.mode === "swarm",
+          mode.mode === "trial" && mode.practice !== "blade",
+          mode.practice ? false : mode.night,
+          inGlade(),
+        );
       lastMenu = now;
       dirty = false;
     }
@@ -1122,6 +1245,7 @@ async function start() {
     "openings",
     "grappleAssist",
     "hookAssist",
+    "assisted",
     "ghost",
     "invertY",
   ])

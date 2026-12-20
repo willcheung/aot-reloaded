@@ -37,35 +37,7 @@ function titanAt(g, origin, dir) {
   }
   function body(unit) {
     if (!unit?.hp || gear.distanceToSquared(unit.heart) > (titanReach + unit.h) ** 2) return;
-    const { h, model } = unit;
-    segment(unit, unit.heart, unit.pivot, h * 0.113);
-    if (unit.normal) {
-      // The head bone sits at the jaw hinge. Street Titans have different
-      // head heights and can tip all the way back during a run. Track the
-      // crown and cheeks in bone space so a bob cannot hide the skull.
-      const { profile, scale } = model;
-      const width = profile.head;
-      const height = profile.joints[0];
-      const bone = model.bones.head.matrixWorld;
-      const jaw = height - width * 0.37;
-      a.set(0, (jaw - height * 0.36) * scale, -0.1 * width * scale).applyMatrix4(bone);
-      b.set(0, (jaw - height * 0.64) * scale, 0.1 * width * scale).applyMatrix4(bone);
-      segment(unit, a, b, width * scale * bone.getMaxScaleOnAxis());
-    } else segment(unit, unit.pivot, unit.face, h * 0.096);
-    a.setFromMatrixPosition(model.bones.hips.matrixWorld);
-    segment(unit, a, unit.heart, h * 0.104);
-    for (const side of model.sides) {
-      a.setFromMatrixPosition(side.thigh.matrixWorld);
-      b.setFromMatrixPosition(side.shin.matrixWorld);
-      segment(unit, a, b, h * 0.064);
-      a.setFromMatrixPosition(side.foot.matrixWorld);
-      segment(unit, a, b, h * 0.046);
-      a.setFromMatrixPosition(side.arm.matrixWorld);
-      b.setFromMatrixPosition(side.fore.matrixWorld);
-      segment(unit, a, b, h * 0.056);
-      a.setFromMatrixPosition(side.hand.matrixWorld);
-      segment(unit, a, b, h * 0.045);
-    }
+    bodySegments(unit, segment);
   }
   if (g.swarm && p.free && !p.zone && g.time >= g.swarm.manualUntil)
     for (const unit of g.swarm.units) body(unit);
@@ -106,4 +78,39 @@ export function aimHook(g, dx = 0, dy = 0, assisted = g.p.grappleAssist) {
   const direct = lens && (dx || dy ? castLine(district, origin, direction, p.pos) : p.sight);
   const anchor = direct || nearestAnchor(district, p.pos, gear, direction);
   return anchor ? { anchor } : null;
+}
+
+// Hover and hook collision use the same posed segments. A torso hit leaves the
+// choice to the approach, while a hit on an extremity is an explicit choice.
+export function bodySegments(unit, segment) {
+  const { h, model } = unit;
+  segment(unit, unit.heart, unit.pivot, h * 0.113);
+  if (unit.normal) {
+    // The head bone sits at the jaw hinge. Street Titans have different
+    // head heights and can tip all the way back during a run. Track the
+    // crown and cheeks in bone space so a bob cannot hide the skull.
+    const { profile, scale } = model;
+    const width = profile.head;
+    const height = profile.joints[0];
+    const bone = model.bones.head.matrixWorld;
+    const jaw = height - width * 0.37;
+    a.set(0, (jaw - height * 0.36) * scale, -0.1 * width * scale).applyMatrix4(bone);
+    b.set(0, (jaw - height * 0.64) * scale, 0.1 * width * scale).applyMatrix4(bone);
+    segment(unit, a, b, width * scale * bone.getMaxScaleOnAxis(), 5);
+  } else segment(unit, unit.pivot, unit.face, h * 0.096, 5);
+  a.setFromMatrixPosition(model.bones.hips.matrixWorld);
+  segment(unit, a, unit.heart, h * 0.104);
+  for (const side of model.sides) {
+    const leg = side.s > 0 ? 1 : 2;
+    a.setFromMatrixPosition(side.thigh.matrixWorld);
+    b.setFromMatrixPosition(side.shin.matrixWorld);
+    segment(unit, a, b, h * 0.064, leg);
+    a.setFromMatrixPosition(side.foot.matrixWorld);
+    segment(unit, a, b, h * 0.046, leg);
+    a.setFromMatrixPosition(side.arm.matrixWorld);
+    b.setFromMatrixPosition(side.fore.matrixWorld);
+    segment(unit, a, b, h * 0.056, leg + 2);
+    a.setFromMatrixPosition(side.hand.matrixWorld);
+    segment(unit, a, b, h * 0.045, leg + 2);
+  }
 }

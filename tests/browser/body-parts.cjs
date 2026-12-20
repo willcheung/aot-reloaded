@@ -8,7 +8,9 @@ async function targeting(browser, name) {
     pad = name === "pad";
   const { ctx, page, box, frame, click, status, done, shot } = await play(
     browser,
-    touch ? { width: 390, height: 844, touch: true } : { width: 1366, height: 768, low: false },
+    touch
+      ? { width: 390, height: 844, touch: true, assisted: false }
+      : { width: 1366, height: 768, low: false, assisted: false },
   );
   const { touch: down, release } = await fingersFor(ctx, page, box);
   const k = page.keyboard;

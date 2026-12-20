@@ -45,7 +45,7 @@ async function check(browser, { width, height, night = false, device = "mouse", 
     click,
     box,
     done,
-  } = await play(browser, { width, height, touch: phone });
+  } = await play(browser, { width, height, touch: phone, assisted: phone });
   const label = (id) => p.locator("#" + id).textContent();
   const key = p.keyboard;
   const lock = (want) =>

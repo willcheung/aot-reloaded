@@ -150,7 +150,26 @@ async function populate(site) {
 async function check(browser, localSite) {
   const a = await play(browser, { localSite, width: 1280, height: 800, reduce: true });
   const p = a.page;
+  const tickets = [];
+  const watch = (request) => {
+    if (request.url().includes("/api/scores") && request.method() === "POST") tickets.push(request.url());
+  };
+  p.on("request", watch);
+  await a.click("#trial");
+  for (const drill of ["air", "blade"]) {
+    await a.click("[data-course=" + drill + "]");
+    await a.click("#start");
+    await p.keyboard.down("Space");
+    await a.frame(40);
+    await p.keyboard.up("Space");
+    await p.keyboard.press("p");
+    await a.click("#quit");
+  }
+  assert.deepEqual(tickets, [], "practice must not allocate a score ticket");
+  await a.click('[data-course=""]');
   await trial(a);
+  p.off("request", watch);
+  assert.equal(tickets.length, 1, "the ranked race must still request exactly one ticket");
   await p.keyboard.type("!<>");
   assert.ok(await p.isDisabled("#saveScore"));
   await p.keyboard.type("parkour 88extra");

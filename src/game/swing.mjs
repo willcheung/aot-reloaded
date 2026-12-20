@@ -1,14 +1,14 @@
 import { V, clamp, decay, lerp, smooth } from "../shared.mjs";
 import { rigLine, drawLine } from "./cables.mjs";
 import { routeCable } from "../world/rope-guide.mjs";
-import { sideAnchor } from "../world/anchors.mjs";
+import { sideAnchor, clearShot } from "../world/anchors.mjs";
 import { topAt } from "../world/ward.mjs";
 
 import { breakLine } from "./traversal.mjs";
 
 // Line lifetime belongs to a physical anchor, independently for each hand.
 // Passing a ridge, stalling against a wall, or losing the surface ends the
-// pull. Another key press is the only way to spend gas on the next line.
+// pull. A forward primary reel may hand off once when clearing a ridge.
 const belt = new V();
 const axis = new V(),
   target = new V();
@@ -166,11 +166,61 @@ export function pinLine(g, input, canHook) {
   p.pinDown = !!input.pin;
 }
 
+// Transfer the loose side of the harness only when flying *past* a
+// purchase. A collapsed wall, broken tree, stall or snag is a real loss.
+function transfer(g, p, input) {
+  const { pin, vel, pos } = p;
+  if (
+    !g.assisted ||
+    !p.grappleAssist ||
+    !p.primaryPin ||
+    !input.hook ||
+    input.z < 0.45 ||
+    input.left ||
+    input.right ||
+    input.pin ||
+    p.ground ||
+    p.gas < 1 ||
+    p.jet ||
+    p.dash ||
+    p.stun ||
+    p.pass ||
+    p.swing ||
+    pin.line?.transferred ||
+    !pin.line?.catch ||
+    pin.line.stalled > 0.12 ||
+    vel.lengthSq() < 14 ** 2 ||
+    pos.y - p.floor < 1.3 ||
+    vel.y < -9
+  )
+    return false;
+  belt.copy(pos).y += 0.91;
+  if (belt.distanceToSquared(pin) > 4.5 ** 2 || (pin.tree && g.district.timber.has(pin.tree))) return false;
+  if (pin.building && topAt(g.district.block(pin.building), pin.x, pin.z) < pin.y - 0.18) return false;
+  const side = Math.abs(input.x) > 0.32 ? Math.sign(input.x) : p.roof[0] ? 1 : -1;
+  const next = sideAnchor(g.district, p, side);
+  if (
+    !next ||
+    (pin.tree && next.tree === pin.tree) ||
+    (pin.building && next.building === pin.building) ||
+    next.y < pos.y - 1 ||
+    !clearShot(g.district, belt, next)
+  )
+    return false;
+  const span = axis.subVectors(next, belt).length();
+  if (span < 8 || axis.dot(vel) < span * vel.length() * 0.64) return false;
+  // Start a physical hook flight without touching velocity or the gas
+  // budget. The existing clutch takes up the new slack after contact.
+  attachPin(g, next, true);
+  p.pin.line.transferred = true;
+  return true;
+}
+
 export function reelPin(g, p, input, dt, move) {
   const { vel, pos, pin } = p;
   p.hookTime += dt;
   if (!inTension(g, pin, dt)) {
-    breakLine(p);
+    if (!transfer(g, p, input)) breakLine(p);
     return;
   }
   const { line } = pin,

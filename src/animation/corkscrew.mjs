@@ -73,13 +73,30 @@ export function clearArc(p, district, seconds, margin) {
 // The facing sign is fixed on release. Reversing the stick can bend the
 // trajectory but cannot mirror the pose halfway through a turn.
 export function advanceCorkscrew(f, p, dt, district, steer) {
+  // A bank can wind into a turn around a taut harness. Wait for a
+  // deliberate lean, and require the stick to centre before another.
+  const bank = f.assisted && p.cable && Math.abs(steer) >= 0.42;
+  f.bankAge = bank ? (f.bankAge || 0) + dt : 0;
+  f.bankRest = Math.max(0, (f.bankRest || 0) - dt);
+  if (Math.abs(steer || 0) < 0.2 || p.ground) f.bankTaken = false;
   if (!f.cork) {
+    const held =
+      bank &&
+      f.bankAge >= 0.085 &&
+      !f.bankTaken &&
+      !f.bankRest &&
+      p.dist > 9 &&
+      !p.ready &&
+      !p.queue &&
+      !p.assist &&
+      !p.grip;
+    const free =
+      !p.cable &&
+      f.releaseAge <= (f.assisted ? 0.22 : 0.12) &&
+      Math.abs(steer) >= (f.assisted ? 0.42 : 0.76) &&
+      f.releaseDrive >= (f.assisted ? 0.36 : 0.5);
     if (
-      // Key-up and steering may arrive in different display frames.
-      // Allow a short handoff, then leave later steering in a glide.
-      f.releaseAge > 0.12 ||
-      !(Math.abs(steer) >= 0.76) ||
-      f.releaseDrive < 0.5 ||
+      (!free && !held) ||
       f.weight < 0.88 ||
       f.action ||
       p.pass ||
@@ -92,26 +109,39 @@ export function advanceCorkscrew(f, p, dt, district, steer) {
       p.stun ||
       p.ground ||
       p.land ||
-      p.cable ||
-      p.vel.y < -3 ||
-      p.vel.lengthSq() < 23 ** 2 ||
+      p.vel.y < (held ? -6 : -3) ||
+      p.vel.lengthSq() < (f.assisted ? 18.5 : 23) ** 2 ||
       p.pos.y - p.floor < 2.85
     )
       return;
-    const duration = 0.84 - 0.12 * smooth((p.vel.length() - 23) / 28);
+    const duration = held
+      ? 0.71 - 0.1 * smooth((p.vel.length() - 18) / 24)
+      : 0.84 - 0.12 * smooth((p.vel.length() - 23) / 28);
     if (!clearArc(p, district, duration, 1.6)) return;
-    f.cork = { side: Math.sign(steer), duration, age: 0 };
+    f.cork = { side: Math.sign(steer), duration, age: 0, line: held ? p.cable : null };
+    f.bankTaken = true;
+    f.bankRest = 1.04;
   }
   const c = f.cork;
   c.age += dt;
   if (c.age >= c.duration || (c.stop != null && c.age >= c.stop + c.brake)) {
+    if (c.stop == null) f.turns = (f.turns || 0) + 1;
     f.cork = null;
     return;
   }
   const near = p.vel.y < 0 && p.pos.y - p.floor < 1.9 - 0.22 * p.vel.y;
   if (
     c.stop == null &&
-    (p.pass || p.swing || p.kick || p.plunge || p.stun || p.dash || p.cable || p.land || near)
+    (p.pass ||
+      p.swing ||
+      p.kick ||
+      p.plunge ||
+      p.stun ||
+      p.dash ||
+      (p.cable && p.cable !== c.line) ||
+      p.land ||
+      near ||
+      (c.line && p.dist < 5.8))
   ) {
     c.stop = c.age;
     c.brake = Math.min(c.duration - c.age, p.pass ? 0.14 : p.land || near ? 0.2 : 0.26);

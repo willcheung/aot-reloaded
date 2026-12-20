@@ -10,6 +10,7 @@ import { sweepTime } from "../../src/game/nape.mjs";
 import { approachInput, huntInput } from "../helpers/hunt-input.mjs";
 import { guidedPoint } from "../../src/game/zones.mjs";
 const swarm = process.argv.includes("--swarm");
+const assisted = process.argv.includes("--assisted");
 const unguarded = process.argv.includes("--no-dodge");
 // At 45 Hz, a Jaw-first run without dodges ends with a Colossal
 // knockback beside a chimney. At 30 Hz it reaches the opposite gable.
@@ -33,7 +34,7 @@ for (const { rate, aspect } of views) {
     for (let night of [true, false])
       for (let dir of [0, -1, 1]) {
         if (rate === 45 && (roster[start].id !== "jaw" || night || dir !== 0)) continue;
-        const g = new Run({ start, night, mode: swarm ? "swarm" : "hunt" }),
+        const g = new Run({ start, night, assisted, mode: swarm ? "swarm" : "hunt" }),
           p = g.p;
         let cam = new PerspectiveCamera(60, aspect, 0.065, 800),
           rig = cameraRig(cam),
@@ -62,18 +63,17 @@ for (const { rate, aspect } of views) {
           let dodge = imminent && p.cd === 0 && !p.ready && !p.pass && p.invuln < 0.07;
           if (g.stones.some((s) => s.age > s.duration - 0.2) && !p.ready && p.cd === 0) dodge = true;
           const approach = swarm && approachInput(g, dir);
-          g.step(
-            1 / rate,
-            swarm
-              ? {
-                  ...approach,
-                  strike: p.ready && (p.precision || p.contact > 0.113),
-                  dash: (dodge || approach.dash) && !unguarded,
-                }
-              : // Take the double cut under time pressure after spending
-                // the two extra approaches on the heavy bosses' knees.
-                huntInput(g, dir, !unguarded, !unguarded && night && g.remaining < 10),
-          );
+          const commands = swarm
+            ? {
+                ...approach,
+                strike: p.ready && (p.precision || p.contact > 0.113),
+                dash: (dodge || approach.dash) && !unguarded,
+              }
+            : // Take the double cut under time pressure after spending
+              // the two extra approaches on the heavy bosses' knees.
+              huntInput(g, dir, !unguarded, !unguarded && night && g.remaining < 10);
+          if (assisted) commands.part = 0;
+          g.step(1 / rate, commands);
           rig.update(g);
           let anchor = p.pos.clone().add(new V(0, 1, 0));
           let h = anchor.clone().project(cam);

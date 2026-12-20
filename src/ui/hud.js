@@ -1,4 +1,5 @@
 import { turnNeedle, aimGuide } from "./sightline.mjs";
+import { coach } from "./school.js";
 import { timeLeft } from "../game/openings.mjs";
 import { canRefuel } from "../game/supply.mjs";
 import { sat } from "../shared.mjs";
@@ -95,7 +96,9 @@ function partPanel(g, touch, pad, defense) {
   button.classList.toggle("resting", down);
   button.classList.toggle("blocking", !zone && (sealed || hand));
   button.disabled = !!p.pass || down;
-  $("partKey").hidden = touch;
+  const auto = g.assisted && p.aim?.source !== "manual";
+  button.classList.toggle("automatic", auto);
+  $("partKey").hidden = touch || auto;
   write("partKey", pad ? (swarm ? "View" : "← →") : "T");
   if (button.dataset.zone !== String(zone)) {
     button.dataset.zone = zone;
@@ -133,6 +136,20 @@ function partPanel(g, touch, pad, defense) {
   } else if (defense) {
     status = defense === "speed" ? "Moving" : "Tucked";
   }
+  if (auto && !down && !lock) {
+    if (zone) {
+      const intent = p.aim?.source === "combo" ? "Weak leg" : action.split(" · ")[0];
+      const hover = p.aim?.over && !p.cable && p.grappleAssist;
+      action = p.ready
+        ? intent + " · Strike"
+        : hover
+          ? p.aim.reachable
+            ? "Space · " + intent
+            : "Close in"
+          : intent;
+    } else if (!defense) action = touch || pad ? "Auto aim" : p.free ? "Aim to switch" : "Hover to aim";
+    else if (hand || sealed) action = hand ? "Aim for arm" : "Aim for leg";
+  }
   write("partLabel", parts[zone]);
   write("partBars", status);
   write("partAction", action);
@@ -146,6 +163,7 @@ function mark(g, cam, needle, ready = g.p.ready, hints = false, defense = "") {
   let outside = Math.abs(point.x) > 0.93 || Math.abs(point.y) > 0.84 || point.z > 1 || point.z < 0;
   let visible =
     ready ||
+    (g.assisted && p.aim?.over) ||
     p.zone ||
     downed(e) ||
     ((p.dist > 10 || defense) && Math.abs(p.angle) > 1.41 && p.cable !== "roof");
@@ -252,6 +270,7 @@ export function HUD() {
   function reset(g, isTouch) {
     touch = isTouch;
     lastEnemy = padKnown = null;
+    $("objective").classList.remove("learned");
     until = 0;
     $("modeHints").hidden = !!g.you;
     $("assistHint").hidden = !!g.trial;
@@ -370,11 +389,12 @@ export function HUD() {
     $("tStrike").classList.remove("ready");
     $("tStrike").classList.toggle("gold", !!timely);
     for (const k of events) {
-      if (k.type === "rewind") popup(g, "Gate reset", "+1.5 s", 0.76);
+      if (k.type === "rewind") popup(g, "Gate reset", g.practice ? "Try again" : "+1.5 s", 0.76);
       if (k.type === "sling" && k.number % 5 === 0) popup(g, "×" + k.number + " chain", null, 0.57);
       if (k.type === "feather") popup(g, "Tailwind", k.number + " / " + featherCount, 0.55);
     }
     $("toast").hidden = g.total >= until;
+    if (g.practice) coach(g, touch, pad, write);
   }
   function draw(g, cam, events, hints, usingPad) {
     const { p, e, you } = g;
@@ -459,9 +479,11 @@ export function HUD() {
                   : "Nape strike",
           you
             ? k.number + " damage"
-            : k.data?.follow
-              ? "+" + (k.number - k.data.follow.points) + " cut  ·  +" + k.data.follow.points + " follow-up"
-              : "+" + k.number + " pts",
+            : k.data?.style
+              ? k.data.style.label + "  ·  +" + k.number + " pts"
+              : k.data?.follow
+                ? "+" + (k.number - k.data.follow.points) + " cut  ·  +" + k.data.follow.points + " follow-up"
+                : "+" + k.number + " pts",
           final ? (g.swarm?.alive ? 0.91 : 1.71) : 0.74,
         );
       } else if (k.type === "wound")
@@ -486,7 +508,7 @@ export function HUD() {
       else if (k.type === "gust" && k.data.count > 1)
         popup(g, "Cyclone", k.data.count + " interrupted", 0.85);
       else if (k.type === "relay") popup(g, "Crosscut", "Second target", 0.8);
-      else if (k.type === "evade") popup(g, "Perfect dodge", null, 0.83);
+      else if (k.type === "evade") popup(g, "Perfect dodge", k.number ? "+" + k.number + " pts" : null, 0.83);
       else if (k.type === "counter")
         popup(g, k.id === "stone" ? "Boulder shattered" : "Parry", "+" + k.number + " pts", 0.83);
       else if (k.type === "block") popup(g, "Guard", null, 0.47);
@@ -502,7 +524,12 @@ export function HUD() {
       else if (k.type === "deflect")
         popup(g, "Blocked", braced(e) ? "Cut a leg" : "Wait for blue or use Cyclone", 0.83);
       else if (k.type === "disarm")
-        popup(g, "Guard broken", k.number ? parts[k.number] + " disabled" : "Cyclone", 0.91);
+        popup(
+          g,
+          "Guard broken",
+          k.number ? parts[k.number] + " disabled" + (k.data?.bonus ? "  +" + k.data.bonus : "") : "Cyclone",
+          0.91,
+        );
       else if (k.type === "empty")
         popup(
           g,
@@ -691,10 +718,15 @@ export function HUD() {
                   : "Tracking",
       );
       mark(g, cam, needle, p.ready && !keepDodge, hints, defense);
+      const automatic = g.assisted && p.aim?.source !== "manual";
       if (p.pass || counter || armed || warnDodge) {
         cue = "";
       } else if (lock && !p.pass && !p.stun) {
         cue = "Recovering  ·  Switch part";
+      } else if (automatic && !p.zone && (defense === "hand" || defense === "stance") && !p.stun) {
+        const part = defense === "hand" ? "Guarding arm" : "Weak leg";
+        cue = p.cable === "titan" ? "Nape covered" : (touch ? "Hook" : pad ? "RT" : "Space") + "  ·  " + part;
+        color = "guarded";
       } else if (!p.zone && defense === "stance" && !p.stun) {
         cue = touch ? "Tap Nape  ·  Target leg" : (pad ? "→" : "T") + "  ·  Target leg to topple";
         color = "guarded";
@@ -719,12 +751,17 @@ export function HUD() {
             : moves[p.queue.index].name + "  ·  Reeling in";
       } else if (p.ready) {
         color = "on";
-        cue = (touch ? "Strike" : pad ? "X  ·  Strike" : "Click  ·  Strike") + (p.precision ? "  ✦" : "");
+        const strike = g.assisted && p.zone ? parts[p.zone] : "Strike";
+        cue =
+          (touch ? "Strike" : pad ? "X" : "Click") +
+          (touch && strike === "Strike" ? "" : "  ·  " + strike) +
+          (p.precision ? "  ✦" : "");
       } else if (!p.gas) {
         cue = "Out of gas";
         color = "hot";
       } else if (
         hints &&
+        !automatic &&
         !p.zone &&
         left &&
         g.opening.part === "arm" &&
@@ -758,11 +795,13 @@ export function HUD() {
         cue = "";
       } else if (!p.grip && !p.stun && e.hp > 0 && hints && !p.swing) {
         if (p.cable === "titan") {
-          if (!g.hits && !g.partHits) cue = "Wait for blue";
+          if (!g.hits && !g.partHits && !p.flightState?.cork && !p.flightState?.rollAngle)
+            cue = "Wait for blue";
         } else if (!p.cable && g.total > 0.38) {
           const trigger = touch ? "Hook" : pad ? "RT" : "Space";
           const first = g.hits + g.partHits < 2;
           if (line === "release") cue = "Release " + trigger + " to hook again";
+          else if (automatic && p.aim?.over && p.zone && p.grappleAssist) cue = "";
           else if (!p.grappleAssist) {
             if (shot === "surface") cue = trigger + "  ·  Swing";
             else if (!g.hits) cue = g.forest ? "Aim at a trunk" : "Aim at a roof or wall";
@@ -815,6 +854,7 @@ export function HUD() {
         cue = touch ? "Move in and punch" : pad ? "Move in and press X" : "Hold W to close in  ·  J to punch";
       $("tHook").classList.toggle("ready", !you.special && you.stamina >= 26);
     }
+    if (g.practice) coach(g, touch, pad, write);
     $("cue").hidden = !cue;
     if (cue) {
       write("cue", cue);

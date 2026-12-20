@@ -444,13 +444,16 @@ export function cameraRig(cam) {
     anchor.y += 1.05 - (p.slide || 0) * 0.36;
     // The line is released at knee height. Pan up the collapsing body
     // before the next hook, without snapping across its moving shoulders.
-    const point = p.zone
+    // Hover is a preview. Panning toward each passing limb feeds camera
+    // movement back into the mouse hit test and can dislodge a steady aim.
+    const part = p.zone && (p.aim?.source !== "aim" || p.hooked || p.ready || p.pass || p.cable === "titan");
+    const point = part
       ? p.zonePoint
       : e?.fall?.temporary
         ? e.heart.clone().lerp(e.nape, smooth((e.fall.age - 0.13) / 0.53))
         : e?.nape;
     const aim = e
-      ? p.zone || e.fall
+      ? part || e.fall
         ? point.clone()
         : e.pivot.clone().lerp(e.nape, 0.34)
       : anchor.clone().add(g.trial.reach);

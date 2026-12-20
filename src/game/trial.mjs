@@ -85,7 +85,7 @@ function recover(g) {
   t.ready = t.hit = false;
   t.last = -5;
   if (t.started) {
-    t.clock += 1.5;
+    if (!g.practice) t.clock += 1.5;
     t.resets++;
     g.emit("rewind", p.pos);
   }

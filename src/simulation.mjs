@@ -1,5 +1,6 @@
 // World units are metres. Fixed substeps keep presses, contacts and the
 // time-slowing strike window consistent over different rendering frame rates.
+import { makeStyle, groundStyle, trackStyle, finishStyle } from "./game/style.mjs";
 import { takeFollowUp } from "./game/openings.mjs";
 import { respond } from "./animation/reaction.mjs";
 import { registerCut, napeSurface, bladeStop, bladeTime } from "./game/blade.mjs";
@@ -10,6 +11,8 @@ import { aimHook } from "./game/grapple.mjs";
 import { attachPin } from "./game/swing.mjs";
 import { breakLine } from "./game/traversal.mjs";
 import { selectPart } from "./game/zones.mjs";
+import { assistTarget } from "./game/targeting.mjs";
+import { makePractice, lessonContact, practiceFlight, practiceStep } from "./game/training.mjs";
 import { openHunt } from "./animation/stances.mjs";
 import { clamp } from "./shared.mjs";
 import { roster } from "./characters/blueprints.mjs";
@@ -70,6 +73,7 @@ function fireHook(g, input) {
     return;
   }
   const shot =
+    (g.assisted && p.grappleAssist && input.hover?.reachable && input.hover.unit === g.e && { titan: g.e }) ||
     (p.grappleAssist && !input.dx && !input.dy && !input.cycle && !input.look && p.preview) ||
     aimHook(g, input.dx, input.dy);
   breakLine(p);
@@ -90,10 +94,22 @@ export class Run {
     intro = false,
     splits = null,
     forest = false,
+    assisted = false,
+    practice = "",
   } = {}) {
+    this.practice = makePractice(practice);
+    if (this.practice) {
+      mode = practice === "air" ? "trial" : "hunt";
+      start = 3;
+      forest = false;
+      night = false;
+      splits = null;
+      assisted = true;
+    }
     this.start = start;
     this.rival = rival;
     this.mode = mode;
+    this.assisted = assisted && (mode === "hunt" || mode === "swarm");
     this.forest = mode === "hunt" && forest;
     this.district =
       mode === "trial" ? null : this.forest ? new Woodland(glade) : new District(mode === "clash");
@@ -114,6 +130,7 @@ export class Run {
     this.result = "";
     this.defeated = 0;
     this.score = 0;
+    this.style = makeStyle();
     this.streak = 0;
     this.combo = 0;
     this.bestCombo = 0;
@@ -128,12 +145,22 @@ export class Run {
     this.swings = 0;
     this.arrival = mode === "clash" && intro ? 0 : -1;
     if (mode === "clash") setupClash(this);
-    else if (mode === "trial") setupTrial(this, splits);
-    else if (mode === "swarm") setupSwarm(this);
+    else if (mode === "trial") {
+      setupTrial(this, splits);
+      this.trial.practice = !!this.practice;
+    } else if (mode === "swarm") setupSwarm(this);
     else this.spawn(intro);
     if (!this.you) placeCanister(this);
   }
   emit(type, point, number = 0, id = "", data = null) {
+    if (this.practice) lessonContact(this, type);
+    if (type === "hurt" || type === "wave") groundStyle(this.style);
+    if (type === "disarm" && number && !this.practice) {
+      // Only a blade that actually knocked a guarding hand away qualifies.
+      this.style.points += 150;
+      this.score += 150;
+      data = { ...data, bonus: 150 };
+    }
     if (
       this.opening &&
       (type === "guard" ||
@@ -231,9 +258,10 @@ export class Run {
     if (perfect) this.precise++;
     let gain = 200 + Math.floor(Math.min(speed, 40) * 4) + (perfect ? 175 : 0) + Math.min(this.combo, 9) * 25;
     bladeStop(this, e.hp ? 8 : 12);
+    const style = e.hp ? null : finishStyle(this, perfect);
     if (!e.hp) {
       this.next = 2.27;
-      gain += 350;
+      gain += 350 + (style?.points || 0);
     }
     if (follow) gain += follow.points;
     this.score += gain;
@@ -242,6 +270,7 @@ export class Run {
       speed,
       cut,
       follow,
+      style,
     });
     if (this.swarm) rewardCut(this, perfect);
     return true;
@@ -264,7 +293,28 @@ export class Run {
     if (input.sideStart) this.p.sideKeys &= ~input.sideStart;
     if (!this.down && input.look) this.toggleLook();
     if (!this.down && this.swarm && !this.swarm.shift && !this.swarm.failure) {
-      target(this, input);
+      const p = this.p,
+        stamp = input.cursor?.stamp;
+      const canSwitch = !(
+        input.cycle ||
+        input.part ||
+        input.skill ||
+        p.pass ||
+        p.hooked ||
+        p.cable ||
+        p.grip ||
+        p.ready ||
+        p.stun ||
+        this.next ||
+        this.swarm.interlude
+      );
+      // Swarm pans when a different opponent is selected. Do not let
+      // the moving background pick another one under a resting cursor.
+      const pointed = this.assisted && canSwitch && stamp !== p.pointed && input.hover?.unit;
+      if (pointed?.hp && this.swarm.units.includes(pointed)) {
+        if (pointed !== this.e) select(this, pointed);
+      } else target(this, input);
+      p.pointed = stamp;
       if (input.shift) startShift(this);
     }
     if (!this.you && !this.trial && !this.swarm?.failure) {
@@ -283,6 +333,7 @@ export class Run {
         input.skill = 0;
       }
       selectPart(this, input);
+      if (this.assisted) assistTarget(this, input, dt);
     }
     // Subtracting two browser timestamps can turn 2 ticks into
     // 2.00000000001. A spurious third integration changes the grip,
@@ -307,10 +358,12 @@ export class Run {
         continue;
       }
       if (this.trial) {
-        this.time += slice;
-        beginTrialStep(this, input, slice);
-        fly(this, input, slice);
-        endTrialStep(this, slice);
+        const step = this.practice ? practiceStep(this, slice) : slice;
+        this.time += step;
+        beginTrialStep(this, input, step);
+        fly(this, input, step);
+        endTrialStep(this, step);
+        if (this.practice) practiceFlight(this, step, input);
         input.strike = input.dash = input.jump = input.rewind = false;
         continue;
       }
@@ -397,6 +450,7 @@ export class Run {
         }
         if (input.strike) this.swings++;
         fly(this, input, q);
+        trackStyle(this);
         if (this.next) {
           this.next -= q;
           if (this.next <= 0) {
@@ -405,7 +459,7 @@ export class Run {
             else if (this.swarm) {
               finishTransfer(this);
               if (this.swarm.interlude) break;
-            } else if (this.defeated === roster.length) this.end("won");
+            } else if (this.practice || this.defeated === roster.length) this.end("won");
             else this.spawn();
           }
         }

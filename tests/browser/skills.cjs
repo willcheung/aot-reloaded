@@ -356,7 +356,11 @@ async function check(b, width, height, device) {
 // Play the default camera from a fresh profile. The two starter actions
 // must work without touching the stick, a special or the guide.
 async function firstCut(browser, mode) {
-  const { page, click, frame, done, status, waitOpening } = await play(browser, { width: 1120, height: 686 });
+  const { page, click, frame, done, status, waitOpening } = await play(browser, {
+    width: 1120,
+    height: 686,
+    assisted: false,
+  });
   const key = page.keyboard;
   try {
     if (mode === "hunt") await click("#hunt");

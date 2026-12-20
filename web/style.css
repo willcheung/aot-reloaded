@@ -1329,8 +1329,8 @@ kbd {
     padding-block: 0.7em;
     gap: 0.55em;
   }
-  #options button {
-    min-height: 2.56em;
+  .window #options button {
+    min-height: 2.15em;
   }
 }
 @media (max-height: 568px) and (min-aspect-ratio: 1/1) {
@@ -2993,8 +2993,8 @@ body.touch:not(.controller) #skills :is([data-state="cooling"], [data-state="emp
   gap: 0.72em;
 }
 #guide dl {
-  margin: 1em 0;
-  gap: 0.39em 1em;
+  margin: 0.72em 0;
+  gap: 0.32em 1em;
 }
 @media (max-height: 700px) {
   .window:has(#guide:not([hidden])) {
@@ -3108,6 +3108,51 @@ body.touch:not(.controller) #skills :is([data-state="cooling"], [data-state="emp
 }
 
 /* Flight trial */
+#tracks {
+  display: grid;
+  grid-template-columns: 0.76fr 1.1fr 1.24fr;
+  border: 1px solid #f0d8a467;
+  margin: -0.12em 0 0.44em;
+  background: #11161dd1;
+}
+#tracks button {
+  color: #e7e1d4;
+  font-weight: 700;
+  letter-spacing: 0.074em;
+  padding: 0.68em 0.3em;
+  text-transform: uppercase;
+}
+#tracks button + button {
+  border-left: 1px solid #f0d8a443;
+}
+#tracks button:hover {
+  background: #ffdb931a;
+}
+#tracks button[aria-pressed="true"] {
+  background: #efd08e;
+  color: #221a0f;
+}
+#syllabus {
+  padding: 0.35em 0;
+  color: var(--gold);
+  text-align: center;
+  white-space: pre-wrap;
+  font-size: 0.9em;
+}
+.report {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.5em;
+  text-align: left;
+  margin: 0.65em 0;
+}
+#objective.learned,
+.report .learned {
+  color: #86ebdb;
+}
+#options #pilotMode:disabled {
+  opacity: 0.6;
+}
 #feathers:not(:empty) {
   display: block;
   color: var(--gold);

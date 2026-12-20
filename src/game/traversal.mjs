@@ -41,6 +41,7 @@ const walls = [
 // Flight is still governed by the same capsule, gas tank and impact solver.
 // These controls give the scout a way to trade height for speed and back.
 export function resetTraversal(p) {
+  p.rollOut = 0;
   p.edge = p.ignition = p.kick = p.climbing = p.diving = p.slide = p.skate = 0;
   p.jet = p.plunge = p.crouch = p.pinDown = false;
   p.springSide = p.bankSide = 1;
@@ -133,7 +134,21 @@ export function takeOff(g, input, dt) {
   p.plunge = down && !p.ground;
   if (down && p.ground && !p.crouch) startSlide(g, p, 0, p.pos);
   p.crouch = down;
-  p.skate = down && p.ground ? max(0, p.skate - dt) : 0;
+  // An assisted landing only carries while the player keeps pushing
+  // forward. Reversing, jumping or reeling cuts it short immediately.
+  p.rollOut =
+    g.assisted &&
+    !blocked &&
+    input.z > 0.35 &&
+    !input.hook &&
+    !input.rise &&
+    !input.left &&
+    !input.right &&
+    !input.pin &&
+    !input.jump
+      ? Math.max(0, (p.rollOut || 0) - dt)
+      : 0;
+  p.skate = (down || p.rollOut) && p.ground ? max(0, p.skate - dt) : 0;
   if (p.skate && hypot(p.vel.x, p.vel.z) < 3.1) p.skate = 0;
 }
 export function startSlide(g, p, drop, where) {

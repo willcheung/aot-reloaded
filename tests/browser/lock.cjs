@@ -9,7 +9,13 @@ async function captured(p, value) {
 }
 
 async function lookOptions(browser) {
-  const { page: p, ready, click, frame, done } = await play(browser, { width: 1280, height: 720 });
+  const {
+    page: p,
+    ready,
+    click,
+    frame,
+    done,
+  } = await play(browser, { width: 1280, height: 720, assisted: false });
   await click("#trial");
   // Compare the same look impulse with two sensitivities. The visible gate
   // indicator replaces a gate that is outside the camera frustum.
@@ -114,7 +120,7 @@ async function hybrid(browser) {
     status,
     done,
     box,
-  } = await play(browser, { width: 1024, height: 768, touch: true });
+  } = await play(browser, { width: 1024, height: 768, touch: true, assisted: false });
   await click("#hunt");
   await p.mouse.click(...(await box("#start")));
   await frame();
@@ -133,7 +139,16 @@ async function hybrid(browser) {
   console.log("HYBRID · a mouse and a touch launch choose their own camera and controls");
 }
 async function test(browser) {
-  const { page: p, click, frame, status, done, ready, waitCue, waitOpening } = await play(browser);
+  const {
+    page: p,
+    click,
+    frame,
+    status,
+    done,
+    ready,
+    waitCue,
+    waitOpening,
+  } = await play(browser, { assisted: false });
   const key = p.keyboard;
   if (process.env.VERBOSE) {
     p.on("console", (m) => console.log(m.text().slice(0, 140)));

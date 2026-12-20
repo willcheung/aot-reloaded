@@ -48,7 +48,7 @@ async function check(browser, width, height) {
     frame,
     done,
     waitOpening,
-  } = await play(browser, { width, height, touch: true });
+  } = await play(browser, { width, height, touch: true, assisted: false });
   const { touch, release, move } = await fingersFor(ctx, p, box);
   for (const id of ["#settings", "#learn"]) {
     await click(id);

@@ -8,8 +8,8 @@
 
 ### Your first hunt
 
-1. Choose **Scout hunt → Elderwood** and leave Attack selected. Aim for the gold ring on the Titan and hold **Space** to reel in. Steer with **A** or **D**. Let the camera follow or move the mouse to look around.
-2. Swing past the shoulder. Click or press **J** when the nape cue turns **blue**. A star marks the best scoring moment. Watch the hand reaching behind the neck. Dodge the backhand with **Shift** or press **T** to target that arm and strike it on blue.
+1. Choose **Scout hunt → Elderwood** and leave Attack selected. Hold **Space** when the ring turns gold. Steer with **A** or **D**. Use the pointer to select a body part, or leave the mouse alone for automatic targeting.
+2. Swing past the shoulder. Click or press **J** on **blue**. A star marks the best scoring moment. A hand over the neck becomes the next target. Cut it on blue or press **Shift** to dodge the backhand.
 3. Try a counter in **Scout hunt → Vesper Ward → Beast**. Stay on the starting roof. Wait for the boulder to leave his hand, then click or press **J** on **gold**. Break the stone for 150 points. Press **2** to follow with Crosscut.
 
 Gold also works against some frontal swipes. A red **Dodge** prompt means press **Shift**. Attacks such as Colossal’s steam cannot be parried. Each location and lighting choice has its own best score.
@@ -22,13 +22,21 @@ In **Scout hunt** and **Swarm**, aim before you fire. With **Grapple assist** on
 
 Tap **C** to jump, then hold **E** for one right-hand swing or **Q** for one on the left. Let go early to coast, then press again to keep moving. Each hand gets one anchor per press. Passing the anchor, losing tension or breaking the roof releases the cable. Without another line, gravity brings you down.
 
-**Turn between anchors.** As you let go of a fast swing, steer hard left or right to flip around the belt. Try jumping with **W** held, catching the left line with **Q**, then pressing **D** as you release **Q**. Catch the right line with **E**. The Scout keeps gliding if the turn would hit a roof or tree. You can hook again or dodge mid-turn.
+**Turn on a fast line.** Hold **Space** and bank with **A** or **D** when there is room above the ground. One lean gives you one corkscrew. Centre, then lean again for another. Press **Shift** to dodge. Releasing the grapple lets momentum carry you. For a manual turn, steer hard sideways as you release a **Q** or **E** swing. The Scout skips the spin if a roof or tree is in the way.
+
+**Carry your speed.** In Assisted, keep holding forward and Space as you pass a roof or tree. The spare hook can catch one more clear anchor ahead. A missed shot, broken anchor or stall ends the line. A fast forward landing can lead into a short slide. Release forward to stop the slide.
 
 For a precise line, turn off **Grapple assist** in Pause or tap **G**. Hold **Space** on a solid cyan diamond to catch that exact roof, wall or tree. Space now ignores Titans and nearby anchors. The switch affects your next shot, and the browser remembers it between runs. Tap **G** again to bring back Titan grapples. With the cursor free, you can click either switch in the bottom right. **Q** and **E** still swing left and right.
 
 In Elderwood, thick trunks can intercept a boulder and catch a falling Titan. The giant trees stay standing.
 
 ## Flight trial
+
+Choose **Air drills** to learn the hook, corkscrew, dodge, gold boost and glide. The first boost gets extra focus time. **R** resets you at the last gate without a penalty. Keep your completed moves and fly through another gate to finish.
+
+Choose **Blade drills** to practice against Armored. Hold the line and strike on blue. The report tracks your nape hit, guard break, knockdown and finish. Getting hit still interrupts your approach, but your health stops at one.
+
+Both drills use assistance and a finite tank. They skip the leaderboard, personal records and ghosts. Select **Race** for the timed course.
 
 ![The timed course through Elderwood](images/flight.jpg)
 
@@ -54,7 +62,7 @@ On the next attempt, the violet scout flies your fastest route. The ghost fades 
 | Shift | Dash | Dodge |
 | 1 / 2 / 3 | Vault, Crosscut, Cyclone | War Hammer creation shortcuts |
 | F | Toggle free look. Use the mouse or arrows to look. | |
-| T | Cycle body parts. In Scout hunt the wheel also cycles parts. | |
+| T | Optional body part override. In Hunt the wheel also cycles parts. | |
 | R | Return to nape in Scout hunt. Switch Titans in Swarm with R or the wheel. | Open the Forge for War Hammer. |
 | V | Use the charged War Hammer shift in Swarm. | |
 | Esc or P | Pause or resume | Pause or resume |
@@ -67,7 +75,9 @@ Use **View** to cycle body parts in both scout modes. In Scout hunt, D-pad left 
 
 ## Camera and sound
 
-Free look starts with mouse and keyboard in Swarm, Scout hunt and Flight trial. **F** switches between free look and tracking. You can also switch **Free look** in Pause. **Grapple assist** chooses what the line catches. **Grapple camera** controls framing after it connects. With **Settings → Grapple camera → Assist**, a hands-off swing frames the target. Moving the mouse after the cable catches gives you control for the rest of that grapple. Tracking still requires a clear shot within reach. In Flight trial, assistance returns after you leave the mouse still for a moment. Choose **Manual** to turn off that help. Touch and controller play start in tracking. Duels always frame both fighters.
+Scout hunt and Swarm start with the cursor free in **Assisted**. **F** switches between tracking and free look. In free look the reticle aims at a moving body part. **Settings → Scout controls → Manual** restores manual part selection and release turns. Desktop Manual mode and the timed race start in free look. Turning off grapple assistance or the assisted camera also starts desktop combat in free look.
+
+**Grapple assist** chooses what the line catches. **Grapple camera** frames a hands-off swing in free look. Move the mouse to take over the camera for the rest of the grapple. In Flight trial, assistance returns when the mouse rests. Touch and controller play start in tracking. Duels always frame both fighters.
 
 Under **Settings**, **Look speed** changes the sensitivity of the mouse, right stick and touch swipes in 25% steps from 50% to 150%. **Invert Y** reverses vertical look. The arrow keys keep their usual direction.
 
@@ -100,7 +110,9 @@ A warning bar shows when a Titan is about to attack. Dash just before it fills. 
 
 ### Target a body part
 
-**T selects a target. Click or press J on blue to cut it.** You can keep holding the grapple. The highlighted figure below the HP bars shows the target from behind. Left and right belong to the Titan. Filled diamonds count the hits still needed on that side. When the part gives way, the hook returns to the nape. A countdown shows how long the part needs to recover. In Scout hunt you can also use the wheel to cycle and **R** to return to the nape early.
+**Hover over a limb or the face, then click or press J on blue.** In Assisted, gold shows the selected area. Hold the grapple to close on it. Keep the pointer still and the camera can follow the pass without switching limbs. If you leave the choice to your Scout, the approach height and the Titan’s pose determine the target. An exposed back favors the nape.
+
+**T** is an optional override. In Scout hunt you can also cycle with the wheel or return to the nape with **R**. The figure below the health bars shows the Titan from behind. Left and right belong to the Titan. Diamonds count the remaining hits and a countdown shows when a disabled part recovers.
 
 | Target | Hits | Effect |
 | --- | --- | --- |
@@ -109,17 +121,19 @@ A warning bar shows when a Titan is about to attack. Dash just before it fills. 
 | Face | 1 | Briefly daze the Titan and interrupt its attack. |
 | Nape | 1 HP per connected cut | Only these cuts reduce HP. Get behind the target and wait for a clear path. A covering hand blocks the cut. |
 
-**[Break Armored’s guard](https://aot-reloaded.vibecodingdad.com/#guard-break).** Hold **Space** and click on blue. When the hand covers the nape, press **T** to select that arm. Cut it, then press **T** again to select the leg on that side. A single leg hit while the arm is disabled drops the Titan onto its shoulder and adds 0.65 seconds to the follow-up window. You can also take the open nape immediately.
+**[Break Armored’s guard](https://aot-reloaded.vibecodingdad.com/#guard-break).** Hold the grapple and click on blue each time. Assisted picks the covering hand and then the knee on that side. Cutting the knee while the arm is disabled drops the Titan onto its shoulder and adds 0.65 seconds to the follow-up. In Manual, tap **T** to select the guard and again after breaking it.
 
 In Hunt, disabling the left arm prevents Attack’s swipe, Beast’s throw or War Hammer’s weapon attack. Watch for kicks, charges, pounces and steam from the other bosses.
 
 **Moving or tucked.** Wounded bosses can pull the neck out of reach during a sprint or windup. Steer close behind the spine or wait for the attack to pass. A quick Jaw pounce closes the opening earlier than Beast’s throw.
 
-**Sealed.** In Hunt, Armored and Colossal protect their last HP until you knock them down once. Press **T** and cut either leg once to break the stance. Crosscut saves its gas and cooldown while the nape is sealed. An earlier knockdown still counts after the Titan stands up.
+**Sealed.** In Hunt, Armored and Colossal protect their last HP until you knock them down once. Cut the highlighted leg once to break the stance. Crosscut saves its gas and cooldown while the nape is sealed. An earlier knockdown still counts after the Titan stands up.
 
-**[Try a leg combo against Attack](https://aot-reloaded.vibecodingdad.com/#leg-combo).** The link selects a daylight hunt in Vesper Ward and keeps your settings. Use Grapple assist for this route. Tap **T** once, hold **Space** and click on each blue opening. Cut the same knee twice, then go for the nape. Hitting a loaded leg can delay the windup. Once the swing starts, be ready to dodge.
+**[Try a leg combo against Attack](https://aot-reloaded.vibecodingdad.com/#leg-combo).** The link selects a daylight hunt in Vesper Ward and keeps your settings. Use Grapple assist for this route. Hover over a leg or tap **T** once, hold **Space** and click on each blue opening. Cut the same knee twice, then go for the nape. Hitting a loaded leg can delay the windup. Once the swing starts, be ready to dodge.
 
 **Earn a follow-up.** Disable an arm, a leg or the face, then hit the same Titan’s nape before the gold timer runs out. A clean hit earns another **150 points**, or **300** on a perfect cut. Getting hit, striking a guard or switching Titans costs you the bonus. The marks stay on the moving body, so you can spot the leg you hit on the way back around.
+
+**Style points.** A perfect dodge earns **110** and cutting a guarding arm earns **150**. Complete a corkscrew and finish an opponent in the next two seconds for **300** extra. A second consecutive airborne finish doubles the 350-point finish bonus. Three perfect airborne finishes in a row triple it. Landing or taking damage breaks the chain.
 
 You can attack the nape during a fall if it’s accessible. Watch the blue cue and steer around cover. A wall or tree in the way can spoil the pass. The numbered moves aim for the nape. Breaking the guard with Cyclone also works when a backhand is coming.
 
@@ -146,7 +160,7 @@ A neutral **Shift** dodge while hooked close behind a Titan follows the cable. H
 Choose **Swarm**, pick the boss you want to face, and press **Defend the bell**. Watch the side streets. Runners can reach the tower while you’re still swinging around a Heavy.
 
 1. Hold **Space** to grapple. The camera follows the swing. Strike with **left mouse** or **J** when the cue turns blue. You can hold through another pass at the same Titan. Release and press again for the next one.
-2. Free look starts automatically with a mouse. Look toward a Titan before hooking, or use **R** or the **mouse wheel** to switch. Once the line is attached you can turn your head without changing targets. **F** releases the cursor and restores tracking.
+2. Point at a visible Titan before hooking, or use **R** or the **mouse wheel** to switch. The grapple stays with that Titan until you release it. **F** toggles free look.
 3. The map shows the bell in gold, the scout in blue, and enemies in red and orange. A white diamond marks the current target. A pulsing circle warns of an attack on the tower. **Shift** lets you dodge an incoming attack on the scout.
 4. Aim for the **✦** in the blue strike cue. The first pair of perfect cuts in each wave restores up to 8 bell strength and awards 475 points.
 

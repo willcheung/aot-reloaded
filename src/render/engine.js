@@ -11,7 +11,7 @@ import * as T from "three";
 import { V, smooth, pi } from "../shared.mjs";
 import { skinCuts } from "./cuts.js";
 import { crowdVeil } from "./crowd-frame.mjs";
-import { lens, targetLight, scoutLight } from "./lens.js";
+import { lens, targetLight, scoutLight, bodyLabels } from "./lens.js";
 import { haze } from "./weather.js";
 import { steamFlow } from "./steam.mjs";
 import { makeWorld } from "./sky.js";
@@ -100,7 +100,9 @@ export function viewport(canvas, playSound) {
       m.mesh.material.onBeforeCompile = original.onBeforeCompile;
       m.cuts = skinCuts(m.mesh.material, m.profile.normal);
       m.veil = { value: 0 };
-      m.rim = targetLight(m.mesh.material, sight, opening, m.veil);
+      bodyLabels(m);
+      m.focus = { value: -2 };
+      m.rim = targetLight(m.mesh.material, sight, opening, m.veil, m.focus);
       m.mesh.material.alphaHash = true;
       scene.add(m.root);
     }
@@ -384,9 +386,10 @@ export function viewport(canvas, playSound) {
       !g.down &&
       !shift &&
       e?.hp > 0 &&
-      (g.swarm || p.cable === "titan" || p.ready || p.pass);
+      (g.swarm || p.cable === "titan" || p.ready || p.pass || (g.assisted && p.aim?.over));
     const rim = a?.rim;
     if (marked) {
+      if (g.assisted && !p.pass && (p.zone || p.aim?.over || p.ready)) a.focus.value = p.zone;
       if (g.swarm) {
         const pilot = opening.copy(p.pos);
         pilot.y += 0.99 - p.slide * 0.34;
@@ -416,6 +419,7 @@ export function viewport(canvas, playSound) {
     );
     edge.value = 0;
     rim?.setScalar(0);
+    if (a) a.focus.value = -2;
     sight.setScalar(0);
     opening.setScalar(0);
   }

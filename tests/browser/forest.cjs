@@ -12,7 +12,7 @@ async function hunt(browser) {
     click,
     shot,
     done,
-  } = await play(browser, { width: 1280, height: 720 });
+  } = await play(browser, { width: 1280, height: 720, assisted: false });
   const k = p.keyboard;
   await click("#settings");
   assert.match(await p.textContent("#hookAssist"), /Assist/);

@@ -10,6 +10,7 @@ async function face(browser, low, runner) {
   const { click, page, status, frame, done } = await play(browser, { width: 1280, height: 720, low });
   if (low) await click("#dayTime");
   await click("#start");
+  await page.keyboard.press("f");
   await frame(2, 50);
   await page.keyboard.press("r");
   await frame(1, 50);

@@ -296,7 +296,7 @@ export function dodgeOrDamage(g, loss, kick, e, shot) {
   if (resolveCounter(g, e, shot, kick)) return;
   if (g.p.invuln > 0 && g.p.cd > 0.35 && g.p.health > 0) {
     g.score += 110;
-    g.emit("evade", g.p.pos);
+    g.emit("evade", g.p.pos, 110);
   } else hurt(g, loss, kick);
 }
 function impact(g, e) {

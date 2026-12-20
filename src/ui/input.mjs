@@ -49,6 +49,8 @@ export function controller({
 }) {
   const held = new Map();
   const pointer = mouseLook({ canvas, active, pause, getGame });
+  let cursor = null,
+    stamp = 0;
   let padX = 0,
     padZ = 0,
     stick = -1,
@@ -155,6 +157,7 @@ export function controller({
   const release = (code) => held.delete(code);
   let viewTime = null;
   function clear() {
+    cursor = null;
     viewTime = null;
     restoreView();
     held.clear();
@@ -220,10 +223,33 @@ export function controller({
   );
   let wheelTime = -Infinity;
   window.addEventListener("mousemove", (e) => {
-    if (active() && getGame()?.p.free) {
+    if (!active()) return;
+    const g = getGame();
+    if (g?.assisted && e.target === canvas && !e.sourceCapabilities?.firesTouchEvents) {
+      const r = canvas.getBoundingClientRect();
+      if (
+        cursor &&
+        !g.p.free &&
+        !cursor.free &&
+        cursor.x === (2 * (e.clientX - r.left)) / r.width - 1 &&
+        cursor.y === 1 - (2 * (e.clientY - r.top)) / r.height
+      )
+        return;
+      cursor = {
+        x: g.p.free ? 0 : (2 * (e.clientX - r.left)) / r.width - 1,
+        y: g.p.free ? 0 : 1 - (2 * (e.clientY - r.top)) / r.height,
+        stamp: ++stamp,
+        free: g.p.free,
+        life: 0.32,
+      };
+    } else cursor = null;
+    if (g?.p.free) {
       dx += e.movementX * 0.0031;
       dy -= e.movementY * 0.0031;
     }
+  });
+  canvas.addEventListener("mouseleave", () => {
+    cursor = null;
   });
   function steer(e) {
     if (stick !== e.pointerId) return;
@@ -348,6 +374,11 @@ export function controller({
     usingPad: () => controllerActive,
     sample(dt) {
       let [cx, cz] = gamepad(dt);
+      if (
+        cursor &&
+        (controllerActive || cursor.free !== getGame()?.p.free || (cursor.free && (cursor.life -= dt) <= 0))
+      )
+        cursor = null;
       if (borrowedView && (pressed.look || (!swipe && (recenter -= dt) <= 0))) restoreView();
       if (swipe?.moved && borrowedView) {
         borrowedView.p.lookHold = 0.46;
@@ -366,6 +397,7 @@ export function controller({
         dx,
         dy,
         ...pressed,
+        cursor,
         jump: getGame()?.you ? digital("jump") : !!pressed.jump,
         rise: digital("jump"),
         dive: digital("dive"),

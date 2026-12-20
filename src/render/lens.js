@@ -36,7 +36,35 @@ export function foregroundClearance(material, sight, clearance = 0.92, overhang 
 // Reuse the existing skin pass. A negative alpha in the floating-point
 // scene buffer identifies only the visible, depth-tested target pixels.
 // The direct renderer uses the same soft rim without writing that mask.
-export function targetLight(material, sight, opening, veil) {
+// Label bind-space vertices once. The normal skinning pass then moves the
+// highlight with the fingers and knees without a duplicate character mesh.
+export function bodyLabels(m) {
+  const mesh = m.mesh,
+    geo = mesh.geometry;
+  if (geo.hasAttribute("scoutPart")) return;
+  const labels = new Map([
+    [m.bones.head, 5],
+    [m.bones.neck, 0],
+  ]);
+  for (const s of m.sides) {
+    labels.set(s.thigh, s.s > 0 ? 1 : 2);
+    labels.set(s.arm, s.s > 0 ? 3 : 4);
+  }
+  const zones = mesh.skeleton.bones.map((b) => {
+    for (let bone = b; bone; bone = bone.parent) if (labels.has(bone)) return labels.get(bone);
+    return -1;
+  });
+  const { skinWeight, skinIndex } = geo.attributes;
+  const parts = new Float32Array(skinIndex.count);
+  for (let i = 0; i < parts.length; i++) {
+    let index = i * 4;
+    for (let j = i * 4 + 1; j < i * 4 + 4; j++) if (skinWeight.array[j] > skinWeight.array[index]) index = j;
+    parts[i] = zones[skinIndex.array[index]];
+  }
+  geo.setAttribute("scoutPart", new T.BufferAttribute(parts, 1));
+}
+
+export function targetLight(material, sight, opening, veil, focus) {
   const paint = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   const rim = { value: new T.Vector4(0, 0, 0, 0) };
@@ -47,11 +75,18 @@ export function targetLight(material, sight, opening, veil) {
     shader.uniforms.scoutOpening = { value: opening };
     shader.uniforms.scoutVeil = veil;
     shader.uniforms.scoutSight = { value: sight };
+    shader.uniforms.scoutFocus = focus;
+    shader.vertexShader =
+      "attribute float scoutPart; varying float onPart; uniform float scoutFocus;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nonPart = 1. - step(.25, abs(scoutPart - scoutFocus));",
+      );
     // A fast orbit can put a head between the lens and the scout. Feather
     // only the obstructing foreground with stable screen-space stippling.
     // Clash, the gallery and every shadow pass keep the full silhouette.
     shader.fragmentShader =
-      "uniform vec4 scoutRim; uniform vec3 scoutSight; uniform vec3 scoutOpening; uniform float scoutVeil;\n" +
+      "varying float onPart; uniform vec4 scoutRim; uniform vec3 scoutSight; uniform vec3 scoutOpening; uniform float scoutVeil;\n" +
       shader.fragmentShader
         .replace(
           "#include <clipping_planes_fragment>",
@@ -94,6 +129,7 @@ export function targetLight(material, sight, opening, veil) {
           "#include <opaque_fragment>",
           `float glancing = 1. - clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
        outgoingLight += scoutRim.rgb * (.46 + .19 * normal.y) * pow(glancing, 3.25);
+       outgoingLight += scoutRim.rgb * smoothstep(.05,.9,onPart) * (.105 + .63 * glancing * glancing);
        #include <opaque_fragment>
        // A binary stencil here drew a bright loop around the entire
        // feathered area even when the surface was almost opaque.

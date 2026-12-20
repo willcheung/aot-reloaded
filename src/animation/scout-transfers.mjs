@@ -186,11 +186,11 @@ function canRoll(f, p, district) {
   const vel = p.thrust?.exit ?? p.vel;
   if (
     !district ||
-    (f.lateral < 0.94 && !f.pike) ||
+    (f.lateral < 0.94 && !f.pike && !f.wireDodge) ||
     f.rebound?.angle ||
     f.weight < 0.84 ||
     vel.y < 1 ||
-    p.cable ||
+    (p.cable && !f.wireDodge) ||
     p.swing ||
     p.kick ||
     p.pass ||
@@ -225,6 +225,7 @@ const barrel = curve([
 export function avoidTurn(f, p, district) {
   const age = f.evadeAge * (f.pike ? 0.78 : 1);
   if (age === 0) {
+    f.wireDodge = f.assisted && p.cable && p.dist > 5.6 && !p.ready ? p.cable : null;
     // A kick along a fast exit carries the hips over the shoulders. A
     // side kick rolls around the flight tangent instead.
     f.pike =
@@ -256,7 +257,7 @@ export function avoidTurn(f, p, district) {
     p.stun ||
     p.land ||
     p.kick ||
-    p.cable ||
+    (p.cable && p.cable !== f.wireDodge) ||
     (p.vel.y < 0 && p.pos.y - p.floor < 1.75 - 0.26 * p.vel.y);
   if (interrupt && f.stopTurn == null) {
     f.stopTurn = age;

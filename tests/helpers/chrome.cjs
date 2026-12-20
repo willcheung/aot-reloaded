@@ -51,6 +51,7 @@ async function play(
     record = false,
     edition = "current",
     localSite = null,
+    assisted,
   } = {},
 ) {
   const storage = {
@@ -112,7 +113,7 @@ async function play(
     },
     {
       key: "bellfall." + storage + ".settings",
-      opts: { quality: low ? 2 : 0, mute, music, reduced: reduce, hints: true },
+      opts: { quality: low ? 2 : 0, mute, music, reduced: reduce, hints: true, assisted },
     },
   );
   const ready = async () => {

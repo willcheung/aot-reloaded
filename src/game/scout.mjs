@@ -160,15 +160,19 @@ function hook(g, p, e, input, dt) {
   const r = max(0.01, Math.hypot(x, z)),
     rad = new V(x / r, 0, z / r),
     tangent = new V(z / r, 0, -x / r);
+  // Sliding past the neck reverses which shoulder is closest. One held
+  // bank should not ask for another full lap after every cut. Centre
+  // the stick or change sides at any time to start a new bank.
+  const steering = g.assisted && p.aim?.bank === Math.sign(input.x) && Math.abs(input.x) > 0.2 ? 0 : input.x;
   if (p.cable !== "titan") {
     p.hookTime = 0;
     p.cable = "titan";
-    p.dir = input.x ? Math.sign(input.x) : abs(p.angle) < 0.24 ? p.side : Math.sign(p.angle);
+    p.dir = steering ? Math.sign(steering) : abs(p.angle) < 0.24 ? p.side : Math.sign(p.angle);
     p.side = -p.dir;
     g.emit("grapple");
   }
   p.hookTime += dt;
-  if (abs(input.x) > 0.42) p.dir = Math.sign(input.x);
+  if (abs(steering) > 0.42) p.dir = Math.sign(steering);
   if (p.zone || downed(e)) return reelPart(g, p, e, input, dt);
   const rear = smooth((abs(p.angle) - 1.67) / 1.16);
   const radius = lerp(e.h * (e.low ? 0.258 : 0.246) + 2.42, e.low ? 3.09 : 2.78 + e.h * 0.053, rear);
@@ -258,7 +262,7 @@ function crossFallen(g, p, next) {
 const sceneryEnd = new V(),
   incoming = new V();
 const bearing = { support: null };
-function collision(g, p, e, dt, cutting = false) {
+function collision(g, p, e, dt, cutting = false, forward = false) {
   let { pos, vel } = p;
   let x = pos.x + vel.x * dt,
     z = pos.z + vel.z * dt,
@@ -406,7 +410,25 @@ function collision(g, p, e, dt, cutting = false) {
   if (grounded) {
     const speed = max(0, -vel.y - sink);
     const impact = !p.ground || p.deckSpeed > sink + 8;
-    const slide = impact && p.plunge && startSlide(g, p, speed, new V(x, p.floor, z));
+    const carry =
+      impact &&
+      g.assisted &&
+      forward &&
+      !cutting &&
+      !sink &&
+      !p.cable &&
+      !p.jet &&
+      !p.kick &&
+      !p.queue &&
+      !p.assist &&
+      !p.swing &&
+      !p.dash &&
+      speed > 9 &&
+      speed < 29 &&
+      vel.x * Math.sin(p.view) - vel.z * Math.cos(p.view) > 13 &&
+      p.floor === p.surface;
+    const slide = impact && (p.plunge || carry) && startSlide(g, p, speed, new V(x, p.floor, z));
+    if (slide && !p.plunge) p.rollOut = 0.34;
     if (impact && !slide) {
       const load = landingLoad(p, p.surface >= support && bearing.support, speed);
       if (load > 8) absorb(g, load, x, p.floor, z);
@@ -424,6 +446,7 @@ function collision(g, p, e, dt, cutting = false) {
 export function hurt(g, loss, kick) {
   let p = g.p;
   if (p.invuln > 0 || !p.health) return false;
+  if (g.practice) loss = Math.min(loss, p.health - 1);
   if (loss >= p.health) p.releaseMotion = pilotMotion(p);
   p.health = max(0, p.health - loss);
   p.stun = 0.32;
@@ -442,6 +465,7 @@ export function hurt(g, loss, kick) {
   return true;
 }
 export function fly(g, input, dt) {
+  g.p.flightState.assisted = !!(g.assisted || g.trial?.practice);
   g.p.flightState.running = false;
   g.p.flightState.lane = null;
   if (dt) settleRun(g, dt, input);
@@ -582,6 +606,7 @@ function steer(g, input, dt) {
       p.pass = null;
       const landed = pass.zone ? hitPart(g, pass) : g.critical(pass.crit, pass.speed, pass);
       if (landed) {
+        if (g.assisted && p.aim && Math.abs(input.x) > 0.42) p.aim.bank = Math.sign(input.x);
         pass.follow = releasePose(g, pass);
         followCut(g, pass);
       }
@@ -589,9 +614,11 @@ function steer(g, input, dt) {
     return;
   }
   if (e) survey(p, e, g.district);
-  if (e && input.strike && p.stun === 0) p.intent = 0.24;
+  // Leave 200 ms for an early assisted press. The target still has to
+  // enter the same blue window and the player still needs one press per cut.
+  if (e && input.strike && p.stun === 0) p.intent = g.assisted && p.cable === "titan" ? 0.304 : 0.24;
   if (!p.free && e) {
-    const point = p.zone ? p.zonePoint : e.pivot;
+    const point = p.zone && (p.aim?.source !== "aim" || p.hooked || p.ready) ? p.zonePoint : e.pivot;
     let look = atan2(point.x - pos.x, pos.z - point.z);
     p.view += deltaAngle(p.view, look) * decay(12, dt);
   }
@@ -682,7 +709,7 @@ function steer(g, input, dt) {
   runGear(g, dt);
   vel.clampLength(0, p.dash ? 60 : 51);
   if (p.thrust) incoming.copy(p.vel);
-  collision(g, p, e, dt);
+  collision(g, p, e, dt, false, input.z > 0.35 && !input.hook && !input.rise && !input.jump);
   if (p.thrust) trimThrust(p, incoming);
   let speed = vel.length();
   p.phase += speed * dt * sprintRate;

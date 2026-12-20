@@ -8,17 +8,17 @@ Play as Mikasa Ackerman. Defend the bell in Vesper Ward, hunt seven Titans or ra
 
 ## Your first flight
 
-Aim at the nearest Titan in **Swarm**. When the ring turns gold, **hold Space** to grapple. **Click when the nape turns blue.** Release Space, aim at the next Titan and hold again.
+In **Swarm**, hold **Space** to grapple the nearest Titan. **Click on blue** to strike. Release Space and press it again for the next opponent. To choose a target yourself, point at its face, arm or leg. The part lights up gold. The Scout keeps the selection while the camera swings.
 
 **WASD** steers. **Shift** dodges a red warning. Try the optional moves when you want a different approach. **1** vaults behind a Titan, **2** cuts twice and **3** breaks a guard.
 
-**[Try a leg combo](https://aot-reloaded.vibecodingdad.com/#leg-combo).** Choose **Begin hunt** with Attack selected. Press **T** once to select the leg, hold Space and click on blue twice, once per pass. When the knee gives way, the target returns to the nape. Click on the next blue opening for bonus points.
+**Train first.** Open **Flight trial → Air drills** for five flying moves, then **Blade drills** to take down Armored. Both drills are unranked. Choose **Race** to return to the timed course.
 
-**Break a guard.** In Scout hunt, press **T** when the Titan covers its neck. Cut the guarding arm, then press **T** again to select the leg on the injured side. One more cut drops the Titan and gives you extra time at the nape. Armored and Colossal need at least one knockdown before the finishing blow.
+**Break a guard.** Keep holding Space. When a hand covers the nape, the Scout picks the arm. Strike on blue. Against Armored and Colossal the next target is the weakened leg. Drop the Titan, then cut the exposed nape. **T** cycles targets if you prefer to choose.
 
-**Try a corkscrew.** Jump from the starting roof, catch a side line with **Q** and release it at speed as you steer hard right with **D**. Leave room above the rooftops for the flip. Catch the next line with **E**.
+**Try a corkscrew.** On a fast, high line, hold **Space** and steer with **A** or **D**. Centre the stick or let go of the direction to prepare another turn. Release Space to glide. Tap **Shift** for an aerial dodge.
 
-**Try a roof swing.** In Vesper Ward, tap **C** to jump and hold **E** for one right-hand swing. Let go early to keep your momentum. Press **Q** to catch a roof on the left. Holding a key never fires a second line.
+**Try a roof swing.** Jump with **C** and hold **E** for one right-hand swing. Let go early to coast. Press **Q** to catch a roof on the left. These two hooks always take one swing per press.
 
 | [Scout hunt in Elderwood](docs/playing.md#scout-hunt) | [Flight trial at night](docs/playing.md#flight-trial) |
 | --- | --- |
@@ -47,7 +47,7 @@ Aim at the nearest Titan in **Swarm**. When the ring turns gold, **hold Space** 
 | **C** / **Shift** | Jump or climb / dash | Guard / dodge |
 | **P** or **Esc** | Pause and release the mouse | Pause |
 
-Mouse play starts in free look. **F** toggles tracking. For a precise shot in Scout hunt or Swarm, turn off **Grapple assist** in Pause. **Space** will only catch the surface under the reticle. See [all controls](docs/playing.md#controls) for touch and gamepads.
+In Scout hunt and Swarm, **Assisted** starts with the cursor free for targeting. **F** toggles free look. **Settings → Scout controls → Manual** restores the previous aiming and turn controls. Turn off **Grapple assist** in Pause for exact scenery shots. See [all controls](docs/playing.md#controls) for touch and gamepads.
 
 The [original score](studio/score/README.md) changes with the fight. **Settings → Choose audio** plays a local file for the current session without uploading it.
 

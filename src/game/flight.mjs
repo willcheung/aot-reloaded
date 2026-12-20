@@ -182,7 +182,7 @@ function advanceStroke(f, p, e, dt) {
       !p.counter &&
       !p.ground &&
       !p.land &&
-      p.free &&
+      (p.free || f.assisted) &&
       p.cable !== "titan" &&
       f.weight > 0.58 &&
       f.dive < 0.13 &&
