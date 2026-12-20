@@ -12,16 +12,16 @@ async function hunt(browser) {
     click,
     shot,
     done,
-  } = await play(browser, { width: 1280, height: 720, assisted: false });
+  } = await play(browser, { width: 1280, height: 720 });
   const k = p.keyboard;
   await click("#settings");
-  assert.match(await p.textContent("#hookAssist"), /Assist/);
+  assert.match(await p.textContent("#hookAssist"), /On/);
   await click("#hookAssist");
   await click("#resume");
   await p.reload();
   await ready();
   await click("#settings");
-  assert.match(await p.textContent("#hookAssist"), /Manual/);
+  assert.match(await p.textContent("#hookAssist"), /Off/);
   await click("#hookAssist");
   await click("#resume");
   await click("#trial");
@@ -36,13 +36,12 @@ async function hunt(browser) {
   await frame();
   const start = await status();
   assert.match(start.objective, /Elderwood/);
-  assert.equal(start.lock, "Free look");
+  assert.equal(start.lock, "Grappled");
   assert.ok(await p.isVisible("#timer"));
   let evaded = false,
     strikes = 0,
-    knees = 0;
+    knees = new Set();
   // Respond only to the same warnings the player sees.
-  await k.press("f");
   for (let i = 0; i < 180; i++) {
     const cue = await waitOpening(60, keys);
     if (cue !== "dodge" && cue !== true) break;
@@ -53,15 +52,19 @@ async function hunt(browser) {
     }
     if (cue === true) {
       if (!strikes) await shot("forest-strike");
-      if ((await p.textContent("#partLabel")).endsWith("leg")) knees++;
-      else strikes++;
+      const zone = await p.textContent("#partLabel");
+      if (zone.endsWith("leg")) knees.add((await status()).target);
+      else if (zone === "Nape") strikes++;
       await k.press("j");
     }
     if (cue) await frame(1, 60);
   }
   await k.up("Space");
   const result = await status();
-  assert.equal(knees, 2);
+  assert.ok(
+    knees.has("Armored Titan") && knees.has("Colossal Titan"),
+    "both fortified napes require a leg break",
+  );
   assert.ok(
     evaded && strikes === 36,
     "night warnings and nape openings " + strikes + " " + JSON.stringify(result),
@@ -76,7 +79,6 @@ async function hunt(browser) {
   await frame(2);
   assert.match((await status()).objective, /Hunt/);
   assert.ok(await p.isHidden("#timer"));
-  await k.press("f");
   await k.down("q");
   await frame(4, 40);
   assert.equal((await status()).lock, "Roof line");

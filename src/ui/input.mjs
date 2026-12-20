@@ -3,7 +3,6 @@ import { mouseLook } from "./pointer.mjs";
 const keys = {
   KeyB: "refuel",
   KeyJ: "strike",
-  KeyT: "part",
   ShiftLeft: "dash",
   ShiftRight: "dash",
   KeyC: "jump",
@@ -12,7 +11,6 @@ const keys = {
   Space: "hook",
   KeyQ: "left",
   KeyE: "right",
-  KeyF: "look",
   KeyK: "heavy",
   KeyV: "shift",
   KeyR: "forge",
@@ -35,7 +33,6 @@ const valid = new Set([
 ]);
 export function controller({
   canvas,
-  camera,
   prefs,
   active,
   pause,
@@ -43,14 +40,13 @@ export function controller({
   interact,
   getGame,
   toggleGrapple,
-  toggleFreeLook,
   padMenu,
   padChanged,
 }) {
   const held = new Map();
   const pointer = mouseLook({ canvas, active, pause, getGame });
-  let cursor = null,
-    stamp = 0;
+  let aimLife = 0,
+    aimStamp = 0;
   let padX = 0,
     padZ = 0,
     stick = -1,
@@ -59,17 +55,8 @@ export function controller({
     pressed = {},
     controllerActive = false;
   const pad = document.querySelector("#pad");
-  // Looking with a second finger should leave the stick and Hook finger
-  // alone. Only a drag that started on the world requests this temporary view.
-  let swipe = null,
-    borrowedView = null,
-    recenter = 0;
-  function restoreView() {
-    if (borrowedView && borrowedView === getGame() && borrowedView.p.free) borrowedView.toggleLook();
-    borrowedView = null;
-    swipe = null;
-    recenter = 0;
-  }
+  // A swipe on the world leaves the stick and hook fingers independent.
+  let swipe = null;
   canvas.addEventListener("pointerdown", (e) => {
     if (!active() || e.pointerType !== "touch" || !document.body.classList.contains("touch")) return;
     const g = getGame();
@@ -82,18 +69,13 @@ export function controller({
   canvas.addEventListener("pointermove", (e) => {
     if (swipe?.id !== e.pointerId || !active()) return;
     const g = getGame();
-    if (!g || g.down || g.you || g.swarm?.shift) return restoreView();
+    if (!g || g.down || g.you || g.swarm?.shift) {
+      swipe = null;
+      return;
+    }
     const x = e.clientX - swipe.x,
       y = e.clientY - swipe.y;
     if (!swipe.moved && Math.hypot(x, y) < 4) return;
-    if (!g.p.free) {
-      g.toggleLook();
-      borrowedView = g;
-      // Start at the live viewing angle, even halfway around a large target.
-      const m = camera.matrixWorld.elements;
-      g.p.view = Math.atan2(-m[8], m[10]);
-      g.p.pitch = Math.asin(Math.max(-1, Math.min(1, -m[9])));
-    }
     const scale = 3.15 / Math.max(315, Math.min(innerWidth, innerHeight));
     dx += x * scale;
     dy -= y * scale;
@@ -104,7 +86,6 @@ export function controller({
   function stopSwipe(e) {
     if (swipe?.id !== e.pointerId) return;
     swipe = null;
-    recenter = getGame()?.p.cable === "titan" ? 0.14 : 0.48;
   }
   for (const name of ["pointerup", "pointercancel", "lostpointercapture"])
     canvas.addEventListener(name, stopSwipe);
@@ -147,7 +128,7 @@ export function controller({
       pressed.rewind = true;
     if (getGame()?.swarm && (key === "forge" || key === "target" || key === "previous"))
       pressed.cycle = key === "previous" ? -1 : 1;
-    if (["dash", "strike", "jump", "look", "heavy", "shift", "refuel"].includes(key)) pressed[key] = true;
+    if (["dash", "strike", "jump", "heavy", "shift", "refuel"].includes(key)) pressed[key] = true;
     if (getGame()?.you?.id === "war") {
       if (key === "recipe") pressed.recipe = Number(code.slice(-1)) - 1;
       if (key === "left" || key === "right") pressed.cycle = key === "left" ? -1 : 1;
@@ -157,9 +138,9 @@ export function controller({
   const release = (code) => held.delete(code);
   let viewTime = null;
   function clear() {
-    cursor = null;
+    aimLife = 0;
     viewTime = null;
-    restoreView();
+    swipe = null;
     held.clear();
     dx = dy = padX = padZ = 0;
     stick = -1;
@@ -173,27 +154,19 @@ export function controller({
   }
   window.addEventListener("keydown", (e) => {
     if (e.metaKey || e.altKey || e.ctrlKey) return;
+    const playing = active();
+    const pauseKey = e.code === "Escape" || e.code === "KeyP";
+    if (playing && !pauseKey && !valid.has(e.code)) return;
     usingPad(false);
-    if (!active()) {
+    if (!playing) {
       if (!e.repeat) menu(e);
       return;
     }
-    if (e.code === "Escape" || e.code === "KeyP") {
-      e.preventDefault();
-      if (!e.repeat) pause();
-      return;
-    }
-    if (!valid.has(e.code)) return;
     e.preventDefault();
-    if (!e.repeat) {
-      if (e.code === "KeyF") {
-        restoreView();
-        dx = dy = 0;
-        return toggleFreeLook();
-      }
-      if (e.code === "KeyG" && !getGame()?.trial) return toggleGrapple();
-      hold(e.code, keys[e.code] || e.code);
-    }
+    if (e.repeat) return;
+    if (pauseKey) return pause();
+    if (e.code === "KeyG" && !getGame()?.trial) return toggleGrapple();
+    hold(e.code, keys[e.code] || e.code);
   });
   window.addEventListener("keyup", (e) => release(e.code));
   window.addEventListener("contextmenu", (e) => {
@@ -225,31 +198,9 @@ export function controller({
   window.addEventListener("mousemove", (e) => {
     if (!active()) return;
     const g = getGame();
-    if (g?.assisted && e.target === canvas && !e.sourceCapabilities?.firesTouchEvents) {
-      const r = canvas.getBoundingClientRect();
-      if (
-        cursor &&
-        !g.p.free &&
-        !cursor.free &&
-        cursor.x === (2 * (e.clientX - r.left)) / r.width - 1 &&
-        cursor.y === 1 - (2 * (e.clientY - r.top)) / r.height
-      )
-        return;
-      cursor = {
-        x: g.p.free ? 0 : (2 * (e.clientX - r.left)) / r.width - 1,
-        y: g.p.free ? 0 : 1 - (2 * (e.clientY - r.top)) / r.height,
-        stamp: ++stamp,
-        free: g.p.free,
-        life: 0.32,
-      };
-    } else cursor = null;
-    if (g?.p.free) {
-      dx += e.movementX * 0.0031;
-      dy -= e.movementY * 0.0031;
-    }
-  });
-  canvas.addEventListener("mouseleave", () => {
-    cursor = null;
+    if (!g || g.you || e.sourceCapabilities?.firesTouchEvents) return;
+    dx += e.movementX * 0.0031;
+    dy -= e.movementY * 0.0031;
   });
   function steer(e) {
     if (stick !== e.pointerId) return;
@@ -295,7 +246,7 @@ export function controller({
     0: "jump",
     1: "dash",
     2: "strike",
-    3: "look",
+    3: "forge",
     4: "left",
     5: "right",
     6: "heavy",
@@ -359,8 +310,12 @@ export function controller({
       }
     }
     for (let i in map) {
-      const code = "pad" + i,
-        key = i === "3" && getGame()?.you?.id === "war" ? "forge" : map[i];
+      const code = "pad" + i;
+      if (i === "3" && getGame()?.you?.id !== "war") {
+        release(code);
+        continue;
+      }
+      const key = map[i];
       if (bits & ~consumed & (1 << i)) hold(code, key);
       else release(code);
     }
@@ -374,15 +329,10 @@ export function controller({
     usingPad: () => controllerActive,
     sample(dt) {
       let [cx, cz] = gamepad(dt);
-      if (
-        cursor &&
-        (controllerActive || cursor.free !== getGame()?.p.free || (cursor.free && (cursor.life -= dt) <= 0))
-      )
-        cursor = null;
-      if (borrowedView && (pressed.look || (!swipe && (recenter -= dt) <= 0))) restoreView();
-      if (swipe?.moved && borrowedView) {
-        borrowedView.p.lookHold = 0.46;
-        if (borrowedView.trial) borrowedView.trial.manual = 0.46;
+      const game = getGame();
+      if (swipe?.moved && game) {
+        game.p.lookHold = 0.46;
+        if (game.trial) game.trial.manual = 0.46;
       }
       const rate = prefs.lookSpeed / 100;
       dx *= rate;
@@ -391,13 +341,21 @@ export function controller({
       let z = Number(held.has("KeyW")) - Number(held.has("KeyS")) + padZ + cz;
       dx += (Number(held.has("ArrowRight")) - Number(held.has("ArrowLeft"))) * dt * 2.62;
       dy += (Number(held.has("ArrowUp")) - Number(held.has("ArrowDown"))) * dt * 2.02;
+      // The reticle is shared by mouse, arrows, stick and swipe. Only
+      // deliberate camera input gives a new order. A passive swing
+      // through another limb must not redirect a committed attack.
+      if (!active() || !game?.assisted || game.swarm?.shift) aimLife = 0;
+      else if (dx || dy) {
+        aimLife = 0.32;
+        aimStamp++;
+      } else if (aimLife > 0 && (!game.p.aim?.over || game.p.cable)) aimLife -= dt;
       const o = {
         x: Math.min(1, Math.max(-1, x)),
         z: Math.min(1, Math.max(-1, z)),
         dx,
         dy,
         ...pressed,
-        cursor,
+        aimStamp: aimLife > 0 ? aimStamp : undefined,
         jump: getGame()?.you ? digital("jump") : !!pressed.jump,
         rise: digital("jump"),
         dive: digital("dive"),

@@ -8,13 +8,13 @@ Play as Mikasa Ackerman. Defend the bell in Vesper Ward, hunt seven Titans or ra
 
 ## Your first flight
 
-In **Swarm**, hold **Space** to grapple the nearest Titan. **Click on blue** to strike. Release Space and press it again for the next opponent. To choose a target yourself, point at its face, arm or leg. The part lights up gold. The Scout keeps the selection while the camera swings.
+Aim at a Titan until the ring turns gold. **Hold Space to grapple. Click on blue to strike.** Your Scout picks an opening. To choose one yourself, put the crosshair over a face, arm or leg. The part lights up gold. Release Space before hooking the next opponent.
 
 **WASD** steers. **Shift** dodges a red warning. Try the optional moves when you want a different approach. **1** vaults behind a Titan, **2** cuts twice and **3** breaks a guard.
 
 **Train first.** Open **Flight trial → Air drills** for five flying moves, then **Blade drills** to take down Armored. Both drills are unranked. Choose **Race** to return to the timed course.
 
-**Break a guard.** Keep holding Space. When a hand covers the nape, the Scout picks the arm. Strike on blue. Against Armored and Colossal the next target is the weakened leg. Drop the Titan, then cut the exposed nape. **T** cycles targets if you prefer to choose.
+**Break a guard.** Keep holding Space. When a hand covers the nape, the Scout picks the arm. Strike on blue. Against Armored and Colossal the next target is the weakened leg. Drop the Titan, then cut the exposed nape.
 
 **Try a corkscrew.** On a fast, high line, hold **Space** and steer with **A** or **D**. Centre the stick or let go of the direction to prepare another turn. Release Space to glide. Tap **Shift** for an aerial dodge.
 
@@ -42,12 +42,12 @@ In **Swarm**, hold **Space** to grapple the nearest Titan. **Click on blue** to 
 | **W A S D** | Run or steer | Approach, retreat or circle |
 | **Space** | Hold to grapple a nearby Titan or swing to scenery | Use a skill |
 | **J** or left mouse | Strike on blue, parry on gold | Punch or chain a combo |
-| **T** | Choose a leg, arm, face or nape. In Hunt, **R** returns to the nape. | — |
+| **Mouse** or arrows | Look around and aim | — |
 | **Q** / **E** | Q hooks left, E hooks right. Both catch roofs, walls and tall trees. | Cycle War Hammer creations |
 | **C** / **Shift** | Jump or climb / dash | Guard / dodge |
 | **P** or **Esc** | Pause and release the mouse | Pause |
 
-In Scout hunt and Swarm, **Assisted** starts with the cursor free for targeting. **F** toggles free look. **Settings → Scout controls → Manual** restores the previous aiming and turn controls. Turn off **Grapple assist** in Pause for exact scenery shots. See [all controls](docs/playing.md#controls) for touch and gamepads.
+Scouts always use free look. In Hunt the wheel cycles body parts and **R** returns to the nape. In Swarm both switch Titans. Turn off **Grapple assist** in Pause for exact scenery shots. See [all controls](docs/playing.md#controls) for touch and gamepads.
 
 The [original score](studio/score/README.md) changes with the fight. **Settings → Choose audio** plays a local file for the current session without uploading it.
 

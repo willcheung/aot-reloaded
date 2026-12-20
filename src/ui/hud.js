@@ -96,10 +96,9 @@ function partPanel(g, touch, pad, defense) {
   button.classList.toggle("resting", down);
   button.classList.toggle("blocking", !zone && (sealed || hand));
   button.disabled = !!p.pass || down;
-  const auto = g.assisted && p.aim?.source !== "manual";
-  button.classList.toggle("automatic", auto);
-  $("partKey").hidden = touch || auto;
-  write("partKey", pad ? (swarm ? "View" : "← →") : "T");
+  const auto = p.aim?.source !== "manual";
+  $("partKey").hidden = touch || auto || (!pad && !!swarm);
+  write("partKey", pad ? (swarm ? "View" : "← →") : "Wheel");
   if (button.dataset.zone !== String(zone)) {
     button.dataset.zone = zone;
     for (const joint of button.querySelectorAll("[data-zone]"))
@@ -108,7 +107,7 @@ function partPanel(g, touch, pad, defense) {
   }
   const bars = integrity(e, zone);
   let status = "",
-    action = touch ? "Tap to switch" : "Switch part";
+    action = touch ? "Tap to switch" : !pad && swarm ? "Aim to switch" : "Switch part";
   if (zone) {
     status = lock ? Math.ceil(lock) + "s" : "◆".repeat(bars) + "◇".repeat(strength(e, zone) - bars);
     if (!lock) {
@@ -123,7 +122,7 @@ function partPanel(g, touch, pad, defense) {
               : move
                 ? "Stop " + move
                 : "Disable arm";
-      action = effect + " · " + (touch ? "Switch" : pad || swarm ? "Cycle" : "R Nape");
+      action = effect + " · " + (touch ? "Switch" : pad ? "Cycle" : swarm ? "Aim" : "R Nape");
     }
   } else if (down) {
     status = e.pose.rise ? "Rising" : "Down";
@@ -144,10 +143,10 @@ function partPanel(g, touch, pad, defense) {
         ? intent + " · Strike"
         : hover
           ? p.aim.reachable
-            ? "Space · " + intent
+            ? (touch ? "Hook" : pad ? "RT" : "Space") + " · " + intent
             : "Close in"
           : intent;
-    } else if (!defense) action = touch || pad ? "Auto aim" : p.free ? "Aim to switch" : "Hover to aim";
+    } else if (!defense) action = touch || pad ? "Auto aim" : "Aim to switch";
     else if (hand || sealed) action = hand ? "Aim for arm" : "Aim for leg";
   }
   write("partLabel", parts[zone]);
@@ -163,7 +162,7 @@ function mark(g, cam, needle, ready = g.p.ready, hints = false, defense = "") {
   let outside = Math.abs(point.x) > 0.93 || Math.abs(point.y) > 0.84 || point.z > 1 || point.z < 0;
   let visible =
     ready ||
-    (g.assisted && p.aim?.over) ||
+    p.aim?.over ||
     p.zone ||
     downed(e) ||
     ((p.dist > 10 || defense) && Math.abs(p.angle) > 1.41 && p.cable !== "roof");
@@ -272,8 +271,7 @@ export function HUD() {
     lastEnemy = padKnown = null;
     $("objective").classList.remove("learned");
     until = 0;
-    $("modeHints").hidden = !!g.you;
-    $("assistHint").hidden = !!g.trial;
+    $("assistHint").hidden = !!g.you || !!g.trial;
     delete $("reticle").dataset.hook;
     delete $("lock").dataset.line;
     document.body.classList.toggle("duel", !!g.you);
@@ -333,7 +331,7 @@ export function HUD() {
       ]);
     }
     $("shortcuts").hidden = !hints;
-    $("reticle").hidden = !p.free || p.cable !== "";
+    $("reticle").hidden = p.cable !== "";
     $("reticle").classList.toggle("attach", !pad && !touch && !!p.sight && !p.pinDown);
     mark(g, cam, needle);
     write("objective", "Flight trial   ·   " + (g.night ? "Nightfall" : "Daylight"));
@@ -361,7 +359,7 @@ export function HUD() {
     );
     $("split").className = delta == null ? "" : delta < 0 ? "ahead" : "behind";
     write("pace", Math.round(p.vel.length()) + " m/s");
-    write("lock", p.pin ? "Anchored" : p.free ? "Free look" : "Tracking");
+    write("lock", p.pin ? "Anchored" : "Free look");
     tank(p.gas);
     const launch = touch ? "Hold Hook" : pad ? "Hold RT" : "Hold Space";
     const boost = touch ? "Boost" : pad ? "X  ·  Boost" : "Click or J  ·  Boost";
@@ -410,11 +408,9 @@ export function HUD() {
       return;
     }
     if (!you) {
-      write("lookHint", (pad ? "Y" : "F") + " · Free look");
-      for (const id of ["lookHint", "assistHint"]) {
-        const value = String(id === "lookHint" ? p.free : p.grappleAssist);
-        if ($(id).getAttribute("aria-checked") !== value) $(id).setAttribute("aria-checked", value);
-      }
+      const value = String(p.grappleAssist);
+      if ($("assistHint").getAttribute("aria-checked") !== value)
+        $("assistHint").setAttribute("aria-checked", value);
     }
     supplyPoint(g, cam, touch, pad);
     if (events.some((k) => k.type === "refuel")) popup(g, "Tank full", "Spare used", 1.42);
@@ -634,7 +630,7 @@ export function HUD() {
     if (!you) {
       const s = g.swarm;
       const sight = $("reticle");
-      sight.hidden = (!p.free && p.grappleAssist) || p.ready;
+      sight.hidden = p.ready;
       const shot = p.preview?.titan ? "titan" : p.preview?.anchor ? "surface" : "empty";
       if (sight.dataset.hook !== shot) sight.dataset.hook = shot;
       sight.classList.toggle("attach", !!p.sight && shot === "surface");
@@ -707,42 +703,25 @@ export function HUD() {
               : p.pin.tree
                 ? "Tree line"
                 : "Roof line"
-            : p.free
-              ? "Free look"
-              : p.cable === "roof"
-                ? g.forest
-                  ? "Tree line"
-                  : "Roof line"
-                : p.cable === "titan"
-                  ? "Grappled"
-                  : "Tracking",
+            : p.cable === "roof"
+              ? g.forest
+                ? "Tree line"
+                : "Roof line"
+              : p.cable === "titan"
+                ? "Grappled"
+                : "Free look",
       );
       mark(g, cam, needle, p.ready && !keepDodge, hints, defense);
-      const automatic = g.assisted && p.aim?.source !== "manual";
       if (p.pass || counter || armed || warnDodge) {
         cue = "";
       } else if (lock && !p.pass && !p.stun) {
         cue = "Recovering  ·  Switch part";
-      } else if (automatic && !p.zone && (defense === "hand" || defense === "stance") && !p.stun) {
+      } else if (!p.zone && (defense === "hand" || defense === "stance") && !p.stun) {
         const part = defense === "hand" ? "Guarding arm" : "Weak leg";
-        cue = p.cable === "titan" ? "Nape covered" : (touch ? "Hook" : pad ? "RT" : "Space") + "  ·  " + part;
-        color = "guarded";
-      } else if (!p.zone && defense === "stance" && !p.stun) {
-        cue = touch ? "Tap Nape  ·  Target leg" : (pad ? "→" : "T") + "  ·  Target leg to topple";
-        color = "guarded";
-      } else if (!p.zone && defense === "hand" && !p.stun) {
-        const arm = pad ? (s ? "View" : "→") + "  Arm" : touch ? "Tap Nape" : "T  Target arm";
-        const use = pad ? "↓  Cyclone" : touch ? "Cyclone" : "3  Cyclone";
         cue =
-          rear && sweep < 0.43
-            ? ""
-            : p.queue?.index === 1
-              ? "Crosscut queued"
-              : !hints
-                ? "Nape covered"
-                : !p.cooldowns[2] && p.gas >= moves[2].gas
-                  ? arm + "  ·  " + use
-                  : arm;
+          !hints || p.cable === "titan"
+            ? "Nape covered"
+            : (touch ? "Hook" : pad ? "RT" : "Space") + "  ·  " + part;
         color = "guarded";
       } else if (p.queue || p.relay) {
         cue =
@@ -751,7 +730,7 @@ export function HUD() {
             : moves[p.queue.index].name + "  ·  Reeling in";
       } else if (p.ready) {
         color = "on";
-        const strike = g.assisted && p.zone ? parts[p.zone] : "Strike";
+        const strike = p.zone ? parts[p.zone] : "Strike";
         cue =
           (touch ? "Strike" : pad ? "X" : "Click") +
           (touch && strike === "Strike" ? "" : "  ·  " + strike) +
@@ -759,25 +738,10 @@ export function HUD() {
       } else if (!p.gas) {
         cue = "Out of gas";
         color = "hot";
-      } else if (
-        hints &&
-        !automatic &&
-        !p.zone &&
-        left &&
-        g.opening.part === "arm" &&
-        !p.stun &&
-        !p.dash &&
-        (p.hookDown || p.cable === "titan") &&
-        !e.guard
-      ) {
-        const key = pad ? (s ? "View" : "→") : "T";
-        cue = (touch ? "Tap Nape" : key) + "  ·  Target weak leg";
-        color = "guarded";
       } else if (!p.zone && defense && p.cable === "titan" && hints && !p.stun && !p.dash) {
         cue = "Close in behind";
       } else if (
         hints &&
-        !p.free &&
         p.grappleAssist &&
         line === "open" &&
         shot !== "titan" &&
@@ -801,14 +765,13 @@ export function HUD() {
           const trigger = touch ? "Hook" : pad ? "RT" : "Space";
           const first = g.hits + g.partHits < 2;
           if (line === "release") cue = "Release " + trigger + " to hook again";
-          else if (automatic && p.aim?.over && p.zone && p.grappleAssist) cue = "";
+          else if (p.aim?.over && p.zone && p.grappleAssist) cue = "";
           else if (!p.grappleAssist) {
             if (shot === "surface") cue = trigger + "  ·  Swing";
             else if (!g.hits) cue = g.forest ? "Aim at a trunk" : "Aim at a roof or wall";
           } else if (shot === "titan") {
-            if (!p.free || first) cue = "Hold " + trigger + (touch ? "" : " to grapple");
-          } else if (!p.free) cue = "Close in on the Titan";
-          else if (first)
+            if (first) cue = "Hold " + trigger + (touch ? "" : " to grapple");
+          } else if (first)
             cue =
               g.hits || g.partHits
                 ? "Aim at a Titan"

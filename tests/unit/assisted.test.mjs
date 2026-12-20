@@ -8,11 +8,49 @@ import { finishStyle, trackStyle } from "../../src/game/style.mjs";
 import { huntInput } from "../helpers/hunt-input.mjs";
 
 const dt = 1 / 60;
+
+test("Every playable Scout starts in free look with automatic targeting in combat", () => {
+  for (const options of [
+    {},
+    { mode: "swarm" },
+    { mode: "trial" },
+    { practice: "air" },
+    { practice: "blade" },
+  ]) {
+    const g = Run.play({ ...options, assisted: false });
+    assert.ok(g.p.free);
+    assert.equal(g.assisted, !g.trial);
+  }
+  const clash = Run.play({ mode: "clash", rival: 1 });
+  assert.ok(clash.you && !clash.p.free && !clash.assisted);
+});
+
+test("Holding a hook keeps the next opening framed through recoil until the player steers", () => {
+  const g = Run.play({ start: 3, intro: true });
+  const { p } = g;
+  for (let i = 0; i < 415; i++) g.step(1 / 120, { hook: i >= 32, strike: i === 336 });
+  assert.equal(g.hits, 1);
+  assert.ok(p.grip && p.guided);
+  assert.equal(p.zone, 3);
+  g.step(1 / 120, { hook: true, dx: 0.1 });
+  assert.ok(p.free && !p.guided);
+});
+
+test("An unreachable Swarm target cannot take focus from a clear shot", () => {
+  const g = Run.play({ mode: "swarm" });
+  const first = g.e;
+  const other = g.swarm.units.find((unit) => unit !== first);
+  g.p.aimRay = {};
+  g.p.preview = { titan: first };
+  g.step(dt, { aimStamp: 1, hover: { unit: other, zone: 5, reachable: false } });
+  assert.equal(g.e, first);
+});
+
 test("Hover is a suggestion, never a hit or a change mid-swing", () => {
   const g = new Run({ assisted: true });
   const { p, e } = g;
   const aim = (zone, stamp, extra = {}) =>
-    assistTarget(g, { hover: { zone, unit: e, reachable: true }, cursor: { stamp }, ...extra }, dt);
+    assistTarget(g, { hover: { zone, unit: e, reachable: true }, aimStamp: stamp, ...extra }, dt);
   aim(3, 1);
   assert.equal(p.zone, 3);
   p.hooked = e;
@@ -188,7 +226,7 @@ test("A Swarm camera pan cannot take the focus from a manual switch or choose th
   const g = new Run({ mode: "swarm", assisted: true });
   const [first, second, third] = g.swarm.units;
   const at = (unit, stamp, extra) =>
-    g.step(dt, { cursor: { stamp }, hover: { unit, zone: 1, reachable: true }, ...extra });
+    g.step(dt, { aimStamp: stamp, hover: { unit, zone: 1, reachable: true }, ...extra });
   at(second, 1);
   assert.equal(g.e, second);
   at(third, 1);

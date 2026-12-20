@@ -1,5 +1,5 @@
 import { inSwipeLane } from "./swipe.mjs";
-import { titanReach } from "./grapple.mjs";
+import { aimHook, titanReach } from "./grapple.mjs";
 import { clearShot } from "../world/anchors.mjs";
 import { breakLine } from "./traversal.mjs";
 import { resetBalance } from "../animation/acrobatics.mjs";
@@ -213,31 +213,11 @@ function nextThreat(g) {
     }
   return best;
 }
-// Acquire once at launch, never chase the reticle while a cable is attached.
-function aimed(g, input) {
-  const p = g.p;
-  // Include mouse travel from the same frame as the grapple button.
-  // Otherwise a fast turn followed by a hook would latch onto the previous target.
-  const yaw = p.view + input.dx;
-  const pitch = clamp(p.pitch + input.dy, -1.14, 1.15);
-  const dir = new V(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-  let best = null,
-    fit = 0.908;
-  for (const e of g.swarm.units)
-    if (e.hp) {
-      const ray = e.pivot.clone().sub(p.pos);
-      ray.y -= 1.04;
-      let d = ray.length();
-      const score = ray.normalize().dot(dir) - 0.00019 * d;
-      if (score > fit) {
-        fit = score;
-        best = e;
-      }
-    }
-  return best;
-}
 export function target(g, input) {
   const { swarm: s, p } = g;
+  const stamp = input.aimStamp;
+  const pointed = g.assisted && stamp !== p.pointed && input.hover?.reachable && input.hover.unit;
+  p.pointed = stamp;
   if (!s || s.interlude || p.pass || g.next || s.alive < 2) return;
   if (input.cycle) {
     const total = s.units.length;
@@ -249,10 +229,18 @@ export function target(g, input) {
       g.emit("focus");
       break;
     }
-  } else if (!p.zone && p.free && !p.cable && g.time >= s.manualUntil && !p.ready && !p.grip) {
-    const best = aimed(g, input);
-    if (best && best !== g.e) select(g, best);
+    return;
   }
+  if (input.part || input.skill || p.cable || p.hooked || p.grip || p.ready || p.stun) return;
+  // A deliberate aim can replace a manual selection. Otherwise prefer
+  // the shot under the reticle, never a distant body behind that shot.
+  if (pointed?.hp && s.units.includes(pointed)) {
+    if (pointed !== g.e) select(g, pointed);
+    return;
+  }
+  if (!p.free || p.zone || g.time < s.manualUntil) return;
+  const best = (p.aimRay ? p.preview : aimHook(g, input.dx, input.dy))?.titan;
+  if (best?.hp && best !== g.e) select(g, best);
 }
 
 function settleHit(g, e) {

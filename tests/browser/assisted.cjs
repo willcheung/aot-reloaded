@@ -3,39 +3,60 @@
 const assert = require("node:assert/strict");
 const { launch, play, fingersFor } = require("../helpers/chrome.cjs");
 
+// Mouse look receives relative deltas while the browser owns the pointer.
+const look = (page, x, y) =>
+  page.evaluate(
+    ([movementX, movementY]) =>
+      document
+        .getElementById("game")
+        .dispatchEvent(new MouseEvent("mousemove", { bubbles: true, movementX, movementY })),
+    [x, y],
+  );
+
 async function point(browser) {
-  const { page, frame, click, done, shot, ready } = await play(browser, {
+  const { page, frame, click, done, shot } = await play(browser, {
     width: 960,
     height: 540,
     low: false,
+    assisted: false, // old saved Manual preference must not disable reticle aim
   });
   const label = () => page.textContent("#partLabel");
   await click("#hunt");
   await click("#faces button:nth-child(4)");
+  await click("#learn");
+  const keys = await page.locator("#bindings dt").allTextContents();
+  assert.deepEqual(keys.slice(0, 3), ["Mouse / arrows", "Space", "Click / J"]);
+  assert.ok(!keys.includes("T") && !keys.includes("F"));
+  await click("#resume");
   await click("#start");
   await frame(8);
-  assert.equal(await page.evaluate(() => !!document.pointerLockElement), false);
+  assert.equal(await page.evaluate(() => document.pointerLockElement?.id), "game");
+  assert.equal(await page.locator("#lookHint, #freeLook, #pilotMode, [aria-keyshortcuts=T]").count(), 0);
   for (const [x, y, target] of [
-    [488, 237, "Face"],
-    [547, 319, "Left arm"],
-    [527, 395, "Left leg"],
-    [456, 400, "Right leg"],
-    [434, 321, "Right arm"],
-    [490, 295, "Nape"],
-    [696, 252, "Nape"],
+    [5, -23, "Face"],
+    [35, 55, "Left arm"],
+    [-15, 59, "Left leg"],
+    [-47, 0, "Right leg"],
+    [-10, -63, "Right arm"],
+    [36, -15, "Nape"],
+    [200, 0, "Nape"],
   ]) {
-    await page.mouse.move(x, y);
-    await frame(5);
+    await look(page, x, y);
+    await frame(10);
     assert.equal(await label(), target);
     assert.equal(await page.isVisible("#partKey"), false);
     if (target !== "Nape") assert.ok(await page.isVisible("#track"));
     if (target === "Left leg") await shot("hover-leg");
   }
-  await page.mouse.move(547, 319);
-  await frame(3);
+  await look(page, -145, 19);
+  await frame(10);
   assert.equal(await label(), "Left arm");
+  await page.keyboard.press("t");
+  await frame();
+  assert.equal(await label(), "Left arm", "T must not cycle the highlighted part");
   await page.keyboard.down("Space");
   await frame(36);
+  assert.equal(await page.getAttribute("#lock", "data-line"), "titan");
   assert.equal(await label(), "Left arm", "a stationary mouse must not steer the tether out of its pass");
   await page.keyboard.press("r");
   await frame(4);
@@ -44,13 +65,9 @@ async function point(browser) {
   await page.keyboard.press("p");
   await click("#quit");
   await click("#settings");
-  await click("#pilotMode");
-  await page.reload();
-  await ready();
-  await click("#settings");
-  assert.equal(await page.getAttribute("#pilotMode", "aria-pressed"), "false");
+  assert.equal(await page.locator("#pilotMode").count(), 0);
   await done();
-  console.log("AIM · unlocked hover on both sides, stable lock, manual override and saved preference");
+  console.log("AIM · free look reticle on both sides, stable lock, manual override and old settings");
 }
 
 async function crowd(browser) {
@@ -59,8 +76,8 @@ async function crowd(browser) {
   await click("#start");
   await frame(16);
   assert.equal((await status()).target, "Normal Titan");
-  await page.mouse.move(549, 266);
-  await frame(4);
+  await look(page, -45, -5);
+  await frame(12);
   assert.equal((await status()).target, "Heavy Titan");
   assert.equal(await page.textContent("#partLabel"), "Face");
   await frame(42);
@@ -123,7 +140,10 @@ async function practice(browser, device) {
       await frame();
       await finger.release(3);
     } else if (dodge) await page.keyboard.press("Shift");
-    else await page.mouse.click(904, 365);
+    else {
+      await page.mouse.down();
+      await page.mouse.up();
+    }
   };
   const until = (selector, limit = 360) =>
     page.evaluate(
@@ -196,7 +216,7 @@ async function practice(browser, device) {
   await click("#quit");
   await click("#hunt");
   await click("#settings");
-  assert.ok(await page.isEnabled("#pilotMode"));
+  assert.ok(await page.isEnabled("#hookAssist"));
   await done();
   console.log("DRILLS · " + device + " 5/5, 4/4, " + seen.join(" → "));
 }

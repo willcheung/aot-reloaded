@@ -6,13 +6,13 @@ import { menuNavigation } from "./ui/padmenu.js";
 import { leaderboard } from "./ui/leaderboard.js";
 import { HUD } from "./ui/hud.js";
 import { sightline } from "./ui/sightline.mjs";
-import { bodyAim } from "./ui/body-aim.mjs";
+import { pickBody } from "./ui/body-aim.mjs";
 import { cycleTrack, trainingMenu, trainingSettings, practiceResult } from "./ui/school.js";
 import { drawingDesk } from "./ui/drawing.js";
 import { gallery } from "./ui/gallery.js";
 import { equip, drawingForm } from "./game/forge.mjs";
 import { Run } from "./simulation.mjs";
-import { moves } from "./game/skills.mjs";
+import { fieldGuide } from "./ui/guide.mjs";
 import { resupply, quota, stores } from "./game/swarm.mjs";
 import { audio, sound, mute, muted, music, breeze } from "./audio/sound.js";
 import { prepareScore, chooseTrack, useDefault } from "./audio/score.js";
@@ -44,7 +44,6 @@ const prefs = {
   hints: true,
   grappleAssist: true, // Which target the primary line catches
   hookAssist: true, // Camera framing after the catch (saved under the original name)
-  assisted: true,
   lookSpeed: 100,
   invertY: false,
   ghost: true,
@@ -136,7 +135,7 @@ function change(next) {
   show("hud", play);
   if (!play) breeze(0);
   inputs?.clear();
-  inputs?.pointer.screen(play);
+  inputs?.pointer.screen(play && !run.you && !touch && !inputs.usingPad());
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   dirty = true;
 }
@@ -242,11 +241,7 @@ function displayMenu() {
   const pad = inputs?.usingPad();
   const grapple = pad ? "RT" : touch ? "Hook" : "Space";
   const strike = pad ? "press X" : touch ? "tap Strike" : "click";
-  const firstCut = prefs.grappleAssist
-    ? prefs.assisted
-      ? "Hold " + grapple + " and " + strike + " on blue."
-      : "Aim at a Titan, hold " + grapple + " and " + strike + " on blue."
-    : "Hold " + grapple + " on scenery and " + strike + " on blue.";
+  const firstCut = `Hold ${grapple}${prefs.grappleAssist ? "" : " on scenery"} and ${strike} on blue.`;
   $("description").textContent = clash
     ? notes[ent.id]
     : swarm
@@ -268,26 +263,16 @@ function displayMenu() {
       ? "Hunt seven Titans by moonlight. Use the trees for cover and finish before time runs out."
       : "Hunt seven Titans in the forest. " + firstCut;
   if (mode.mode === "hunt" && (ent.id === "armored" || ent.id === "colossal")) {
-    const part = pad ? "D-pad right" : touch ? "Tap Nape" : "Press T";
-    $("description").textContent = part + " to target a leg. Topple this Titan before the final nape cut.";
-    if (guardBreak && ent.id === "armored" && !mode.forest && !mode.night) {
-      $("description").textContent = prefs.grappleAssist
-        ? `Hold ${grapple} and ${strike} on blue. ${part} for the guarding arm, then again for the weak leg.`
-        : "For the guard break, turn on Grapple assist in Pause. Your hook currently catches scenery only.";
-    }
-    if (prefs.assisted && prefs.grappleAssist)
-      $("description").textContent =
-        firstCut +
+    $("description").textContent = !prefs.grappleAssist
+      ? "Turn on Grapple assist in Pause to hook a Titan. Your hook currently catches scenery only."
+      : firstCut +
         (mode.forest
           ? " Topple this Titan before the final nape cut."
           : " Your Scout targets the guarding arm, then the weak leg.");
   }
   if (legCombo && mode.mode === "hunt" && ent.id === "attack" && !mode.forest && !mode.night) {
-    const select = pad ? "D-pad right" : touch ? "Nape" : "T";
-    const chooseLeg =
-      prefs.assisted && !pad && !touch ? "Hover over a leg" : "Tap " + select + " for the leg";
     $("description").textContent = prefs.grappleAssist
-      ? `${chooseLeg}. Hold ${grapple} and ${strike} on blue. Two leg hits, then the nape.`
+      ? `Aim at a leg. Hold ${grapple} and ${strike} on blue. Two leg hits, then the nape.`
       : "For the leg combo, turn on Grapple assist in Pause. Your hook currently catches scenery only.";
   }
   if (trial) {
@@ -306,7 +291,6 @@ function displayMenu() {
     !clash &&
     !swarm &&
     !mode.forest &&
-    prefs.assisted &&
     prefs.grappleAssist &&
     !touch &&
     !pad &&
@@ -315,7 +299,7 @@ function displayMenu() {
     ent.id !== "armored" &&
     ent.id !== "colossal"
   ) {
-    $("description").textContent = firstCut + " Hover over a limb to aim.";
+    $("description").textContent = firstCut + " Aim at a limb to target it.";
   }
   trainingMenu(mode);
   trainingSettings(mode, prefs);
@@ -476,16 +460,6 @@ function initMenu() {
     prefs.invertY = !prefs.invertY;
     settings();
   });
-  on("pilotMode", () => {
-    interaction();
-    prefs.assisted = !prefs.assisted;
-    if (run && !run.you && !run.trial) {
-      run.assisted = prefs.assisted;
-      run.p.aim = null;
-    }
-    settings();
-    if (!run) displayMenu();
-  });
   on("hookAssist", () => {
     interaction();
     prefs.hookAssist = !prefs.hookAssist;
@@ -498,7 +472,6 @@ function initMenu() {
   for (let id of ["learn", "instructions"]) on(id, () => page("guide"));
   for (let id of ["settings", "preferences"]) on(id, () => page("options"));
   on("pauseGame", pause);
-  for (const id of ["freeLook", "lookHint"]) on(id, toggleFreeLook);
   for (const id of ["grappleAssist", "assistHint"]) on(id, toggleGrapple);
   viewer = gallery({
     select: (i) => {
@@ -582,9 +555,8 @@ function home() {
 }
 function begin() {
   listen();
-  run = new Run({
+  run = Run.play({
     ...mode,
-    assisted: prefs.assisted,
     intro: !prefs.reduced,
     splits: mode.mode === "trial" ? bestTrial() : null,
   });
@@ -594,16 +566,6 @@ function begin() {
   if (run.you?.id === "war") run.you.drawing = drawingForm(saved("drawing", null));
   change("play");
   scores.start(run);
-  // Tracking leaves the pointer free for the skinned target. Manual aim
-  // and racing still request capture directly from the launch gesture.
-  if (
-    !run.you &&
-    !run.practice &&
-    !touch &&
-    !inputs.usingPad() &&
-    (!run.assisted || !prefs.grappleAssist || !prefs.hookAssist)
-  )
-    inputs.pointer.setFree(true);
   world.launchGame(
     run,
     prefs.reduced,
@@ -623,241 +585,33 @@ function deploy(i) {
   drawRun(0);
 }
 function guide() {
-  let clash = getMode(),
-    a = roster[mode.start];
-  $("tip").textContent = clash
-    ? "Close the gap and chain three punches. Use " +
-      a.move.toLowerCase() +
-      " when your special is ready. Guard softens a hit. A well-timed dash avoids it."
-    : mode.mode === "hunt"
-      ? "Strike on blue. Cut the guarding arm, then the same knee. Topple Armored and Colossal to finish."
-      : "Strike on blue, parry on gold, dodge on red. Break a limb, then cut the nape for a bonus.";
-  let list = touch
-    ? clash
-      ? [
-          ["Move", "Push up to approach"],
-          ["Punch", "Tap for a combo"],
-          ["Skill", a.move],
-          ["Guard", "Hold to block"],
-          ["Dash", "Dodge an attack"],
-        ]
-      : [
-          ["Move", "Steer hard sideways on release to flip"],
-          [
-            "Hook",
-            mode.practice || prefs.grappleAssist
-              ? "Hold to reel in. Release to coast"
-              : "Hold to hook the surface in sight",
-          ],
-          ["Strike", "Tap on blue"],
-          ["Swing", "Hook scenery to the left"],
-          ["Dash", "Dodge or boost"],
-          ["Jump", "Hold to rise, tap to wall kick"],
-          ["Dive", "Hold to slide on landing"],
-        ]
-    : clash
-      ? [
-          ["W A S D", "Approach, strafe or retreat"],
-          ["Click / J", "Punch and chain hits"],
-          ["Space / K", a.move],
-          ["C", "Hold to guard"],
-          ["Shift", "Dodge"],
-          ["Esc / P", "Pause"],
-        ]
-      : [
-          [
-            "Space",
-            mode.practice || prefs.grappleAssist
-              ? "Hold to grapple a Titan or scenery"
-              : "Hold to grapple an exact surface",
-          ],
-          ["Left click / J", "Strike"],
-          ["W A S D", "Run. Steer sideways on release to flip"],
-          ["Q / E", "Left hook / right hook, one swing per press"],
-          ["C", "Jump or wall kick. Hold to rise"],
-          ["X", "Dive and hold to slide on landing"],
-          ["Shift", "Dash in the direction you steer"],
-          ["F", "Toggle free look"],
-          ["G", "Toggle grapple assist for Space"],
-          ["Esc / P", "Pause"],
-        ];
-  let forge = clash && a.id === "war";
-  if (forge)
-    list.splice(
-      2,
-      1,
-      ...(touch
-        ? [
-            ["Forge", "Choose or draw a creation"],
-            ["Skill", "Cast the current creation"],
-          ]
-        : [
-            ["R", "Open the forge and draw"],
-            ["1–4 / 5", "Presets or saved drawing"],
-            ["Q / E", "Cycle creations"],
-            ["Space / K", "Cast the current creation"],
-          ]),
-    );
-  if (inputs.usingPad()) {
-    list = clash
-      ? [
-          ["Left stick", "Approach, strafe or retreat"],
-          ["X", "Punch and chain hits"],
-          ["RT", forge ? "Cast the chosen creation" : a.move],
-          ["A", "Hold to guard"],
-          ["B", "Dodge"],
-          ["Start", "Pause"],
-        ]
-      : [
-          ["Left stick", "Steer hard sideways on release to flip"],
-          [
-            "RT",
-            mode.practice || prefs.grappleAssist
-              ? "Hold to grapple a Titan or scenery"
-              : "Hold to grapple an exact surface",
-          ],
-          ["X", "Strike"],
-          ["LB / RB", "Left hook / right hook, one swing per press"],
-          ["B", "Dash"],
-          ["A", "Jump, hold to rise, tap near a wall to rebound"],
-          ["R3", "Dive and hold to slide on landing"],
-          ["Y", "Toggle free look with the right stick"],
-          ["Start", "Pause to change camera and assist"],
-        ];
-    if (forge) list.splice(3, 0, ["LB / RB", "Cycle creations"], ["Y", "Open Forge and draw"]);
-  }
-  if (mode.mode === "swarm") {
-    list.push(
-      inputs.usingPad()
-        ? ["D-pad ← →", "Switch target"]
-        : touch
-          ? ["Target", "Switch to another Titan"]
-          : ["R / wheel", "Switch target"],
-      [inputs.usingPad() ? "D-pad ↑" : touch ? "Shift" : "V", "War Hammer once per run"],
-    );
-  }
-  const fighting = mode.mode === "hunt" || mode.mode === "swarm" || mode.practice === "blade";
-  if (fighting) {
-    const swarm = mode.mode === "swarm";
-    const key = inputs.usingPad()
-      ? swarm
-        ? "View"
-        : "D-pad ← →"
-      : touch
-        ? "Nape ›"
-        : swarm
-          ? "T"
-          : "T / wheel";
-    list.splice(3, 0, [
-      key,
-      touch && !inputs.usingPad() ? "Tap under HP to switch body part" : "Target legs, arms, face or nape",
-    ]);
-    if (!swarm && !inputs.usingPad() && !touch) list.splice(4, 0, ["R", "Return to nape"]);
-    if (run?.assisted ?? (prefs.assisted || !!mode.practice)) {
-      if (!inputs.usingPad() && !touch) list[1][1] = "Hover to aim. Strike on blue";
-      const move = list.find((row) => row[0] === "Move" || row[0] === "Left stick" || row[0] === "W A S D");
-      if (move) move[1] = "Steer sideways on a fast line to flip";
-      $("tip").textContent = "Hold the grapple. Strike on blue. Your Scout picks an opening unless you aim.";
-    }
-  }
-  if (mode.mode === "trial" && !fighting) {
-    const pad = inputs.usingPad();
-    $("tip").textContent = mode.night
-      ? "Steer left or right to collect eight feathers inside the rings. Each gives you a tailwind for the next turn."
-      : "Pass through all 20 rings in order. The clock starts when you move. Chain gold boosts for extra speed.";
-    list = [
-      [pad ? "RT" : touch ? "Hook" : "Space", "Hold to reel toward each ring"],
-      [pad ? "X" : touch ? "Boost" : "Click / J", "Tap as the ring turns gold"],
-      [pad ? "Left stick" : touch ? "Move" : "W A S D", "Push forward for speed, steer to turn"],
-      [pad ? "A / R3" : touch ? "Jump / Dive" : "C / X", "Rise or dive when off the line"],
-      [pad ? "B" : touch ? "Dash" : "Shift", "Dash in the direction you steer"],
-      [pad ? "LB / RB" : touch ? "Tree" : "Q / E", "Grapple a tree to the side"],
-      [pad ? "D-pad ← →" : touch ? "Reset" : "R", "Return to the last gate (+1.5 s)"],
-    ];
-    if (!touch && !pad) list.push(["G / MMB", "Hold to anchor to the bark under the reticle"]);
-    if (!touch) list.push([pad ? "Y" : "F", "Switch free look and tracking"]);
-    if (mode.practice === "air") {
-      $("tip").textContent =
-        "Follow each cue. Keep the line held while you steer to spin, dash to dodge, then boost on gold. Let go briefly to glide.";
-      list[6][1] = "Reset at the last gate. Keep your progress.";
-    }
-  } else if (!clash) {
-    const pad = inputs.usingPad();
-    for (const [i, move] of moves.entries()) {
-      const label = pad ? move.pad + " · " : touch ? "" : i + 1 + " · ";
-      list.push([label + move.name, move.detail + "  ·  " + move.gas + " gas"]);
-    }
-    $("tip").textContent += " Tap a special again to cancel.";
-  }
-  if (!clash && touch && !inputs.usingPad())
-    list.push(["Swipe", run?.p.free ? "Aim the camera" : "Look around until you release"]);
-  if (!clash)
-    list.push([inputs.usingPad() ? "Hold View" : touch ? "Refill gas" : "B", "Use the spare at the marker"]);
-  let root = $("bindings");
+  const { tip, tip2, bindings } = fieldGuide(mode, roster[mode.start], {
+    pad: inputs.usingPad(),
+    touch,
+    grappleAssist: previous === "play" ? run.p.grappleAssist : !!mode.practice || prefs.grappleAssist,
+  });
+  $("tip").textContent = tip;
+  $("tip2").textContent = tip2;
+  const root = $("bindings");
   root.replaceChildren();
-  for (let [k, v] of list) {
-    let dt = document.createElement("dt"),
-      dd = document.createElement("dd");
-    dt.textContent = k;
-    dd.textContent = v;
+  for (const [key, action] of bindings) {
+    const dt = document.createElement("dt");
+    const dd = document.createElement("dd");
+    dt.textContent = key;
+    dd.textContent = action;
     root.append(dt, dd);
   }
-  $("tip2").textContent = clash
-    ? "Watch the warning bar. Dodge just before an attack lands. Leave a little stamina for a retreat."
-    : "Gold ring for a Titan, cyan diamond for scenery. Release to coast. Press again for a new line. Dodge on red.";
-  if (mode.mode === "swarm")
-    $("tip2").textContent =
-      "Two ✦ cuts per wave restore 8 bell HP and earn 475 pts. Shift at 12 charges. ✦ counts twice.";
-  if (mode.mode === "trial")
-    $("tip2").textContent =
-      "Beat 30 seconds for bronze, 22 for silver and 18 for gold. Nightfall has smaller rings and its own record.";
-  if (!clash && !forge)
-    $("tip2").textContent +=
-      " One gas refill " +
-      (mode.mode === "trial"
-        ? "below gate 10."
-        : inGlade()
-          ? "in the starting clearing."
-          : "below the launch roof.");
-  if (forge) {
-    $("tip").textContent =
-      "Raise a spire, trap your rival in winding briars, build a shield or call down a crystal storm. You can also draw a shape of your own.";
-    $("tip2").textContent =
-      "A tall drawing launches your rival, a wide one pushes them back and a compact one pins them. The forge pauses the fight.";
-  }
-  if (mode.practice)
-    $("tip2").textContent =
-      mode.practice === "air"
-        ? "No timer or penalties. Complete the moves and cross another gate. One gas refill below gate 10."
-        : "Unranked practice. Break the guard, drop the knee and finish at the nape. One gas refill below the launch roof.";
 }
 function openForge() {
   if (state !== "play" || run.you?.id !== "war" || run.next) return;
   page("forge");
   desk.open(run.you);
 }
-function scoutControls() {
-  const { free, grappleAssist } = run.p;
-  show("grappleAssist", !run.trial);
-  for (const [id, enabled] of [
-    ["freeLook", free],
-    ["grappleAssist", grappleAssist],
-  ]) {
-    $(id).setAttribute("aria-checked", enabled);
-    $(id).lastElementChild.textContent = enabled ? "On" : "Off";
-  }
-  $("cameraMode").textContent = free
-    ? "Aim the camera yourself"
-    : run.trial
-      ? "Follow the next gate"
-      : "Track the current Titan";
-  $("grappleMode").textContent = grappleAssist ? "Snap to Titans or scenery" : "Exact surfaces only";
-}
-function toggleFreeLook() {
-  if (!run || run.you) return;
-  if (touch || inputs.usingPad()) run.toggleLook();
-  else inputs.pointer.setFree(!run.p.free);
-  if (state === "panel") scoutControls();
+function showGrappleSetting() {
+  const enabled = run.p.grappleAssist;
+  $("grappleAssist").setAttribute("aria-checked", enabled);
+  $("grappleAssist").lastElementChild.textContent = enabled ? "On" : "Off";
+  $("grappleMode").textContent = enabled ? "Snap to Titans or scenery" : "Exact surfaces only";
 }
 function toggleGrapple() {
   if (!run || run.you || run.trial) return;
@@ -870,7 +624,7 @@ function toggleGrapple() {
   // already in flight stays connected to its original anchor.
   sightline(run, world.cam);
   if (state === "play") run.emit("grappleMode");
-  else scoutControls();
+  else showGrappleSetting();
 }
 function page(next) {
   if (state !== "panel") previous = state;
@@ -913,8 +667,9 @@ function page(next) {
   show("result", result);
   show("pauseOptions", pause || result || camp);
   show("otherLesson", false);
-  show("scoutControls", pause && !run.you);
-  if (pause && !run.you) scoutControls();
+  const showAssist = pause && !run.you && !run.trial;
+  show("grappleAssist", showAssist);
+  if (showAssist) showGrappleSetting();
   show("restart", pause);
   show("instructions", pause);
   show("preferences", pause);
@@ -1104,7 +859,6 @@ function menuKeys(ev) {
     return;
   }
   if (state === "panel" && view === "pause" && !run.you) {
-    if (code === "KeyF") return toggleFreeLook();
     if (code === "KeyG") return toggleGrapple();
   }
   if (state === "panel" && view === "forge") {
@@ -1180,9 +934,8 @@ function padMenu(input) {
   navigate(input, state, view === "forge");
 }
 function drawRun(dt, input = {}) {
-  if (dt && run.assisted) bodyAim(run, world.cam, input, innerHeight);
+  if (dt && input.aimStamp) input.hover = pickBody(run, world.cam, input, innerHeight);
   if (dt) run.step(dt, input);
-  inputs.pointer.sync();
   let ev = run.take();
   for (let k of ev) {
     if (k.type === "impact" || k.type === "timber" || k.type === "settle")
@@ -1245,7 +998,6 @@ async function start() {
     "openings",
     "grappleAssist",
     "hookAssist",
-    "assisted",
     "ghost",
     "invertY",
   ])
@@ -1263,7 +1015,6 @@ async function start() {
   initMenu();
   inputs = controller({
     canvas,
-    camera: world.cam,
     prefs,
     active: () => state === "play",
     pause,
@@ -1271,7 +1022,6 @@ async function start() {
     interact: listen,
     getGame: () => run,
     toggleGrapple,
-    toggleFreeLook,
     padChanged,
     padMenu,
   });

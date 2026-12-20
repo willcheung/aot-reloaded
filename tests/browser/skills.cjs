@@ -359,7 +359,6 @@ async function firstCut(browser, mode) {
   const { page, click, frame, done, status, waitOpening } = await play(browser, {
     width: 1120,
     height: 686,
-    assisted: false,
   });
   const key = page.keyboard;
   try {

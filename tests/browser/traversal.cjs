@@ -9,7 +9,6 @@ async function heldLine(browser) {
     width: 960,
     height: 936,
     low: false,
-    assisted: false,
   });
   const keys = page.keyboard;
   const lock = page.locator("#lock");
@@ -79,7 +78,6 @@ async function heldLine(browser) {
 
 async function modes(browser) {
   const { page, click, frame, ready, status, done } = await play(browser, {
-    assisted: false,
     width: 1280,
     height: 720,
     low: false,
@@ -95,10 +93,10 @@ async function modes(browser) {
   assert.equal(await aim(), "titan");
   assert.doesNotMatch(await page.textContent("#shortcuts"), /\bG\b/);
   await key.press("p");
-  assert.ok(await camera.isChecked());
+  assert.equal(await camera.count(), 0);
   assert.ok(await assist.isChecked());
   await click("#grappleAssist");
-  assert.ok(await camera.isChecked());
+  assert.equal(await camera.count(), 0);
   assert.ok(!(await assist.isChecked()));
   assert.match(await assist.textContent(), /surface/i);
   await click("#resume");
@@ -121,24 +119,22 @@ async function modes(browser) {
   await key.up("Space");
   await key.press("p");
   await click("#preferences");
-  assert.match(await page.textContent("#hookAssist"), /Assist/, "camera assist is independent");
+  assert.match(await page.textContent("#hookAssist"), /On/, "camera assist is independent");
   await page.reload();
   await ready();
   await click("#swarm");
   await click("#start");
   await frame(5);
   assert.equal(await page.getAttribute("#assistHint", "aria-checked"), "false");
-  await key.press("f");
-  await frame(3);
-  assert.equal(await page.getAttribute("#lookHint", "aria-checked"), "false");
+  assert.equal(await page.locator("#lookHint").count(), 0);
   assert.ok(await page.locator("#reticle").isVisible());
   assert.notEqual(await aim(), "titan");
-  // With a free cursor the same switches on the HUD can be clicked directly.
-  await click("#assistHint");
+  // With pointer lock, G changes the same setting shown on the HUD.
+  await key.press("g");
   await frame(2);
   assert.equal(await page.getAttribute("#assistHint", "aria-checked"), "true");
   assert.equal(await line(), "open");
-  await click("#assistHint");
+  await key.press("g");
   await frame(2);
   assert.equal(await page.getAttribute("#assistHint", "aria-checked"), "false");
   await key.press("g");
@@ -155,7 +151,7 @@ async function modes(browser) {
   await click("#start");
   await frame();
   await key.press("p");
-  assert.ok(await page.locator("#scoutControls").isHidden());
+  assert.ok(await page.locator("#grappleAssist").isHidden());
   await done();
   console.log(
     "MODES · exact Space, one toggle per press, saved choice, independent camera and live line passed",
@@ -169,7 +165,6 @@ async function desktop(browser) {
     width: 1280,
     height: 720,
     low: false,
-    assisted: false,
   });
   const keys = page.keyboard;
   await click("#hunt");
@@ -316,8 +311,7 @@ async function spare(browser, device) {
   assert.equal((await status()).gas, "99");
   await key.up("b");
   if (touch) {
-    // A physical keyboard can toggle free look on a touch laptop. Pointer
-    // lock in this mode would block setPointerCapture on the refill button.
+    // A keyboard on a touch laptop must not capture the pointer over the refill button.
     await key.press("f");
     await frame(3);
     assert.equal(await page.evaluate(() => !!document.pointerLockElement), false);

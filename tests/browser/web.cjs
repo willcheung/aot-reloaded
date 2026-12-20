@@ -97,7 +97,7 @@ async function check(browser, base, mobile) {
     assert.equal(await page.textContent("#selection"), "Attack Titan");
     assert.match(
       await page.textContent("#description"),
-      mobile ? /Tap Nape.*Hook.*Strike/ : /Hover over a leg.*Space.*click/,
+      mobile ? /Aim at a leg.*Hook.*Strike/ : /Aim at a leg.*Space.*click/,
     );
     await page.screenshot({ path: join(dir, mobile ? "combo-phone.jpg" : "combo-desktop.jpg") });
     await click("#elderwood");
@@ -111,11 +111,8 @@ async function check(browser, base, mobile) {
     await page.waitForSelector("body[data-screen=play]", { state: "attached" });
     await page.waitForFunction(() => window.stems.length >= 2, null, { timeout: 15000 });
     if (!mobile) {
-      // Unlocked first, so the player can point at the visible skin.
-      await page.waitForFunction(() => document.querySelector("#lock").textContent === "Tracking");
-      await page.keyboard.press("f");
       await page.waitForFunction(() => document.querySelector("#lock").textContent === "Free look");
-      await page.keyboard.press("f");
+      assert.equal(await page.locator("#freeLook, #lookHint").count(), 0);
       await page.keyboard.down("Space");
       await page.waitForFunction(() => document.querySelector("#lock").textContent === "Grappled");
       await page.keyboard.up("Space");

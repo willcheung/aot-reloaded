@@ -86,6 +86,13 @@ function fireHook(g, input) {
   else g.emit("miss", p.pos);
 }
 export class Run {
+  // Interactive runs always start with a steerable view, even without mouse
+  // capture. Scripted camera rehearsals can still construct the raw simulation.
+  static play(options) {
+    const game = new Run({ ...options, assisted: true });
+    if (!game.you && !game.p.free) game.toggleLook();
+    return game;
+  }
   constructor({
     start = 0,
     mode = "hunt",
@@ -293,28 +300,7 @@ export class Run {
     if (input.sideStart) this.p.sideKeys &= ~input.sideStart;
     if (!this.down && input.look) this.toggleLook();
     if (!this.down && this.swarm && !this.swarm.shift && !this.swarm.failure) {
-      const p = this.p,
-        stamp = input.cursor?.stamp;
-      const canSwitch = !(
-        input.cycle ||
-        input.part ||
-        input.skill ||
-        p.pass ||
-        p.hooked ||
-        p.cable ||
-        p.grip ||
-        p.ready ||
-        p.stun ||
-        this.next ||
-        this.swarm.interlude
-      );
-      // Swarm pans when a different opponent is selected. Do not let
-      // the moving background pick another one under a resting cursor.
-      const pointed = this.assisted && canSwitch && stamp !== p.pointed && input.hover?.unit;
-      if (pointed?.hp && this.swarm.units.includes(pointed)) {
-        if (pointed !== this.e) select(this, pointed);
-      } else target(this, input);
-      p.pointed = stamp;
+      target(this, input);
       if (input.shift) startShift(this);
     }
     if (!this.you && !this.trial && !this.swarm?.failure) {

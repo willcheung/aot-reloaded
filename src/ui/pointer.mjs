@@ -6,7 +6,7 @@ export function mouseLook({ canvas, active, pause, getGame }) {
   let requested,
     waiting = false,
     captured = false;
-  const wanted = () => active() && requested && requested === getGame() && requested.p.free;
+  const wanted = () => active() && requested && requested === getGame();
   function release() {
     requested = null;
     waiting = false;
@@ -50,31 +50,15 @@ export function mouseLook({ canvas, active, pause, getGame }) {
     }
   });
   return {
-    setFree(enabled) {
-      const game = getGame();
-      // In the pause menu, remember the choice. request() waits for Resume.
-      if (!game || game.you) return;
-      if (game.p.free !== enabled) game.toggleLook();
-      if (!game.p.free) return release();
-      requested = game;
+    screen(capture) {
+      // Pointer lock is a mouse transport, never a camera mode. Touch,
+      // gamepad and a denied lock all keep the same steerable view.
+      if (!capture) return release();
+      requested = getGame();
       request();
-    },
-    screen(playing) {
-      // Remember keyboard free look across a pause but not across a new run.
-      if (requested && requested !== getGame()) release();
-      if (playing) request();
-      else {
-        captured = false;
-        waiting = false;
-        hint.hidden = true;
-        if (owns()) document.exitPointerLock();
-      }
     },
     retry() {
       if (!hint.hidden && wanted()) request();
-    },
-    sync() {
-      if (requested && !getGame()?.p.free) release();
     },
   };
 }

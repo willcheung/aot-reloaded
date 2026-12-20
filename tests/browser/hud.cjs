@@ -18,6 +18,12 @@ function sample({ guard = false, frames = 95 } = {}) {
       .filter((x) => x.rect.width && x.rect.height);
     sawCue ||= boxes.some((x) => x.name === "cue");
     sawWarning ||= boxes.some((x) => x.name === "danger");
+    // Assisted aim switches to the blocking arm as the guard closes.
+    if (
+      document.querySelector("#track.limb:not([hidden])") &&
+      /arm/.test(document.querySelector("#partLabel").textContent)
+    )
+      sawShield = true;
     const track = document.querySelector("#track.covered:not([hidden])");
     if (track) {
       sawShield = true;
@@ -48,7 +54,7 @@ async function check(browser, width, height) {
     frame,
     done,
     waitOpening,
-  } = await play(browser, { width, height, touch: true, assisted: false });
+  } = await play(browser, { width, height, touch: true });
   const { touch, release, move } = await fingersFor(ctx, p, box);
   for (const id of ["#settings", "#learn"]) {
     await click(id);

@@ -46,7 +46,7 @@ async function check(browser, file) {
   await step(2);
   assert.equal(await page(), "play");
   assert.equal(await p.textContent("#targetName"), "Female Titan");
-  assert.equal(await p.textContent("#lock"), "Tracking");
+  assert.equal(await p.textContent("#lock"), "Free look");
   await p.keyboard.down("Space");
   await step(21);
   assert.equal(await p.textContent("#lock"), "Grappled");

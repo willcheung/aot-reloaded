@@ -159,7 +159,7 @@ async function mobile(b, width, height) {
   await shot("elderwood-title-" + width);
   await click("#start");
   await frame();
-  assert.equal((await status()).lock, "Tracking");
+  assert.equal((await status()).lock, "Free look");
   await shot("elderwood-touch-" + width);
   const layout = await p.evaluate(() => {
     const rect = (id) => document.querySelector(id).getBoundingClientRect();
@@ -219,7 +219,7 @@ async function gamepad(b) {
     await push([key]);
     await push();
   }
-  assert.equal((await status()).lock, "Tracking");
+  assert.equal((await status()).lock, "Free look");
   assert.match((await status()).objective, /Nightfall/);
   await push([7], 23);
   assert.ok(await p.isVisible("#cue.gold"));

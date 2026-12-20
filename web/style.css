@@ -1101,29 +1101,25 @@ body:is(.down, .shifting) #hud #partSelect {
 #actionKeys {
   display: contents;
 }
-#modeHints button {
+#assistHint {
+  padding-left: 1.05em;
+  border-left: 1px solid #fff0d85c;
   letter-spacing: inherit;
   text-shadow: inherit;
   padding-block: 0.17em;
 }
-#modeHints button:hover {
+#assistHint:hover {
   color: var(--gold);
 }
-#modeHints,
-#modeHints button,
-#scoutControls strong {
+#assistHint,
+#grappleAssist strong {
   display: inline-flex;
   align-items: center;
   white-space: nowrap;
   gap: 0.55em;
 }
-#modeHints {
-  padding-left: 1.05em;
-  gap: 1.15em;
-  border-left: 1px solid #fff0d85c;
-}
-#modeHints button:after,
-#scoutControls strong:after {
+#assistHint:after,
+#grappleAssist strong:after {
   content: "";
   display: inline-block;
   width: 1.8em;
@@ -1134,15 +1130,11 @@ body:is(.down, .shifting) #hud #partSelect {
     inset 0 0 0 1px #fff4df85,
     0 1px 4px #0009;
 }
-#modeHints [aria-checked="true"]:after,
-#scoutControls [aria-checked="true"] strong:after {
+#assistHint[aria-checked="true"]:after,
+#grappleAssist[aria-checked="true"] strong:after {
   background: radial-gradient(circle at 1.28em center, #25201a 0.31em, transparent 0.36em) var(--gold);
 }
-#scoutControls {
-  display: grid;
-  gap: 0.4em;
-}
-#scoutControls button {
+#grappleAssist {
   justify-content: space-between;
   text-align: left;
   background: #ffeece08;
@@ -1150,7 +1142,7 @@ body:is(.down, .shifting) #hud #partSelect {
   padding: 0.6em 0.82em;
   font-size: 0.95em;
 }
-#scoutControls small {
+#grappleAssist small {
   display: block;
   margin-top: 0.22em;
   color: #c1c2c3;
@@ -1160,27 +1152,27 @@ body:is(.down, .shifting) #hud #partSelect {
   letter-spacing: 0;
   text-transform: none;
 }
-#scoutControls strong {
+#grappleAssist strong {
   font-weight: inherit;
   color: #c1c2c3;
 }
-#scoutControls [aria-checked="true"] strong {
+#grappleAssist[aria-checked="true"] strong {
   color: var(--gold);
 }
-#scoutControls button:hover {
+#grappleAssist:hover {
   border-color: var(--gold);
   background: #ffe4b711;
 }
 @media (max-height: 530px) {
-  .window:has(#scoutControls:not([hidden])) {
+  .window:has(#grappleAssist:not([hidden])) {
     gap: 0.53em;
     padding: 0.5em;
     width: min(93vw, 520px);
   }
-  #scoutControls button {
+  #grappleAssist {
     padding: 0.44em 0.68em;
   }
-  #scoutControls:not([hidden]) + #pauseOptions {
+  #grappleAssist:not([hidden]) + #pauseOptions {
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
@@ -3056,7 +3048,7 @@ body.touch:not(.controller) #skills :is([data-state="cooling"], [data-state="emp
     justify-content: flex-end;
     row-gap: 0.8em;
   }
-  #modeHints {
+  #assistHint {
     border: 0;
     padding: 0;
   }
@@ -3150,7 +3142,7 @@ body.touch:not(.controller) #skills :is([data-state="cooling"], [data-state="emp
 .report .learned {
   color: #86ebdb;
 }
-#options #pilotMode:disabled {
+#options #hookAssist:disabled {
   opacity: 0.6;
 }
 #feathers:not(:empty) {

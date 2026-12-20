@@ -9,14 +9,11 @@ export function cycleTrack(mode, step) {
   button.focus({ preventScroll: true });
 }
 export function trainingSettings(mode, prefs) {
-  for (const [id, on, yes] of [
-    ["pilotMode", prefs.assisted, "Assisted"],
-    ["hookAssist", prefs.hookAssist, "Assist"],
-  ]) {
-    $(id).disabled = !!mode.practice;
-    $(id).lastElementChild.textContent = mode.practice || on ? yes : "Manual";
-  }
-  $("pilotMode").setAttribute("aria-pressed", !!mode.practice || prefs.assisted);
+  const button = $("hookAssist");
+  button.disabled = !!mode.practice;
+  const follow = !!mode.practice || prefs.hookAssist;
+  button.lastElementChild.textContent = follow ? "On" : "Off";
+  button.setAttribute("aria-pressed", follow);
 }
 export function trainingMenu(mode) {
   const practice = mode.mode === "trial" && mode.practice;

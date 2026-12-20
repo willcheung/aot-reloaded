@@ -12,7 +12,7 @@ async function hunt(browser, night) {
     done,
     ready,
     errors,
-  } = await play(browser, { width: 800, height: 500, assisted: false });
+  } = await play(browser, { width: 800, height: 500 });
   const key = p.keyboard;
   assert.equal((await status()).screen, "menu");
   await click("#learn");
@@ -49,7 +49,6 @@ async function hunt(browser, night) {
   assert.equal(await p.locator("#timer").isVisible(), night);
   await frame();
   assert.equal((await status()).lock, "Free look");
-  await key.press("f");
   await frame();
   await key.down("q");
   await frame(5, 65);
@@ -71,12 +70,10 @@ async function hunt(browser, night) {
   await key.press("Escape");
   await click("#restart");
   assert.equal((await status()).lock, "Free look");
-  await key.press("f");
-  await p.mouse.move(476, 253);
-  // Right click is unbound, even when tracking has a valid target.
+  // Right click is unbound, even with a valid target.
   await p.mouse.down({ button: "right" });
   await frame(4, 40);
-  assert.equal((await status()).lock, "Tracking");
+  assert.equal((await status()).lock, "Free look");
   assert.equal((await status()).gas, "100");
   await p.mouse.up({ button: "right" });
   await key.down("Space");
@@ -86,7 +83,7 @@ async function hunt(browser, night) {
   const beforeDash = await tank();
   await key.up("Space");
   await frame(2, 50);
-  assert.equal((await status()).lock, "Tracking");
+  assert.equal((await status()).lock, "Free look");
   await key.press("Shift");
   await frame();
   assert.ok(Math.abs(beforeDash - (await tank()) - 0.5) < 0.0002);
@@ -106,10 +103,9 @@ async function hunt(browser, night) {
   await key.up("Space");
   await key.press("p");
   await click("#restart");
-  await key.press("f");
   await key.down("Space");
   let count = 0,
-    knees = 0,
+    knees = new Set(),
     targets = new Set();
   for (let i = 0; i < 110; i++) {
     let state = await waitOpening(1000 / 15, keys);
@@ -129,17 +125,20 @@ async function hunt(browser, night) {
     }
     await frame(2, 1000 / 15);
     const current = await status();
-    if (!current.on || !current.cue.includes("Strike")) continue;
-    const leg = (await p.textContent("#partLabel")).endsWith("leg");
+    if (!current.on || !(await p.isVisible("#cue.on"))) continue;
+    const zone = await p.textContent("#partLabel");
     if (count % 2) await key.press("j");
-    else await p.mouse.click(417, 252);
+    else {
+      await p.mouse.down();
+      await p.mouse.up();
+    }
     await frame(6, 1000 / 15);
     if (process.env.VERBOSE) {
       const q = await status();
-      console.log(i, q.target, q.score, q.cue, q.on, q.lock);
+      console.log(i, q.target, q.score, q.cue, q.on, q.lock, zone);
     }
-    if (leg) knees++;
-    else count++;
+    if (zone.endsWith("leg")) knees.add(current.target);
+    else if (zone === "Nape") count++;
     assert.deepEqual(errors, []);
   }
   await key.up("Space");
@@ -147,7 +146,10 @@ async function hunt(browser, night) {
   console.log(night ? "NIGHT" : "DAY", result.heading, count, targets.size, result.score);
   assert.equal(result.heading, "Victory", JSON.stringify(result));
   assert.equal(count, night ? 36 : 29);
-  assert.equal(knees, 2);
+  assert.ok(
+    knees.has("Armored Titan") && knees.has("Colossal Titan"),
+    "both fortified napes require a leg break",
+  );
   assert.equal(targets.size, 7);
   assert.match(result.result, /personal best/i);
   await click("#resume");

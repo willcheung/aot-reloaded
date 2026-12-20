@@ -58,7 +58,6 @@ async function profile(b, width, height, low) {
   await click("#start");
   const track = async () => {
     await p.waitForFunction(() => document.body.dataset.screen === "play");
-    if ((await status()).lock === "Free look") await key.press("f");
     await key.down("Space");
   };
   await track();

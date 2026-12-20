@@ -17,11 +17,10 @@ async function smallScreens(b) {
     await click("#start");
     await frame(2);
     await click("#pauseGame");
-    for (const id of ["#freeLook", "#grappleAssist"]) {
-      const before = await page.getAttribute(id, "aria-checked");
-      await click(id);
-      assert.notEqual(await page.getAttribute(id, "aria-checked"), before);
-    }
+    assert.equal(await page.locator("#freeLook").count(), 0);
+    const before = await page.getAttribute("#grappleAssist", "aria-checked");
+    await click("#grappleAssist");
+    assert.notEqual(await page.getAttribute("#grappleAssist", "aria-checked"), before);
     await box("#quit");
     assert.ok(await page.locator(".window").evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
     await click("#resume");
@@ -45,7 +44,7 @@ async function check(browser, { width, height, night = false, device = "mouse", 
     click,
     box,
     done,
-  } = await play(browser, { width, height, touch: phone, assisted: phone });
+  } = await play(browser, { width, height, touch: phone });
   const label = (id) => p.locator("#" + id).textContent();
   const key = p.keyboard;
   const lock = (want) =>
@@ -89,6 +88,22 @@ async function check(browser, { width, height, night = false, device = "mouse", 
   };
   const controls = {
     hook,
+    look: phone
+      ? touch.look
+      : !pad
+        ? undefined
+        : (dx, dy) =>
+            p.evaluate(
+              ([x, y]) => {
+                const axes = navigator.getGamepads()[1].axes;
+                const ticks = Math.ceil(Math.max(Math.abs(x) / 2.9, Math.abs(y) / 2.1) * 60);
+                axes[2] = (x * 60) / (ticks * 2.9);
+                axes[3] = (y * 60) / (ticks * 2.1);
+                window.advance(ticks);
+                axes[2] = axes[3] = 0;
+              },
+              [dx, dy],
+            ),
     async dive(on) {
       if (pad) await press(11, on);
       else if (phone) await (on ? touch.touch(31, "#tDive") : touch.release(31));
@@ -140,7 +155,7 @@ async function check(browser, { width, height, night = false, device = "mouse", 
   await frame(1, dt);
   assert.match((await status()).objective, /Wave 1.+5 left/);
   await lock(mouse);
-  assert.equal((await status()).lock, mouse ? "Free look" : "Tracking");
+  assert.equal((await status()).lock, "Free look");
   assert.equal(await label("integrity"), "100");
   await box("#radar");
   if (phone) await click("#tCycle");
@@ -205,12 +220,7 @@ async function check(browser, { width, height, night = false, device = "mouse", 
       if (mouse) await hook(true);
     }
     for (let i = 0; i < 55; i++) {
-      // Fly the opening pass in free look, then track between streets.
-      if (mouse && wave === 1 && i === 1) {
-        await lock(true);
-        await key.press("f");
-        await lock(false);
-      }
+      if (mouse && wave === 1 && i === 1) await lock(true);
       const cue = await waitOpening(dt, controls);
       if (cue === "dodge") {
         if (pad) await tap(1);
@@ -225,15 +235,6 @@ async function check(browser, { width, height, night = false, device = "mouse", 
       if (cue !== true) break;
       if ((await status()).target === chosen) attacked = true;
       await frame(3, dt);
-      if (
-        mouse &&
-        wave === 1 &&
-        (await status()).objective.includes("1 left") &&
-        (await status()).lock !== "Free look"
-      ) {
-        await key.press("f");
-        await lock(true);
-      }
       await action(false);
       strikes++;
       await frame(12, dt);
@@ -246,19 +247,18 @@ async function check(browser, { width, height, night = false, device = "mouse", 
     if (wave === 3) break;
     if (mouse) await lock(false);
     for (const id of ["#supply0", "#supply1", "#supply2", "#quit"]) await box(id);
+    // Exercise both supply orders. Take Tailwind first on the stick and touch routes.
     if (pad) {
       assert.equal(await p.evaluate(() => document.activeElement.id), "supply0");
-      if (wave === 2) await tap(13);
+      if (wave === 1) await tap(13);
       await tap(0);
-    } else if (phone) await click("#supply" + (wave - 1));
+    } else if (phone) await click("#supply" + (2 - wave));
     else if (wave === 1) await click("#supply0");
     else await key.press("2");
     await frame(1, dt);
     if (mouse && wave === 1) {
       await lock(true);
       assert.equal((await status()).lock, "Free look");
-      await key.press("f");
-      await lock(false);
     }
     assert.equal((await status()).screen, "play");
     assert.ok((await status()).objective.includes(wave === 1 ? "7 left" : "10 left"));

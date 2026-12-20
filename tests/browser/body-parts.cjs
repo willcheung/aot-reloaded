@@ -8,9 +8,7 @@ async function targeting(browser, name) {
     pad = name === "pad";
   const { ctx, page, box, frame, click, status, done, shot } = await play(
     browser,
-    touch
-      ? { width: 390, height: 844, touch: true, assisted: false }
-      : { width: 1366, height: 768, low: false, assisted: false },
+    touch ? { width: 390, height: 844, touch: true } : { width: 1366, height: 768, low: false },
   );
   const { touch: down, release } = await fingersFor(ctx, page, box);
   const k = page.keyboard;
@@ -42,7 +40,14 @@ async function targeting(browser, name) {
       await down(2, "#partSelect");
       await release(2);
     } else if (pad) await button(8);
-    else await k.press("t");
+    else {
+      await page.mouse.wheel(0, 118);
+      await page.waitForFunction(
+        () => (window.advance(), document.querySelector("#partLabel").textContent !== "Nape"),
+        null,
+        { polling: 20, timeout: 1800 },
+      );
+    }
     await frame();
   };
   const grapple = async (on) => {
@@ -97,6 +102,8 @@ async function targeting(browser, name) {
       await k.press("r");
       await frame();
       assert.equal(await part(), "Nape");
+      // The game debounces wheel input for 145 ms of real browser time.
+      await page.waitForTimeout(155);
     }
     await select();
     assert.equal(await part(), "Left leg");
@@ -138,15 +145,9 @@ async function targeting(browser, name) {
     await until("#segments.guarded");
     assert.equal(await hp(), 3);
     assert.ok(!(await page.isVisible("#cue.on")));
-    if (touch) {
-      assert.ok(await page.isHidden("#partKey"));
-      assert.match(await page.textContent("#partAction"), /Tap for arm/);
-    } else {
-      assert.ok(await page.isVisible("#partKey"));
-      assert.equal(await page.textContent("#partKey"), pad ? "← →" : "T");
-    }
+    assert.ok(await page.isHidden("#partKey"));
     await shot("guard-" + name);
-    await select();
+    await until('#partSelect[data-zone="3"],#partSelect[data-zone="4"]');
     const arm = await part();
     assert.match(arm, /arm/);
     assert.equal(await bars(), "◆");
@@ -163,7 +164,7 @@ async function targeting(browser, name) {
     assert.ok(await page.isVisible("#followUp"));
     assert.equal(await page.textContent("#followFrom"), "arm");
     await shot("broken-" + name);
-    assert.match(await page.textContent("#cue"), /Target weak leg/);
+    assert.ok(await page.isHidden("#cue.on"));
     await select();
     assert.equal(await part(), arm.replace("arm", "leg"));
     assert.equal(await bars(), "◆");
@@ -182,7 +183,14 @@ async function targeting(browser, name) {
     await frame(4);
     assert.ok(await page.isHidden("#followUp"));
     const before = (await status()).target;
-    await select();
+    if (touch || pad) await select();
+    else {
+      // In Swarm the wheel cycles Titans, so aim at the near leg directly.
+      await page.evaluate(() =>
+        window.dispatchEvent(new MouseEvent("mousemove", { movementX: 19, movementY: 123 })),
+      );
+      await frame(12);
+    }
     assert.equal((await status()).target, before);
     assert.equal(await part(), "Left leg");
     if (touch) await click("#tCycle");

@@ -98,8 +98,8 @@ async function take(browser, edition, actions) {
       await click("#" + mode);
       await click("#faces button:first-child");
       await click("#start");
-      // Match the tracking camera used by the archived editions for this comparison.
-      if ((await status()).lock === "Free look") await key.press("f");
+      // Only archived builds with the old camera switch need to change modes.
+      if (edition !== "current" && (await status()).lock === "Free look") await key.press("f");
       await key.down("Space");
       let strike = -1,
         mark = 0;
@@ -117,7 +117,7 @@ async function take(browser, edition, actions) {
         if (mode === "swarm") {
           // Stay on the first Titan when the automatic lock acquires another.
           if (i === 60) {
-            await key.press("f");
+            if (edition !== "current") await key.press("f");
             await key.down("ArrowDown");
             await key.down("ArrowLeft");
             await key.down("w");

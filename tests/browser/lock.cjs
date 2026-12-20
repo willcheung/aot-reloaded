@@ -9,13 +9,7 @@ async function captured(p, value) {
 }
 
 async function lookOptions(browser) {
-  const {
-    page: p,
-    ready,
-    click,
-    frame,
-    done,
-  } = await play(browser, { width: 1280, height: 720, assisted: false });
+  const { page: p, ready, click, frame, done } = await play(browser, { width: 1280, height: 720 });
   await click("#trial");
   // Compare the same look impulse with two sensitivities. The visible gate
   // indicator replaces a gate that is outside the camera frustum.
@@ -91,10 +85,16 @@ async function swipe(browser, width, height) {
   assert.notEqual(await p.getAttribute("#lock", "data-line"), "titan");
   await release(11);
   await frame(13, 50);
-  // Recentering a swipe cannot turn the old input into a Titan grapple.
-  assert.notEqual((await status()).lock, "Grappled");
+  // Releasing the camera finger must not recenter, or refire the old line.
+  assert.notEqual(await p.getAttribute("#lock", "data-line"), "titan");
+  assert.ok(await p.isVisible("#trailMarker"));
   await release(21);
   await frame();
+  await touch(12, start);
+  await touch(12, [width / 2 - 128, height / 2 + 36], "touchMove");
+  await release(12);
+  await frame(14, 50);
+  assert.equal(await p.getAttribute("#reticle", "data-hook"), "titan");
   await touch(21, "#tHook");
   await frame(4, 50);
   assert.equal((await status()).lock, "Grappled");
@@ -108,9 +108,10 @@ async function swipe(browser, width, height) {
   await click("#pauseGame");
   await click("#resume");
   await frame(2);
-  assert.notEqual((await status()).lock, "Free look");
+  assert.equal((await status()).lock, "Free look");
+  await captured(p, false);
   await done();
-  console.log("SWIPE ·", width, height, "look, hook, release, automatic tracking and pause passed");
+  console.log("SWIPE ·", width, height, "look, hook, release, persistent aim and pause passed");
 }
 async function hybrid(browser) {
   const {
@@ -120,7 +121,7 @@ async function hybrid(browser) {
     status,
     done,
     box,
-  } = await play(browser, { width: 1024, height: 768, touch: true, assisted: false });
+  } = await play(browser, { width: 1024, height: 768, touch: true });
   await click("#hunt");
   await p.mouse.click(...(await box("#start")));
   await frame();
@@ -133,10 +134,10 @@ async function hybrid(browser) {
   await click("#start");
   await frame();
   await captured(p, false);
-  assert.equal((await status()).lock, "Tracking");
+  assert.equal((await status()).lock, "Free look");
   assert.ok(await p.isVisible("#tHook"));
   await done();
-  console.log("HYBRID · a mouse and a touch launch choose their own camera and controls");
+  console.log("HYBRID · mouse and touch share free look, only a mouse requests capture");
 }
 async function test(browser) {
   const {
@@ -170,7 +171,7 @@ async function test(browser) {
   await frame();
   await captured(p, true);
   assert.equal((await status()).lock, "Free look");
-  assert.equal(await p.getAttribute("#lookHint", "aria-checked"), "true");
+  assert.equal(await p.locator("#lookHint, #freeLook").count(), 0);
   assert.ok(await p.locator("#reticle").isVisible());
   // A sweep that would end on the pause button still delivers combat clicks to the canvas.
   const spot = await p.locator("#pauseGame").boundingBox();
@@ -219,26 +220,14 @@ async function test(browser) {
   await captured(p, true);
   await key.press("f");
   await frame();
-  await captured(p, false);
-  assert.equal((await status()).screen, "play");
-  assert.notEqual((await status()).lock, "Free look");
-  assert.equal(await p.getAttribute("#lookHint", "aria-checked"), "false");
-  assert.ok(await p.locator("#reticle").isHidden());
-  await click("#lookHint");
-  await frame();
   await captured(p, true);
-  assert.equal(await p.getAttribute("#lookHint", "aria-checked"), "true");
+  assert.equal((await status()).screen, "play");
+  assert.equal((await status()).lock, "Free look");
+  assert.ok(await p.locator("#reticle").isVisible());
+  await key.press("p");
+  await captured(p, false);
+  assert.equal(await p.getByRole("switch", { name: "Free look" }).count(), 0);
   await key.press("f");
-  await captured(p, false);
-  await key.press("p");
-  await click("#resume");
-  await frame();
-  await captured(p, false);
-  assert.notEqual((await status()).lock, "Free look");
-  await key.press("p");
-  await click("#freeLook");
-  assert.equal(await p.getAttribute("#freeLook", "aria-checked"), "true");
-  await captured(p, false);
   await click("#resume");
   await captured(p, true);
   // Simulate the browser consuming Escape before keydown reaches the game.
@@ -309,13 +298,13 @@ async function test(browser) {
   assert.ok(!(await p.locator("#captureHint").isVisible()));
   await key.press("f");
   await frame();
-  await captured(p, false);
+  await captured(p, true);
   assert.equal(await p.locator("#captureHint").isVisible(), false);
   await key.press("p");
   await click("#quit");
   await done();
   console.log(
-    "POINTER click and Enter capture by default, F toggle, mouse combat, next target, pause, Escape, resume, restart, duel exclusion, blocked host and retry passed",
+    "POINTER click and Enter capture by default, no camera toggle, mouse combat, next target, pause, Escape, resume, restart, duel exclusion, blocked host and retry passed",
   );
 }
 

@@ -11,10 +11,23 @@ const contact = new Vector3(),
 
 // Use the last displayed lens, including the over-the-shoulder offset. Rank by
 // entry depth, not nearest bone. A hidden arm cannot steal a chest hit.
-export function pickBody(g, cam, cursor, height) {
-  if (!cursor || !g.e?.hp || g.p.pass || g.down || g.next || g.you || g.trial || g.swarm?.shift) return null;
+export function pickBody(g, cam, input, height) {
+  const { p } = g;
+  if (
+    !g.e?.hp ||
+    g.down ||
+    g.next ||
+    p.stun ||
+    p.pass ||
+    p.queue ||
+    p.assist ||
+    input.part ||
+    input.nape ||
+    input.skill
+  )
+    return null;
   ray.origin.copy(cam.position);
-  ray.direction.set(cursor.x, cursor.y, 0.5).unproject(cam).sub(cam.position).normalize();
+  cam.getWorldDirection(ray.direction);
   gear.copy(g.p.pos);
   gear.y += 1.05;
   const pixel = 2 / (cam.projectionMatrix.elements[5] * height);
@@ -49,25 +62,4 @@ export function pickBody(g, cam, cursor, height) {
     for (const unit of g.swarm.units) visit(unit);
   } else visit(g.e);
   return best;
-}
-
-// The cursor is live in tracking view. In mouse look the real aim point is
-// the reticle. A passive camera pan must never give an unintended order.
-export function bodyAim(g, cam, input, height) {
-  const cursor = input.cursor;
-  if (
-    !g.assisted ||
-    !cursor ||
-    g.p.stun ||
-    g.p.pass ||
-    input.part ||
-    input.nape ||
-    input.skill ||
-    g.p.queue ||
-    g.p.assist
-  )
-    return;
-  const pick = pickBody(g, cam, cursor, height);
-  if (!pick) return;
-  input.hover = pick;
 }

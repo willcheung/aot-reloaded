@@ -183,7 +183,7 @@ async function play(
     if (controls) await frame(1, step);
     for (let n = 0; n < 90; n++) {
       const result = await page.evaluate(
-        ({ step, pilot, moving }) => {
+        ({ step, pilot, moving, analog }) => {
           for (let i = 0; i < 280; i++) {
             if (document.body.dataset.screen !== "play")
               return document.querySelector("#heading").textContent;
@@ -191,12 +191,25 @@ async function play(
               return "dodge";
             if (document.querySelector("#cue.on:not([hidden])")) return true;
             if (pilot) {
-              const parts = document.querySelector("#partSelect.blocking:enabled:not([hidden])");
-              if (parts?.querySelector("#partBars").textContent === "Sealed") return "leg";
               const line = document.querySelector("#lock").dataset.line;
               if (line === "release") return "release";
               if (line === "open") {
                 if (document.querySelector("#reticle").dataset.hook === "titan") return "shoot";
+                const marker = document.querySelector("#trailMarker:not([hidden])");
+                if (marker) {
+                  const r = marker.getBoundingClientRect();
+                  const dx = r.left + r.width / 2 - innerWidth / 2;
+                  const dy = r.top + r.height / 2 - innerHeight / 2;
+                  const angle = marker.classList.contains("finding")
+                    ? analog
+                      ? 0.185
+                      : 0.135
+                    : analog
+                      ? 0.49
+                      : 0.29;
+                  const scale = angle / Math.max(1, Math.hypot(dx, dy));
+                  return { dx: dx * scale, dy: dy * scale };
+                }
                 const cue = document.querySelector("#cue:not([hidden])");
                 if (cue?.textContent.includes("Dive into range")) return "dive";
                 if (!moving) return "move";
@@ -207,14 +220,26 @@ async function play(
           }
           return false;
         },
-        { step, pilot: !!controls, moving },
+        { step, pilot: !!controls, moving, analog: !!controls?.look },
       );
       if (moving) {
         await controls.move(false);
         moving = false;
       }
-      if (result === "leg") {
-        await controls.part();
+      if (result?.dx !== undefined) {
+        // Steer by the same onscreen arrow the player sees between kills.
+        if (controls.look) await controls.look(result.dx, result.dy);
+        else
+          await page.evaluate(({ dx, dy }) => {
+            document.getElementById("game").dispatchEvent(
+              new MouseEvent("mousemove", {
+                bubbles: true,
+                movementX: Math.round(dx / 0.0031),
+                movementY: Math.round(dy / 0.0031),
+              }),
+            );
+          }, result);
+        if (!controls.look) await frame(3);
       } else if (result === "release") {
         await controls.hook(false);
       } else if (result === "move") {
@@ -234,7 +259,6 @@ async function play(
     throw Error("No opening after re-aiming: " + JSON.stringify(await status()));
   };
   const keys = {
-    part: () => page.keyboard.press("t"),
     hook: (on) => page.keyboard[on ? "down" : "up"]("Space"),
     dive: (on) => page.keyboard[on ? "down" : "up"]("x"),
     async move(on) {
@@ -270,6 +294,13 @@ async function fingersFor(ctx, p, box) {
       await release(30);
     }
   };
-  return { touch, release, move };
+  async function look(dx, dy) {
+    const { width, height } = p.viewportSize();
+    const scale = Math.max(315, Math.min(width, height)) / 3.15;
+    await touch(32, [width / 2, height / 2]);
+    await touch(32, [width / 2 + dx * scale, height / 2 + dy * scale], "touchMove");
+    await release(32);
+  }
+  return { touch, release, move, look };
 }
 module.exports = { fingersFor, launch, play, dir, url, clock };

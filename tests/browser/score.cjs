@@ -324,7 +324,6 @@ async function checkBlades(browser) {
   await click("#hunt");
   await click("#start");
   await frame(2);
-  await key.press("f");
   await key.press("j");
   await frame(16, 33);
   assert.equal((await status()).score, 0);

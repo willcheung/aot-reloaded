@@ -66,9 +66,11 @@ export function assistTarget(g, input, dt) {
   if (!input.hook || Math.abs(input.x) < 0.2 || Math.sign(input.x) !== a.bank) a.bank = 0;
   if (p.pass || p.stun) return;
   if (downed(e)) return use(g, 0, "auto");
-  const stamp = input.cursor?.stamp;
+  const stamp = input.aimStamp;
   if (input.part || input.nape) {
     a.stamp = stamp;
+    // A new choice made during hit-stop already accounts for this cut.
+    a.lastCut = e.cuts?.at(-1);
     a.committed = !!p.hooked;
     return use(g, p.zone, "manual");
   }

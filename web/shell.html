@@ -163,8 +163,8 @@
     <div id="bellStatus"><svg><use href="#bell"/></svg>Bell <span><i id="bellBar"></i></span><b id="integrity"></b><em id="barrier" hidden></em></div>
     <div id="bonus"></div>
    </div>
-   <button id="partSelect" type="button" data-key="part" aria-keyshortcuts="T" aria-label="Cycle body part" hidden>
-    <kbd id="partKey">T</kbd>
+   <button id="partSelect" type="button" data-key="part" aria-label="Cycle body part" hidden>
+    <kbd id="partKey" hidden>Wheel</kbd>
     <svg class="partMap" viewBox="0 0 28 42" aria-hidden="true">
      <path d="M7 10 14 8l7 2-2 7-1.5 3.5 1 3-4.5 2-4.5-2 1-3L9 17Z"/>
      <path data-zone="1" d="M9.4 22 13.6 24 11 32 9 41H5.6l.9-9.5Z"/>
@@ -203,7 +203,7 @@
     </button>
   </div>
   <div id="vitals">
-    <div id="status"><b id="pace">0 M/S</b><span id="lock">Tracking</span></div>
+    <div id="status"><b id="pace">0 M/S</b><span id="lock">Free look</span></div>
     <div class="bar"><svg><use href="#health"/></svg><span><i id="hpBar"></i></span><b id="hp">100</b></div>
     <div class="bar gas" title="Gas · One spare at the supply point"><svg><use href="#gasIcon"/></svg><span><i id="gasBar"></i></span><b id="gas">100</b></div>
     <div id="charge" hidden>
@@ -233,10 +233,7 @@
  <div id="captureHint" role="status" hidden></div>
  <div id="shortcuts">
   <div id="actionKeys"></div>
-  <div id="modeHints" role="group" aria-label="Scout controls">
-   <button id="lookHint" role="switch" aria-label="Free look" aria-checked="false" aria-keyshortcuts="F">F · Free look</button>
-   <button id="assistHint" role="switch" aria-checked="true" aria-keyshortcuts="G">Grapple assist</button>
-  </div>
+  <button id="assistHint" role="switch" aria-checked="true" aria-keyshortcuts="G">Grapple assist</button>
  </div>
  <div id="touch" hidden>
   <div id="pad" aria-label="Move"><i></i></div>
@@ -326,22 +323,16 @@
    <input type="file" hidden id="songFile" aria-label="Select local audio" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac">
    <div id="songInfo"><button id="chooseSong">Choose audio…</button><span id="songStatus" role="status">Original battle score</span><button hidden id="nextOpening">Next ›</button></div>
    <button id="tipsToggle">Control hints <strong></strong></button>
-   <button id="pilotMode" title="Assist part selection and aerial turns in Scout hunt and Swarm" aria-pressed="true">Scout controls <strong></strong></button>
-   <button id="hookAssist" title="Frame the Titan after the line connects, until you move the camera">Grapple camera <strong></strong></button>
+   <button id="hookAssist" title="Frame the Titan after the line connects, until you move the camera">Follow grapple <strong></strong></button>
    <div id="lookControls">
     <button id="lookSpeed" title="Mouse, swipe and right stick sensitivity">Look speed <strong>100%</strong></button>
     <button id="invertY" title="Reverse vertical camera movement" aria-pressed="false">Invert Y <strong>Off</strong></button>
    </div>
   </div>
   <button class="primary" id="resume">Resume</button>
-  <section id="scoutControls" aria-label="Scout controls" hidden>
-   <button id="freeLook" aria-label="Free look" role="switch" aria-checked="false" aria-describedby="cameraMode" aria-keyshortcuts="F">
-    <span>Free look<small id="cameraMode"></small></span><strong aria-hidden="true"></strong>
-   </button>
-   <button id="grappleAssist" aria-label="Grapple assist" role="switch" aria-checked="true" aria-describedby="grappleMode" aria-keyshortcuts="G">
-    <span>Grapple assist<small id="grappleMode"></small></span><strong aria-hidden="true"></strong>
-   </button>
-  </section>
+  <button id="grappleAssist" hidden aria-label="Grapple assist" role="switch" aria-checked="true" aria-describedby="grappleMode" aria-keyshortcuts="G">
+   <span>Grapple assist<small id="grappleMode"></small></span><strong aria-hidden="true"></strong>
+  </button>
   <div id="pauseOptions">
    <button id="otherLesson" hidden>Next drill</button>
    <button id="restart">Restart</button>

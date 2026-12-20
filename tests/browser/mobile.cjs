@@ -13,7 +13,7 @@ async function phone(browser, width, height) {
     shot,
     done,
   } = await play(browser, { touch: true, width, height });
-  const { touch, release, move } = await fingersFor(ctx, p, box);
+  const { touch, release, move, look } = await fingersFor(ctx, p, box);
   for (let id of ["#start", "#learn", "#settings", "#dayTime", "#clash", "#hunt"]) await box(id);
   await click("#clash");
   await click("#faces button:nth-child(5)");
@@ -41,7 +41,7 @@ async function phone(browser, width, height) {
   assert.equal((await status()).lock, "Roof line");
   await release(0);
   await frame(2, 60);
-  assert.equal((await status()).lock, "Tracking");
+  assert.equal((await status()).lock, "Free look");
   await click("#pauseGame");
   assert.equal((await status()).heading, "Paused");
   await click("#restart");
@@ -75,11 +75,7 @@ async function phone(browser, width, height) {
       const next = await waitOpening(1000 / 15, {
         hook: (on) => (on ? touch(0, "#tHook") : release(0)),
         move,
-        part: async () => {
-          await touch(2, "#partSelect");
-          await frame(1, 1000 / 15);
-          await release(2);
-        },
+        look,
         dive: (on) => (on ? touch(31, "#tDive") : release(31)),
       });
       if (next === "dodge") {

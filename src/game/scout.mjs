@@ -488,8 +488,11 @@ function cameraHeading(g, input, dt) {
     p.guided = p.handSteered = false;
     return;
   }
-  const trackFall = input.hook && p.grip > 0 && !!e.fall?.temporary;
-  const linked = p.cable === "titan" || !!p.pass || trackFall || !!wounded;
+  // The cables retract briefly after a cut. Holding the same hook keeps
+  // the subject in frame through recovery, without recentering on release.
+  const recovering = input.hook && p.hooked === e && p.grip > 0 && p.gas > 0 && !p.stun;
+  const trackFall = recovering && !!e.fall?.temporary;
+  const linked = p.cable === "titan" || !!p.pass || recovering || !!wounded;
   // A turn on the trigger frame is part of aiming. Only steering after
   // attachment takes manual control for the rest of this cable.
   if (!linked || input.acquired) p.handSteered = false;
@@ -572,8 +575,11 @@ function steer(g, input, dt) {
     vel
       .copy(target)
       .sub(pos)
-      .multiplyScalar(1 / dt)
-      .clampLength(0, 60);
+      .multiplyScalar(1 / dt);
+    // As a Titan stands, limit the lunge relative to the moving nape.
+    // The neck itself can travel faster than the Scout's speed limit.
+    if (pass.direct && !pass.zone && e.pose.rise) vel.sub(pass.drift).clampLength(0, 60).add(pass.drift);
+    else vel.clampLength(0, 60);
     collision(g, p, e, dt, true);
     p.yaw += deltaAngle(p.yaw, atan2(point.x - pos.x, pos.z - point.z)) * decay(21, dt);
     p.air = p.ground ? 0 : 1;

@@ -147,10 +147,14 @@ async function test(b) {
   assert.equal(await label("selection"), "Attack Titan");
   await press(9);
   assert.equal(await label("partLabel"), "Nape");
+  await p.keyboard.press("t");
+  await p.keyboard.press("f");
+  await frame();
+  assert.ok(await p.locator("body.controller").count(), "unused keys must not switch input device");
+  assert.equal(await label("partLabel"), "Nape");
   await press(9);
   await press(13);
-  assert.equal(await active(), "freeLook");
-  await press(13);
+  assert.equal(await p.locator("#freeLook").count(), 0);
   assert.equal(await active(), "grappleAssist");
   await press(0);
   assert.equal(await p.getAttribute("#grappleAssist", "aria-checked"), "false");
@@ -159,7 +163,6 @@ async function test(b) {
   assert.notEqual(await p.getAttribute("#lock", "data-line"), "titan");
   await push();
   await press(9);
-  await press(13);
   await press(13);
   await press(0);
   assert.equal(await p.getAttribute("#grappleAssist", "aria-checked"), "true");
@@ -174,7 +177,7 @@ async function test(b) {
   assert.equal(await label("partLabel"), "Nape");
   await press(3);
   assert.equal((await status()).lock, "Free look");
-  await press(3);
+  assert.equal(await p.evaluate(() => !!document.pointerLockElement), false);
   await push([7], undefined, 6);
   assert.equal((await status()).lock, "Grappled");
   assert.equal(await waitCue("Strike", 160, 1000 / 30), true);
