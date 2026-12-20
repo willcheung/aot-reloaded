@@ -1,7 +1,8 @@
-import { V } from "../shared.mjs";
+import { V, smooth } from "../shared.mjs";
 import { curve, motionTrack } from "./tracks.mjs";
 import { releaseTime } from "./titan-specials.mjs";
 import { reachArc } from "./limbs.mjs";
+import { highKickSwing } from "./roundhouse.mjs";
 
 // The free arm has its own timing. A throw uses it to aim, a kick to
 // counter the swinging leg, a charge to protect the leading shoulder.
@@ -151,12 +152,23 @@ export function counterArms(m, p) {
     const { out, up, reach } = lanes[i](time + delay, sample);
     const length = (fore.position.length() + hand.position.length()) * root.scale.y;
     arm.getWorldPosition(goal);
-    offset.set(s * out, up, reach).applyQuaternion(root.quaternion);
+    offset.set(s * out, up, reach);
+    // A head-high kick carries the trailing hand back past the ribs.
+    // Set the sweep from the committed height. Never chase a passing
+    // target with the wrist after the weight is on the standing foot.
+    let back = 0;
+    if (m.id === "female" && s > 0) {
+      back = highKickSwing(m, p) * smooth((time - 0.042) / 0.355) * (1 - smooth((time - 0.386) / 0.252));
+      offset.x -= 0.394 * back;
+      offset.y += 0.249 * back;
+      offset.z -= 0.483 * back;
+    }
+    offset.applyQuaternion(root.quaternion);
     goal.addScaledVector(offset, length);
     // A trailing arm sweeps outside then behind the shoulder. Set the
     // elbow plane low, clear of that arc on both the pull and the return.
     const behind = m.id === "war" || (m.id === "armored" && s < 0) || (m.id === "female" && s > 0);
-    if (behind) pole.set(0, -1, -0.18);
+    if (behind) pole.set(0.58 * back, -1 + 0.16 * back, -0.18 + 0.17 * back);
     else if (m.id === "beast" || m.id === "colossal") pole.set(s * 0.91, -1, -0.74);
     else pole.set(s * 0.61, -1, -0.17);
     pole.applyQuaternion(root.quaternion);
@@ -166,7 +178,7 @@ export function counterArms(m, p) {
       pole.applyAxisAngle(offset.normalize(), -2.574 * cock(time));
     }
     reachArc(root, limb, goal, pole, weight, frames, {
-      clearance: -0.69,
+      clearance: -0.69 - 0.22 * back,
       soft: 0.12,
       roll: 0.22,
       tilt: -0.08,

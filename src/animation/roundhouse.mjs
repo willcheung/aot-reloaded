@@ -3,6 +3,14 @@ import { V, clamp, lerp, pi, smooth } from "../shared.mjs";
 import { curve, motionTrack } from "./tracks.mjs";
 import { turnLeg } from "./limbs.mjs";
 
+// In Hunt the hand on the kicking side sweeps back for balance on a
+// high kick. Its path depends on the original mark, even after a miss.
+export function highKickSwing(m, p) {
+  if (p.link !== undefined || !p.contact) return 0;
+  const height = (p.contact.y - m.root.position.y) / (1.8 * m.root.scale.y);
+  return smooth((height - 0.77) / 0.15);
+}
+
 // Negative time is the readable load. The strike crosses the mark at
 // .38 of release. The ankle keeps travelling after the shin has hit.
 const footwork = motionTrack({

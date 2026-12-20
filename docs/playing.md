@@ -220,7 +220,7 @@ Pick a portrait and an opponent. Five Titans can enter the arena. Jaw and War Ha
 | Titan | Signature move | What to try |
 | --- | --- | --- |
 | Attack | Sweeping grab | Follow a close punch with a heavy sweep. |
-| Female | Spinning kick | Close the gap before the kick. Watch the knee chamber and extend in the viewer or a duel. |
+| Female | Roundhouse kick | Step in to land the shin or leave a little space to reach with the instep. Watch the planted foot pivot before the leg opens. |
 | Jaw (preview) | Pounce | In Inspect, watch the spring from a four-limbed crouch. |
 | Armored | Shoulder rush | Start the charge a few strides out. |
 | War Hammer (preview) | Forge | Inspect the four creation animations. |

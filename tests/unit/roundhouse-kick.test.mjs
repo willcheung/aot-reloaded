@@ -34,12 +34,14 @@ test("Reeling above a low roundhouse keeps the line, while running into the swee
 });
 
 // Hold the aim steady through the wind-up, then sample a different
-// point on the circle for the final tick of the kick.
-function intercept(height, move) {
+// point around the Titan for the final tick of the kick.
+function intercept(height, move, yaw = 0) {
   const g = new Run({ start: 1, forest: true });
   const { e, p } = g;
   p.pos.copy(e.pos);
-  p.pos.z += 9;
+  e.yaw = yaw;
+  p.pos.x += 9 * Math.sin(yaw);
+  p.pos.z += 9 * Math.cos(yaw);
   p.pos.y = height;
   const mark = p.pos.clone();
   mark.y += 0.91;
@@ -55,17 +57,68 @@ function intercept(height, move) {
   return g;
 }
 
-test("A roundhouse circles behind at the committed height and clears a scout who dives underneath", () => {
+test("A roundhouse catches a crossing in front but clears a rear pass or a dive underneath", () => {
   for (const height of [0, 13]) {
-    const behind = intercept(height, (p, e) => {
-      p.pos.z = e.pos.z - 8;
-    });
-    assert.equal(behind.p.health, 70);
+    for (const yaw of [0, Math.PI / 2, -2.9]) {
+      for (const [forward, across, health] of [
+        [-8, 0, 100],
+        [0, 8, 100],
+        [0, -8, 100],
+        [8, 2, 70],
+        [8, -2, 70],
+      ]) {
+        const g = intercept(
+          height,
+          (p, e) => {
+            p.pos.x = e.pos.x + e.dir.x * forward + e.dir.z * across;
+            p.pos.z = e.pos.z + e.dir.z * forward - e.dir.x * across;
+          },
+          yaw,
+        );
+        assert.equal(g.p.health, health, [height, yaw, forward, across].join(", "));
+      }
+    }
   }
   const duck = intercept(13, (p) => {
     p.pos.y = 0;
   });
   assert.equal(duck.p.health, 100);
+});
+
+test("The roundhouse cue clears behind the pivot and returns for a fast approach", () => {
+  intercept(8, (p, e) => {
+    p.cable = "titan";
+    p.hooked = e;
+    p.pos.z = e.pos.z - 6;
+    p.vel.set(0, 0, 0);
+    assert.ok(clearedSwipe(p, e, 0.2));
+    p.vel.z = -35;
+    assert.ok(clearedSwipe(p, e, 0.2));
+    p.vel.z = 35;
+    assert.ok(!clearedSwipe(p, e, 0.2));
+    p.pos.z = e.pos.z + 1;
+    p.pos.x = e.pos.x + 8;
+    p.vel.set(35, 0, 0);
+    assert.ok(clearedSwipe(p, e, 0.2));
+    p.vel.x = -35;
+    assert.ok(!clearedSwipe(p, e, 0.2));
+  });
+});
+
+test("Only a working hand can catch a close pass during the high kick backswing", () => {
+  for (const trial of ["contact", "clear", "injury"]) {
+    const g = intercept(17, (p, e) => {
+      p.pos.copy(e.palm);
+      p.pos.y -= 0.91;
+      assert.ok(p.pos.clone().sub(e.pos).dot(e.dir) < -1);
+      if (trial === "clear") p.pos.addScaledVector(e.dir, -3);
+      if (trial === "injury") {
+        e.refractory = new Float32Array(6);
+        e.refractory[3] = 1;
+      }
+    });
+    assert.equal(g.p.health, trial === "contact" ? 70 : 100, trial);
+  }
 });
 
 test("Only the actual raised knee can catch a scout above the boot's path", () => {
@@ -86,6 +139,15 @@ test("The dodge cue returns if the grapple dives back through a low kick before 
     g.step(1 / 120, e.wind ? { hook: true } : { z: 1 });
   const remaining = releaseAt(e) - e.attackTime;
   assert.ok(remaining > 0 && remaining <= 0.1);
+  assert.ok(clearedSwipe(p, e, remaining));
+  // The reel has already carried the pilot behind the pivot. Diving
+  // there is safe. Repeat directly over the committed line of attack.
+  assert.ok(p.pos.clone().sub(e.pos).dot(e.dir) < -3);
+  p.vel.y = -30;
+  assert.ok(clearedSwipe(p, e, remaining));
+  p.pos.x = e.target.x;
+  p.pos.z = e.target.z;
+  p.vel.y = 0;
   assert.ok(clearedSwipe(p, e, remaining));
   p.vel.y = -30;
   assert.ok(!clearedSwipe(p, e, remaining));
