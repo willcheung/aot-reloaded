@@ -854,12 +854,16 @@ export function cameraRig(cam) {
       const margin = locked ? 0.25 * smooth((spread - 0.56) / 0.72) : 0.056 * smooth((spread - 0.69) / 0.64);
       const share = p.ready || p.pass ? 0.485 : 0.485 - margin;
       const bias = alley ? min(share, (0.74 * cam.aspect) / Math.max(0.1, toward.angleTo(target))) : share;
-      let center = toward.lerp(target, bias).normalize().add(cam.position);
+      const center = toward.lerp(target, bias).normalize().add(cam.position);
+      // With a wall directly behind the harness, the raised lens is almost
+      // over the Scout. Looking back at her feet can reverse a free aim up.
+      const manual = p.free && !locked && !p.cable && !p.pass && !p.ready && !g.trial;
+      const framePilot = manual ? smooth((gap - 0.7) / 1.65) : 1;
       focus
         .sub(cam.position)
         .normalize()
         .add(cam.position)
-        .lerp(center, max(Math.sqrt(fraction), smooth(alley * 2.4)));
+        .lerp(center, framePilot * max(Math.sqrt(fraction), smooth(alley * 2.4)));
     }
     // A corner can cut several metres off the boom in one tick. Travel
     // around the corner while the scout descends. Reject a slower path

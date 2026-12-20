@@ -156,29 +156,13 @@
  <div id="scope">
   <div class="leftTop">
    <div class="smallcaps" id="objective"></div>
-   <div class="enemyLine"><span id="targetName"></span><span id="targetDistance"></span></div>
+   <div class="enemyLine"><button type="button" id="targetName" data-key="part" aria-description="Tap to cycle body parts" disabled></button><span id="targetDistance"></span></div>
    <div id="segments"></div>
    <div id="progress" hidden><div id="gates"></div><span id="split"></span><span id="feathers"></span></div>
    <div id="defense" hidden>
     <div id="bellStatus"><svg><use href="#bell"/></svg>Bell <span><i id="bellBar"></i></span><b id="integrity"></b><em id="barrier" hidden></em></div>
     <div id="bonus"></div>
    </div>
-   <button id="partSelect" type="button" data-key="part" aria-label="Cycle body part" hidden>
-    <kbd id="partKey" hidden>Wheel</kbd>
-    <svg class="partMap" viewBox="0 0 28 42" aria-hidden="true">
-     <path d="M7 10 14 8l7 2-2 7-1.5 3.5 1 3-4.5 2-4.5-2 1-3L9 17Z"/>
-     <path data-zone="1" d="M9.4 22 13.6 24 11 32 9 41H5.6l.9-9.5Z"/>
-     <path data-zone="2" d="M18.6 22 14.4 24 17 32 19 41h3.4l-.9-9.5Z"/>
-     <path data-zone="3" d="m7.1 10.2 1 5L5 21l-2.2 6H0l1.6-8 2.2-7Z"/>
-     <path data-zone="4" d="m20.9 10.2-1 5L23 21l2.2 6H28l-1.6-8-2.2-7Z"/>
-     <circle data-zone="5" cx="14" cy="4" r="3.7"/>
-     <path data-zone="0" d="m14 6.5 4 3.7-4 4-4-4Z"/>
-    </svg>
-    <span class="partCopy"><span><span id="partLabel">Nape</span><span id="partBars"></span></span>
-     <span id="partAction">Switch part</span>
-    </span>
-    <span class="nextPart" aria-hidden="true">›</span>
-   </button>
    <div id="followUp" hidden><span id="followFrom"></span> → Nape <b id="followTime"></b><i id="followBar"></i></div>
   </div>
   <canvas id="radar" aria-label="District map. Gold is the bell, red marks Titans, blue is the scout, cyan is the spare." width="340" height="340" hidden></canvas>
@@ -187,7 +171,7 @@
   <div id="contacts" aria-hidden="true" hidden></div>
   <div id="reticle" hidden></div>
   <div id="trailMarker" hidden aria-hidden="true"><svg id="needle" viewBox="0 0 30 18"><path d="M2 15 15 2l13 13-13-5z"/></svg></div>
-  <div id="track" hidden><div class="point"><i></i></div><b id="meters"></b></div>
+  <div id="track" hidden><div class="point"><i></i></div><b id="meters"><span id="aimRange"></span><span id="partLabel" hidden></span><span id="partBars"></span></b></div>
   <div id="skills" role="group" aria-label="Scout moves">
     <button data-key="skill1" id="vault">
       <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 25C5 10 14 4 22 7C28 9 29 17 23 22M8 24c2-10 7-14 11-13M19 18l2 8 7-5"/><path class="solid" d="M13 16l-3 12 6-8 1 4 3-12z"/></svg>

@@ -7,6 +7,22 @@ import { cancel } from "../characters/giant.mjs";
 import { startFall } from "./fall.mjs";
 import { armRecovery, braced, disabledArm } from "../game/vulnerability.mjs";
 
+// A blow that takes away the footing leaves the same living body in play.
+// Only a later cut at the neck converts its existing fall into a finish.
+export function knockOver(g, e, impulse, side) {
+  if (!e.hp || e.fall) return e.fall;
+  const body = startFall(g, e, impulse);
+  body.temporary = true;
+  body.response.buckle = side ?? body.response.lead;
+  e.vel.set(0, 0, 0);
+  e.loft = 0;
+  e.dropSpeed = null;
+  e.sieging = false;
+  cancel(e, 1);
+  e.pose.release = null;
+  return body;
+}
+
 // A strong side can arrest the fall on a palm. With the supporting
 // arm out, the shoulder rolls through and the other arm has to save it.
 function buckle(g, side, cut, speed) {
@@ -21,10 +37,8 @@ function buckle(g, side, cut, speed) {
   const impulse = right.clone().multiplyScalar(side * (1 + 0.16 * across));
   impulse.y = exposed ? -0.51 : -0.31;
   impulse.addScaledVector(forward, drive).multiplyScalar(force * clamp(8.4 + speed * 0.094, 8.4, 11.2));
-  const body = startFall(g, e, impulse);
-  body.temporary = true;
+  const body = knockOver(g, e, impulse, side);
   body.response.lead = side;
-  body.response.buckle = side;
   body.response.exposed = exposed;
   body.response.rush = rush;
   const index = side > 0 ? 1 : 0;
@@ -80,12 +94,6 @@ export function hitPart(g, pass) {
     const exposed = buckle(g, side, cut, pass.speed);
     openFollowUp(g, zone, exposed);
     locks[1] = locks[2] = 6.8;
-    e.vel.set(0, 0, 0);
-    e.loft = 0;
-    e.dropSpeed = null;
-    e.sieging = false;
-    cancel(e, 1);
-    e.pose.release = null;
     g.topples++;
     g.emit("topple", point, zone, parts[zone], { cut, exposed });
     return true;

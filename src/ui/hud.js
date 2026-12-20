@@ -1,22 +1,14 @@
 import { turnNeedle, aimGuide } from "./sightline.mjs";
 import { bladeReward, pulseReward, showReward } from "./reward.mjs";
 import { coach } from "./school.js";
+import { focusSeconds } from "../game/blade.mjs";
 import { timeLeft } from "../game/openings.mjs";
 import { canRefuel } from "../game/supply.mjs";
 import { sat } from "../shared.mjs";
 import { roster } from "../characters/blueprints.mjs";
 import { releaseAt, counterWindow, clearedSwipe } from "../game/rival.mjs";
-import {
-  parts,
-  guidedPoint,
-  integrity,
-  strength,
-  downed,
-  blocksWith,
-  priorityPart,
-  sideOf,
-} from "../game/zones.mjs";
-import { armMove, braced, napeDefense, disabledArm } from "../game/vulnerability.mjs";
+import { parts, guidedPoint, integrity, strength, downed, priorityPart } from "../game/zones.mjs";
+import { braced, napeDefense } from "../game/vulnerability.mjs";
 import { sweepTime } from "../game/nape.mjs";
 import { fastestThreat } from "../game/swarm.mjs";
 import { radar } from "./radar.js";
@@ -82,78 +74,25 @@ function supplyPoint(g, cam, touch, pad) {
   }
   write("gasDistance", "Gas · " + Math.ceil(dist) + " m");
 }
-function partPanel(g, touch, pad, defense) {
-  const { p, e, swarm } = g;
-  const button = $("partSelect");
-  const down = downed(e),
-    sealed = defense === "stance",
-    hand = defense === "hand";
+// Put the relevant injury state at the crosshair. The Titan's name doubles
+// as the optional touch override, without a second target selector.
+function partStatus(g, touch, defense) {
+  const { p, e } = g;
   const zone = p.zone;
-  const next = priorityPart(e);
   const lock = e.refractory?.[zone] || 0;
-  button.hidden = !e.hp;
-  button.classList.toggle("targeted", !!zone);
-  button.classList.toggle("opening", !sealed && (!!e.openTime || down));
-  button.classList.toggle("resting", down);
-  button.classList.toggle("blocking", !zone && (sealed || hand));
-  button.disabled = !!p.pass || down;
-  const auto = p.aim?.source !== "manual";
-  $("partKey").hidden = touch || auto || (!pad && !!swarm);
-  write("partKey", pad ? (swarm ? "View" : "← →") : "Wheel");
-  if (button.dataset.zone !== String(zone)) {
-    button.dataset.zone = zone;
-    for (const joint of button.querySelectorAll("[data-zone]"))
-      joint.classList.toggle("selected", Number(joint.dataset.zone) === zone);
-    button.setAttribute("aria-label", parts[zone] + " selected. Switch body part");
-  }
-  const bars = integrity(e, zone);
-  let status = "",
-    action = touch ? "Tap to switch" : !pad && swarm ? "Aim to switch" : "Switch part";
-  if (zone) {
-    status = lock ? Math.ceil(lock) + "s" : "◆".repeat(bars) + "◇".repeat(strength(e, zone) - bars);
-    if (!lock) {
-      const move = armMove(e, zone);
-      const effect =
-        zone <= 2
-          ? "Topple"
-          : zone === 5
-            ? "Stun"
-            : blocksWith(e, zone)
-              ? "Break guard"
-              : move
-                ? "Stop " + move
-                : "Disable arm";
-      action = effect + " · " + (touch ? "Switch" : pad ? "Cycle" : swarm ? "Aim" : "R Nape");
-    }
-  } else if (down) {
-    status = e.pose.rise ? "Rising" : "Down";
-    action = "Strike on blue";
-  } else if (hand || sealed) {
-    status = sealed ? "Sealed" : "Guarded";
-    action = (touch ? "Tap for " : "Target ") + (sealed ? "leg" : "arm");
-  } else if (next <= 2 && disabledArm(e, sideOf(next))) {
-    action = (touch ? "Tap for " : "Target ") + parts[next];
-  } else if (defense) {
-    status = defense === "speed" ? "Moving" : "Tucked";
-  }
-  if (auto && !down && !lock) {
-    if (zone) {
-      const intent = p.aim?.source === "combo" ? "Weak leg" : action.split(" · ")[0];
-      const hover = p.aim?.over && !p.cable && p.grappleAssist;
-      action = p.ready
-        ? intent + " · Strike"
-        : hover
-          ? p.aim.reachable
-            ? (touch ? "Hook" : pad ? "RT" : "Space") + " · " + intent
-            : "Close in"
-          : intent;
-    } else if (!defense) action = touch || pad ? "Auto aim" : "Aim to switch";
-    else if (hand || sealed) action = hand ? "Aim for arm" : "Aim for leg";
-  }
+  const down = downed(e);
+  const guarded = defense === "hand" || defense === "stance";
+  $("targetName").disabled = !touch || !e.hp || !!p.pass || down || !!g.down || !!g.swarm?.shift;
+  $("segments").classList.toggle("guarded", guarded);
+  $("partLabel").hidden = !zone;
   write("partLabel", parts[zone]);
+  let status = "";
+  if (zone) {
+    const bars = integrity(e, zone);
+    status = lock ? Math.ceil(lock) + "s" : "◆".repeat(bars) + "◇".repeat(strength(e, zone) - bars);
+  } else if (down) status = e.pose.rise ? "Rising" : "Down";
+  else if (guarded) status = defense === "stance" ? "Sealed" : "Guarded";
   write("partBars", status);
-  write("partAction", action);
-  $("segments").classList.toggle("guarded", hand || sealed);
   return lock;
 }
 function mark(g, cam, needle, ready = g.p.ready, hints = false, defense = "") {
@@ -181,6 +120,8 @@ function mark(g, cam, needle, ready = g.p.ready, hints = false, defense = "") {
     target.style.transform =
       "translate(" + ((1 + point.x) * innerWidth) / 2 + "px," + ((1 - point.y) * innerHeight) / 2 + "px)";
     target.classList.toggle("open", ready);
+    if (ready)
+      target.style.setProperty("--focus-arc", Math.round(360 * (1 - p.focus / focusSeconds)) + "deg");
     const guarded = !p.zone && (defense === "hand" || defense === "stance");
     target.classList.toggle("covered", guarded);
     // Leave the actual hand visible. Put the shield opposite the elbow,
@@ -188,20 +129,7 @@ function mark(g, cam, needle, ready = g.p.ready, hints = false, defense = "") {
     const edge = innerWidth < 540 ? 0.44 : 0.64;
     target.classList.toggle("west", guarded && (point.x > edge || (point.x > -edge && e.guard?.side < 0)));
     target.classList.toggle("limb", !!p.zone);
-    write(
-      "meters",
-      p.zone
-        ? ready
-          ? ""
-          : parts[p.zone]
-        : guarded
-          ? defense === "stance"
-            ? "Sealed"
-            : "Guarded"
-          : ready
-            ? ""
-            : Math.round(p.dist) + " m",
-    );
+    write("aimRange", p.zone || guarded || ready || downed(e) ? "" : Math.round(p.dist) + " m");
   }
   if (!arrow.hidden) {
     const finding = !!guide;
@@ -291,7 +219,7 @@ export function HUD() {
     $("touch").hidden = !touch;
     $("scope").hidden = !!g.you;
     $("followUp").hidden = true;
-    $("partSelect").hidden = !!g.you || !!g.trial;
+    $("targetName").disabled = true;
     document.body.classList.remove("down");
     $("arena").hidden = !g.you;
     $("timer").hidden = !g.night || !!g.you || !!g.swarm || !!g.trial;
@@ -660,8 +588,9 @@ export function HUD() {
         const count = ready
           ? s.units.filter((unit) => unit.hp && horizontal(unit.pos, e.pos) <= shiftRadius(s)).length
           : 0;
-        const action = touch ? "Shift" : (pad ? "↑" : "V") + "  ·  Shift";
-        write("chargeLabel", ready ? action + "    ×" + count : "Shift  " + s.charge + " / " + fullCharge);
+        const name = touch ? "Shift" : "Hammer";
+        const action = touch ? name : (pad ? "↑" : "V") + "  ·  " + name;
+        write("chargeLabel", ready ? action + "    ×" + count : name + "  " + s.charge + " / " + fullCharge);
         $("barrier").hidden = !s.shield;
         write("barrier", "◆".repeat(s.shield));
         write("objective", "Wave " + s.wave + " / 3   ·   " + s.alive + " left");
@@ -696,7 +625,7 @@ export function HUD() {
         bar("followBar", left / g.opening.duration);
       }
       const defense = napeDefense(e, p);
-      const lock = partPanel(g, touch, pad, defense);
+      const lock = partStatus(g, touch, defense);
       for (let i = 0; i < e.maxHp; i++) $("segments").children[i].classList.toggle("live", i < e.hp);
       write("hp", Math.ceil(p.health));
       bar("hpBar", p.health * 0.01);
@@ -724,7 +653,7 @@ export function HUD() {
       if (p.pass || counter || armed || warnDodge) {
         cue = "";
       } else if (lock && !p.pass && !p.stun) {
-        cue = "Recovering  ·  Switch part";
+        cue = parts[p.zone] + " recovering";
       } else if (!p.zone && (defense === "hand" || defense === "stance") && !p.stun) {
         const part = defense === "hand" ? "Guarding arm" : "Weak leg";
         cue =

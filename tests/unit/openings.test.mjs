@@ -27,12 +27,15 @@ test("Disable → nape earns the follow-up through ordinary controls, without ta
       const g = new Run({ start, intro: true }),
         { p, e } = g;
       let issued = false,
+        quick = 0,
         paid;
       for (let i = 0; i < 1400 && !paid; i++) {
+        const strike = p.ready && (issued ? (precise ? p.precision : p.contact > 0.024) : p.contact > 0.092);
+        if (strike && !p.zone) quick = p.focus <= 0.35 + 1e-8 ? 100 : 0;
         g.step(1 / 120, {
           ...approachInput(g, dir),
           part: i < zone ? 1 : 0,
-          strike: p.ready && (issued ? (precise ? p.precision : p.contact > 0.024) : p.contact > 0.092),
+          strike,
         });
         const events = g.take();
         if (events.some((k) => k.type === "wound")) {
@@ -52,8 +55,9 @@ test("Disable → nape earns the follow-up through ordinary controls, without ta
       assert.equal(g.followPoints, paid.id === "perfect" ? 300 : 150);
       if (precise) assert.equal(g.followPoints, 300, reason);
       assert.equal(g.score, paid.number);
+      assert.equal(paid.data.quick, quick);
       assert.equal(
-        g.score - paid.data.follow.points,
+        g.score - paid.data.follow.points - quick,
         225 + Math.floor(Math.min(40, paid.data.speed) * 4) + (paid.id === "perfect" ? 175 : 0),
       );
       assert.equal(g.followUps, 1);

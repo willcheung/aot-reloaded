@@ -31,7 +31,12 @@ async function point(browser) {
   await click("#start");
   await frame(8);
   assert.equal(await page.evaluate(() => document.pointerLockElement?.id), "game");
-  assert.equal(await page.locator("#lookHint, #freeLook, #pilotMode, [aria-keyshortcuts=T]").count(), 0);
+  assert.equal(
+    await page
+      .locator("#lookHint, #freeLook, #pilotMode, #partSelect, #partAction, [aria-keyshortcuts=T]")
+      .count(),
+    0,
+  );
   for (const [x, y, target] of [
     [5, -23, "Face"],
     [35, 55, "Left arm"],
@@ -44,8 +49,8 @@ async function point(browser) {
     await look(page, x, y);
     await frame(10);
     assert.equal(await label(), target);
-    assert.equal(await page.isVisible("#partKey"), false);
-    if (target !== "Nape") assert.ok(await page.isVisible("#track"));
+    assert.equal(await page.isVisible("#track #partLabel"), target !== "Nape");
+    assert.doesNotMatch(await page.locator(".leftTop").innerText(), /switch part|aim to switch|nape/i);
     if (target === "Left leg") await shot("hover-leg");
   }
   await look(page, -145, 19);

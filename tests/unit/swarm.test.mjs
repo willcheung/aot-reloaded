@@ -357,6 +357,25 @@ test("War Hammer can shift once, use a saved sketch or Starfall and finish again
     assert.equal(s.alive, 0);
   }
 });
+test("A War Hammer knockdown on the last bar leaves a living target that can stand again", () => {
+  const g = mission();
+  const { e, swarm } = g;
+  const alive = swarm.alive;
+  swarm.charge = fullCharge;
+  g.step(3, { shift: true });
+  assert.ok(e.fall?.temporary);
+  assert.equal(e.hp, 1);
+  assert.equal(g.hits, 0);
+  assert.equal(g.defeated, 0);
+  assert.equal(g.combo, 0);
+  assert.equal(swarm.alive, alive);
+  assert.equal(g.next, 0);
+  g.step(7);
+  assert.ok(!e.fall && !e.pose.rise);
+  assert.equal(e.hp, 1);
+  assert.equal(swarm.alive, alive);
+});
+
 test("a single shift aimed at the boss damages it once and restores airborne control", () => {
   const g = mission({ start: 5 }),
     s = g.swarm;
@@ -374,8 +393,10 @@ test("a single shift aimed at the boss damages it once and restores airborne con
   assert.equal(s.shift, null);
   assert.equal(canShift(g), false);
   assert.ok(g.p.free && g.p.pos.y > 15);
-  // A normal in the same street takes the second hit of this area attack.
-  assert.equal(s.alive, 9);
-  assert.equal(g.defeated, 13);
+  // The same blast knocks a one-bar street Titan down without killing it.
+  const down = s.units.find((e) => e.normal && e.fall);
+  assert.ok(down?.fall.temporary && down.hp === 1);
+  assert.equal(s.alive, 10);
+  assert.equal(g.defeated, 12);
   assert.equal(g.take().find((e) => e.type === "burst").number, 2);
 });

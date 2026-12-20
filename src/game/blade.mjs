@@ -2,12 +2,26 @@
 // where a render can skip the exact instant of contact. Keep a small history
 // in each Titan's undeformed mesh coordinates, never on a shared material.
 import { Matrix4 } from "three";
-import { V, clamp, pi } from "../shared.mjs";
+import { V, clamp, pi, smooth } from "../shared.mjs";
 import { projectCollar } from "../characters/collar.mjs";
 import { sideOf } from "./zones.mjs";
 
 export const maxCuts = 8;
 const up = new V(0, 1, 0);
+
+// Blue focus runs on the player's clock. Keep a quick strike at the normal
+// approach pace, then ease into slow motion and out again. Losing the opening
+// still stops the effect immediately. It never extends reach or forces a hit.
+export const focusSeconds = 1.97;
+export const quickStrikeSeconds = 0.35;
+export function focusStep(p, dt) {
+  if (!p.ready || p.swing || p.focus >= focusSeconds) return dt;
+  const t = p.focus + dt * 0.5;
+  p.focus = Math.min(focusSeconds, p.focus + dt);
+  const hold = smooth((t - 0.32) / 0.26);
+  const release = smooth((t - (focusSeconds - 0.2)) / 0.2);
+  return dt * (0.39 - 0.21 * hold + 0.82 * release);
+}
 
 // Keep the original hit-stop budget, but hold the pose for just one
 // 60 Hz frame. Spend the rest easing from quarter speed to full speed.

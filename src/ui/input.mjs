@@ -245,7 +245,7 @@ export function controller({
     sampleStick(0, 0);
     pad.firstElementChild.style.transform = "";
   });
-  for (let b of document.querySelectorAll("#touch button, #skills button, #partSelect, #refuel")) {
+  for (let b of document.querySelectorAll("#touch button, #skills button, #targetName, #refuel")) {
     b.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       if (!active() || e.button !== 0) return;

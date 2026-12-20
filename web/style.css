@@ -567,25 +567,21 @@ h1 {
 #segments.guarded .live {
   background: repeating-linear-gradient(115deg, #ece7d8 0 4px, #9b9f9c 4px 6px);
 }
-#hud #partSelect {
-  display: flex;
-  align-items: center;
-  gap: 0.58em;
-  margin-top: 0.48em;
-  padding: 0.37em 0.58em;
-  min-height: 3.05em;
-  min-width: min(12.65em, 100%);
+#hud #targetName {
+  color: inherit;
+  text-transform: inherit;
   text-align: left;
-  white-space: nowrap;
-  color: #fff2d7;
-  background: linear-gradient(105deg, #111923ef 34%, #1a222deb);
-  border: 1px solid #ead6ae99;
-  border-left: 3px solid var(--gold);
-  font: inherit;
-  font-size: 0.9em;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  position: relative;
   touch-action: none;
+}
+#hud #targetName:disabled {
+  pointer-events: none;
+  opacity: 1;
+}
+#targetName:enabled::after {
+  content: "";
+  position: absolute;
+  inset: -0.7em 0;
 }
 #followUp {
   position: relative;
@@ -613,94 +609,10 @@ h1 {
   color: #fff2d2;
   margin-left: 0.7em;
 }
-#hud #partSelect .partMap {
-  stroke: none;
-  fill: #758699;
-  width: 1.46em;
-  height: 2.19em;
-}
-#partSelect .partMap .selected {
-  fill: #ffbf52;
-  stroke: #ffe9a0;
-  stroke-width: 1.3;
-}
-.partCopy {
-  display: grid;
-  gap: 0.19em;
-  line-height: 1;
-  flex: 1;
-}
-#partAction {
-  color: var(--gold);
-  font-size: 0.79em;
-  letter-spacing: 0.105em;
-}
-#partSelect kbd {
-  margin: 0;
-  text-shadow: none;
-  font-size: 1.18em;
-  min-width: 1.5em;
-  padding: 0.1em 0.28em;
-  text-align: center;
-  color: #171b20;
-  letter-spacing: 0;
-  background: linear-gradient(#ffedbd, #ffc576);
-  border-color: #fff0cb;
-  box-shadow: 0 2px #ae753e;
-}
-#partSelect .nextPart {
-  color: var(--gold);
-  font-size: 1.35em;
-  line-height: 1;
-}
-#partBars {
-  margin-left: 0.53em;
-  font-size: 0.85em;
-  letter-spacing: 0.02em;
-  color: var(--gold);
-}
-#partBars:empty,
-#partSelect.resting .nextPart,
-#partSelect.resting kbd {
-  display: none;
-}
-#hud #partSelect.targeted {
-  border-color: var(--gold);
-}
-#hud #partSelect.blocking {
-  background: linear-gradient(105deg, #4b2919f2, #251b1af5);
-  border-color: #ffb76d;
-}
-#hud #partSelect.opening {
-  border-color: var(--cyan);
-}
-#hud #partSelect.opening :is(#partBars, #partAction) {
-  color: var(--cyan);
-}
-#hud #partSelect.held,
-#hud #partSelect:focus-visible {
-  border-color: #fff;
-  background: #694424;
-}
-#hud #partSelect:disabled {
-  opacity: 1;
-}
-body.touch:not(.controller) #hud #partSelect {
-  min-height: clamp(42px, 7.6vmin, 50px);
-  min-width: min(10.5em, 100%);
-}
-@media (max-height: 430px) {
-  body.touch:not(.controller) #hud #partSelect {
-    min-height: 34px;
-    padding-block: 0.15em;
-  }
-}
-@media (max-width: 430px) {
-  #hud #partSelect {
-    gap: 0.35em;
-    padding-inline: 0.37em;
-    letter-spacing: 0.055em;
-  }
+#track.limb #partBars {
+  margin-left: 0.5em;
+  font-size: 0.88em;
+  letter-spacing: 0.06em;
 }
 #track.limb:not(.open) .point {
   border-color: #ffe1a4;
@@ -713,9 +625,6 @@ body.touch:not(.controller) #hud #partSelect {
 }
 #track.limb.open #meters {
   display: none;
-}
-body:is(.down, .shifting) #hud #partSelect {
-  visibility: hidden;
 }
 #track.covered {
   --callout: clamp(46px, 6.2vw, 105px);
@@ -831,15 +740,29 @@ body:is(.down, .shifting) #hud #partSelect {
   height: 0.28em;
 }
 #track.open .point {
-  width: 1.56em;
-  height: 1.56em;
-  outline: 1px solid var(--cyan);
-  outline-offset: 4px;
-  box-shadow: 0 0 12px #13acb5;
-  border-color: white;
+  width: 2.15em;
+  height: 2.15em;
+  border: 1px solid #162836b3;
+  border-radius: 50%;
+  background: #0920323d;
+  box-shadow: 0 0 0 4px #0a202ebd, 0 0 8px #13acb591;
+}
+#track.open .point::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: conic-gradient(from -45deg, var(--cyan) var(--focus-arc), #10273585 0);
+  mask: radial-gradient(closest-side, transparent calc(100% - 4px), black calc(100% - 3px));
 }
 #track.open i {
-  background: white;
+  width: 0.98em;
+  height: 0.98em;
+  background:
+    linear-gradient(white, white) center / 100% 2px no-repeat,
+    linear-gradient(white, white) center / 2px 100% no-repeat;
+  box-shadow: none;
+  filter: drop-shadow(0 1px 1px #16110a);
 }
 #meters {
   position: absolute;
@@ -3191,9 +3114,6 @@ body.touch:not(.duel, .racing) #scope #vitals {
 @media (max-height: 420px) and (min-aspect-ratio: 1/1) {
   body.touch.defending #hud #scope #vitals {
     margin-top: 0.27em;
-  }
-  body.touch.defending #hud #partSelect {
-    margin-top: 0.24em;
   }
 }
 /* Keep the timing split and gas meter in the same flow on touch screens.

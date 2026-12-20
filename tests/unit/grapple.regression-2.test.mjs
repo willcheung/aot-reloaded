@@ -55,6 +55,23 @@ test("looking up on the launch roof keeps moving the sight up even when the came
   }
 });
 
+test("Free aim still follows the stick with the camera pressed against the back street wall", () => {
+  for (const aspect of [1.6, 390 / 844]) {
+    const g = Run.play({ mode: "swarm", night: true, start: 5 });
+    place(g, -20.57, 0, 85.32);
+    g.p.view = 0.59;
+    g.p.pitch = 0;
+    const cam = new PerspectiveCamera(60, aspect, 0.065, 800);
+    const rig = cameraRig(cam);
+    for (let i = 0; i < 26; i++) {
+      g.step(tick, { dy: 0.031 });
+      rig.update(g);
+      const pitch = Math.asin(cam.getWorldDirection(new V()).y);
+      assert.ok(Math.abs(pitch - g.p.pitch) < 0.16);
+    }
+  }
+});
+
 test("The direction cue uses camera turns, including behind a tilted lens", () => {
   const cam = new PerspectiveCamera();
   for (const yaw of [-2, 0, 1.2]) {

@@ -36,7 +36,8 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
       ? "in the starting clearing"
       : "below the launch roof";
   let tip, tip2;
-  const steering = pad || touch ? "Steer. Flick sideways twice to roll" : "Steer. Double-tap A or D to roll";
+  const steering =
+    pad || touch ? "Steer. Flick sideways twice to roll" : "Hold W for speed. Tap A or D twice to roll";
   const boost = pad || touch ? "Flick twice ↑ boost ↓ brake" : "W W boosts, S S brakes";
   if (race) {
     const drill = practice === "air";
@@ -68,7 +69,7 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
       ? "Let your Scout choose an opening or aim at a limb. Hold the grapple and strike on blue."
       : "Your hook catches scenery only. Turn on Grapple assist in Pause to hook a Titan.";
     tip2 = swarm
-      ? "Two ✦ cuts per wave restore 8 bell HP and earn 475 pts. Shift at 12 charges. ✦ counts twice."
+      ? "Two ✦ cuts per wave restore 8 bell HP and earn 475 pts. War Hammer needs 12 charges. ✦ counts twice."
       : practice === "blade"
         ? "Unranked practice. Break the guard, drop the knee and finish at the nape."
         : "Cut a guarding arm, then the weak knee. Topple Armored and Colossal to finish.";
@@ -86,10 +87,10 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
     bind("X", "R3", "Dive", "Dive and hold to slide on landing");
     bind("Q / E", "LB / RB", null, "Left hook / right hook, one swing per press");
     bind(null, null, "Swing", "Hook scenery to the left");
-    bind(swarm ? null : "Wheel", swarm ? "View" : "D-pad ← →", "Body map", "Cycle body parts");
+    bind(swarm ? null : "Wheel", swarm ? "View" : "D-pad ← →", "Titan name", "Cycle body parts");
     if (swarm) {
       bind("R / wheel", "D-pad ← →", "Target", "Switch Titan");
-      bind("V", "D-pad ↑", "Shift", "War Hammer once per run");
+      bind("V", "D-pad ↑", "Shift", "War Hammer knocks down. Cut the nape.");
     } else bind("R", null, null, "Return to nape");
     bind("G", null, null, "Toggle grapple assist for Space");
     for (const [i, move] of moves.entries()) {

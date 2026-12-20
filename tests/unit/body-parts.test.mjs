@@ -166,6 +166,24 @@ for (const [start, boss] of roster.entries()) {
       }
   });
 }
+test("Swarm • a one-bar Titan recovers from each injury if the Scout leaves its nape alone", () => {
+  for (let zone = 1; zone < parts.length; zone++) {
+    const g = new Run({ mode: "swarm" });
+    const { e, swarm } = g;
+    const alive = swarm.alive;
+    assert.equal(e.hp, 1);
+    approach(g, zone, (ev) => ["topple", "arm", "daze"].includes(ev.type), 60);
+    assert.ok(e.refractory[zone] > 0, parts[zone]);
+    for (let i = 0; i < 600 && (e.refractory[zone] || e.fall || e.pose.rise); i++) g.step(1 / 60);
+    assert.equal(e.refractory[zone], 0);
+    assert.ok(!e.fall && !e.pose.rise);
+    assert.equal(e.hp, 1);
+    assert.equal(g.defeated, 0);
+    assert.equal(swarm.alive, alive);
+    assert.equal(g.hits, 0);
+  }
+});
+
 test("Swarm • an ordinary Titan can fall without paying a kill, then be finished in the same body", () => {
   const g = new Run({ mode: "swarm" });
   const { p, e, swarm } = g;

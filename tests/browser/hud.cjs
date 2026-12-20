@@ -11,7 +11,7 @@ function sample({ guard = false, frames = 95 } = {}) {
   for (let frame = 0; frame < frames; frame++) {
     const boxes = [
       ...document.querySelectorAll(
-        "#timer,#danger,#toast,#cue,#vitals,#skills,#touch button,#pad,#defense,#radar,#targetName,#targetDistance,#segments,#partSelect,#progress,.rightTop",
+        "#timer,#danger,#toast,#cue,#vitals,#skills,#touch button,#pad,#defense,#radar,#targetName,#targetDistance,#segments,#progress,.rightTop",
       ),
     ]
       .map((el) => ({ name: el.id || "score", rect: el.getBoundingClientRect() }))
@@ -107,14 +107,14 @@ async function check(browser, width, height) {
   assert.deepEqual(guard.problems, [], width + "×" + height + " " + guard.problems.join(", "));
   await click("#pauseGame");
   await click("#quit");
-  // The longest name plus three diamonds must fit next to a live timer.
+  // The Titan's name remains tappable beside a live timer.
   for (const portrait of [5, 7]) {
     await click("#faces button:nth-child(" + portrait + ")");
     await click("#start");
     await frame();
     for (let zone = 0; zone < 6; zone++) {
       if (zone) {
-        await touch(12, "#partSelect");
+        await touch(12, "#targetName");
         await frame();
         await release(12);
       }

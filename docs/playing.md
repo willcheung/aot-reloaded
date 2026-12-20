@@ -54,21 +54,21 @@ On the next attempt, the violet scout flies your fastest route. The ghost fades 
 
 | Input | Swarm and Scout hunt | Titan clash |
 | --- | --- | --- |
-| W A S D | Run or steer in flight. A and D choose the side of the approach. | Approach, retreat, or circle the rival. |
+| W A S D | Run or steer in flight. Hold W while grappling to approach faster. A and D choose the side. | Approach, retreat, or circle the rival. |
 | Space | Hold to grapple. Release and press again for a new line. | Cast the current skill. K also works. |
 | J or left mouse | Strike on blue. Parry on gold. | Punch. Tap again to chain. |
 | Q / E | Q hooks left, E hooks right. One swing per press. | Cycle War Hammer creations |
 | G | Toggle grapple assist. Turn it off for exact scenery shots. | |
 | C | Jump, kick off a wall, or hold to rise | Hold to guard |
 | X | Dive or slide | |
-| Shift | Dash | Dodge |
+| Shift | Dodge in the direction you steer. Costs 0.5 gas. | Dodge |
 | 1 / 2 / 3 | Vault, Crosscut, Cyclone | War Hammer creation shortcuts |
 | Mouse or arrows | Look around and aim. In Hunt the wheel cycles body parts. | |
 | R | Return to nape in Scout hunt. Switch Titans in Swarm with R or the wheel. | Open the Forge for War Hammer. |
 | V | Use the charged War Hammer shift in Swarm. | |
 | Esc or P | Pause or resume | Pause or resume |
 
-**Touch** uses a left thumbstick and right-side action buttons. Hold Hook and tap Strike with another finger. Tap the body part under enemy HP to change the target area. Swipe over the scene to aim. Lift your finger to keep that view. In Swarm, tap Target to switch, then Shift when charged. Landscape gives you more room. In Scout hunt and Swarm, hold **Swing** to catch scenery on your left. In Flight trial this button reads **Tree**.
+**Touch** uses a left thumbstick and right-side action buttons. Hold Hook and tap Strike with another finger. Tap the Titan’s name to cycle body parts. Swipe over the scene to aim. Lift your finger to keep that view. In Swarm, tap Target to switch, then Shift when charged. Landscape gives you more room. In Scout hunt and Swarm, hold **Swing** to catch scenery on your left. In Flight trial this button reads **Tree**.
 
 **Standard gamepad** uses the left stick to move, RT to grapple or cast, X to strike or punch, B to dash, A to jump, rise or guard, and Start to pause. Click the right stick to dive or slide. As a scout, LB fires the left hook and RB fires the right. In a War Hammer duel they cycle creations. Use the right stick to look around and aim. Y opens War Hammer’s Forge in a duel. In the Forge, use the left stick to move the cursor, hold RT to draw, X to undo, and Y to equip.
 
@@ -90,7 +90,9 @@ The game includes [*Bells of Vesper*](../assets/audio/bells-of-vesper.mp3). Its 
 
 ![A scout evading a Titan between the trees](images/forest.jpg)
 
-Choose **Scout hunt → Begin hunt**. Aim at a nearby Titan and hold **Space** until you swing behind the neck. Click or press **J** when the diamond turns blue. Keep holding the line for another pass at that Titan. Once it falls, release, aim and press again. The **✦** marks the best part of the strike window. A clean hit there earns a bonus.
+Choose **Scout hunt → Begin hunt**. Aim at a nearby Titan and hold **Space** until you swing behind the neck. Click or press **J** as soon as the blue ring appears. Its arc shows how much slow motion remains, up to about two seconds. You can still strike after the arc runs out if the cue stays blue. A guard, a wall or a moving target can close the opening earlier. The **✦** marks the best moment for a bonus.
+
+Keep holding the line for another pass. A disabled arm or leg only buys time. Cut the nape to finish the Titan, then release, aim and press again.
 
 **You start with a full tank and one spare on the map.** Reeling, climbing under power, air bursts, dashes and special moves spend gas. Release the line to coast. The gauge turns amber at 15 and red at zero. Landing, parrying, taking down a Titan, shifting and changing waves all keep the same tank. At zero, you can still run, jump, kick off walls and use your blades.
 
@@ -113,14 +115,14 @@ A warning bar shows when a Titan is about to attack. Dash just before it fills. 
 
 **Aim the crosshair at a limb or the face. Hold the grapple and click or press J on blue.** Gold shows the selected area. The camera can follow the swing without changing the target. If you leave the choice to your Scout, the approach height and the Titan’s pose determine the target. An exposed back favors the nape.
 
-In Scout hunt you can also cycle with the wheel or return to the nape with **R**. The figure below the health bars shows the Titan from behind. Left and right belong to the Titan. Diamonds count the remaining hits and a countdown shows when a disabled part recovers.
+In Scout hunt you can also cycle with the wheel or return to the nape with **R**. Left and right belong to the Titan. The marker on the selected part shows the remaining hits as diamonds or a countdown during recovery. Only a nape cut can finish a Titan.
 
 | Target | Hits | Effect |
 | --- | --- | --- |
 | Left or right leg | 1 on a street Titan, 2 on most bosses, 3 on Armored and Colossal | The knee folds on the injured side. Momentum and nearby walls, roofs or trees affect where the body lands. A surviving Titan pushes back up. |
 | Left or right arm | 1, or 2 on Armored and Colossal | Interrupt the arm and buy time for a follow-up. A covering arm takes just one hit. Your Scout targets the covering arm automatically. |
 | Face | 1 | Briefly daze the Titan and interrupt its attack. |
-| Nape | 1 HP per connected cut | Only these cuts reduce HP. Get behind the target and wait for a clear path. A covering hand blocks the cut. |
+| Nape | 1 HP per connected cut | Only a nape cut takes the last HP. Get behind the target and wait for a clear path. A covering hand blocks the cut. |
 
 **[Break Armored’s guard](https://aot-reloaded.vibecodingdad.com/#guard-break).** Hold the grapple and click on blue each time. Your Scout picks the covering hand and then the knee on that side. Cutting the knee while the arm is disabled drops the Titan onto its shoulder and adds 0.65 seconds to the follow-up.
 
@@ -140,6 +142,7 @@ In Hunt, disabling the left arm prevents Attack’s swipe, Beast’s throw or Wa
 
 **Read your score.** The large number is the total gained on that hit. The smaller line shows the bonuses already included. A perfect dodge earns **110** and cutting a guarding arm earns **150**.
 
+- **Quick Strike** adds **100** if you press attack within **0.35 seconds** of blue and land the nape cut. It stacks with speed, precision and combo bonuses.
 - Complete a corkscrew, stay airborne and hit the nape within **2.15 seconds** for **300** extra.
 - Disable the supporting arm, cut the knee on that side, then strike the exposed nape before the timer runs out. That takedown adds **250** to the usual follow-up.
 - Keep the hit chain alive. The third nape hit adds **100**, the sixth adds **200**, and every third hit from the ninth adds **300**.
@@ -198,7 +201,7 @@ Click a supply or press **1**, **2**, or **3**. You carry your remaining gas int
 
 Every successful cut adds one charge. A perfect cut adds two. At **12 charges**, pick a group, then press **V**, tap **Shift** on the touch controls, or press **D-pad up**. The number beside the prompt counts targets currently in the blue circle. They can still move during the transformation.
 
-You briefly become War Hammer, cast your last equipped Forge drawing or **Starfall**, and return to the air. The cast hits each Titan in range once. A boss with more than one hit left can survive it. Save the shift for a cluster because you get just one per defense.
+You briefly become War Hammer, cast your last equipped Forge drawing or **Starfall**, and return to the air. The cast hits each Titan in range once. It can take one bar from a boss with several left. Titans on their last bar fall and get back up unless you finish them at the nape. Save the shift for a cluster because you get just one per defense.
 
 ## Titan clash
 

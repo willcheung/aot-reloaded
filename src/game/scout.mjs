@@ -772,7 +772,6 @@ function steer(g, input, dt) {
   survey(p, e, g.district);
   if (beginMove(g)) return;
   if (p.ready) {
-    p.focus += dt;
     p.contact += dt;
   } else {
     p.contact = 0;
@@ -786,6 +785,7 @@ function steer(g, input, dt) {
     if (p.ready) {
       const crit = p.precision;
       p.ready = false;
+      p.focus = 0;
       p.grip = 0.84;
       p.reload = 0.82;
       p.invuln = 0.83;
@@ -798,6 +798,7 @@ function steer(g, input, dt) {
         speed,
         zone: p.zone,
         committed: true,
+        quick: !!(input.strike && input.quick === e && !p.zone),
         diving: !!p.divingSlash,
       };
       if (p.zone || downed(e)) {

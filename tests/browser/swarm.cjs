@@ -190,7 +190,7 @@ async function check(browser, { width, height, night = false, device = "mouse", 
     await hook(true);
     if (wave === 3) {
       await frame(3, dt);
-      assert.match(await label("chargeLabel"), /Shift.*×[2-9]/);
+      assert.match(await label("chargeLabel"), phone ? /Shift.*×[2-9]/ : /(?:V|↑).*Hammer.*×[2-9]/);
       if (phone) await box("#tShift");
       await snap("charged");
       await action(true);

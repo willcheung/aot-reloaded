@@ -15,6 +15,7 @@ export function bladeReward(hit) {
             ? "Perfect cut"
             : "Nape strike");
   const extras = [];
+  if (hit.data.quick) extras.push("+" + hit.data.quick + " Quick Strike");
   if (style) extras.push("+" + style.points + " style");
   if (follow) extras.push("+" + follow.points + " follow-up");
   if (pair) extras.push("+" + pair + " pair");

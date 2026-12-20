@@ -37,7 +37,7 @@ async function targeting(browser, name) {
     );
   const select = async () => {
     if (touch) {
-      await down(2, "#partSelect");
+      await down(2, "#targetName");
       await release(2);
     } else if (pad) await button(8);
     else {
@@ -121,7 +121,7 @@ async function targeting(browser, name) {
     assert.ok(await page.isVisible("#followUp"));
     assert.equal(await page.textContent("#followFrom"), "leg");
     const available = parseFloat(await page.textContent("#followTime"));
-    assert.ok(await page.isDisabled("#partSelect"));
+    assert.ok(await page.isDisabled("#targetName"));
     await frame(25);
     assert.ok(parseFloat(await page.textContent("#followTime")) < available);
     await shot("knockdown-" + name);
@@ -145,20 +145,19 @@ async function targeting(browser, name) {
     await until("#segments.guarded");
     assert.equal(await hp(), 3);
     assert.ok(!(await page.isVisible("#cue.on")));
-    assert.ok(await page.isHidden("#partKey"));
+    assert.equal(await page.locator("#partSelect, #partAction").count(), 0);
     await shot("guard-" + name);
-    await until('#partSelect[data-zone="3"],#partSelect[data-zone="4"]');
+    await until("#track.limb");
     const arm = await part();
     assert.match(arm, /arm/);
     assert.equal(await bars(), "◆");
     await strike(5, 0);
     // A player can tap again during the impact freeze. Act on the first
     // frame of the opening, without waiting for the exit spin to finish.
-    await until("#partSelect.opening", 30);
-    assert.ok(await page.isEnabled("#partSelect"));
+    await until("#followUp:not([hidden])", 30);
+    if (touch) assert.ok(await page.isEnabled("#targetName"));
     assert.equal(await hp(), 3);
     assert.equal(await part(), "Nape");
-    assert.ok(await page.isVisible("#partSelect.opening"));
     assert.match(await page.textContent("#toast"), /Guard broken.*arm disabled/);
     assert.ok(!(await page.isVisible("#segments.guarded")));
     assert.ok(await page.isVisible("#followUp"));

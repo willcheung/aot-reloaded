@@ -4,7 +4,14 @@ import { maneuver } from "./game/maneuvers.mjs";
 import { makeStyle, groundStyle, trackStyle, cutStyle } from "./game/style.mjs";
 import { takeFollowUp } from "./game/openings.mjs";
 import { respond } from "./animation/reaction.mjs";
-import { registerCut, napeSurface, bladeStop, bladeTime } from "./game/blade.mjs";
+import {
+  registerCut,
+  napeSurface,
+  bladeStop,
+  bladeTime,
+  focusStep,
+  quickStrikeSeconds,
+} from "./game/blade.mjs";
 import { stepBell, breachTime } from "./world/gantry.mjs";
 import { placeCanister, refuel } from "./game/supply.mjs";
 import { cancelApproach } from "./game/skills.mjs";
@@ -227,8 +234,9 @@ export class Run {
     else if (this.e.id === "colossal") this.p.pitch = 0.35;
     else if (this.e.id === "beast") this.p.pitch = 0.155;
   }
-  damageTarget(e, impulse, approachSpeed = 0, cut = null) {
-    if (!e.hp) return;
+  damageTarget(e, cut = null, approachSpeed = 0) {
+    // Limb injuries and War Hammer impacts cannot remove the last bar.
+    if (!e.hp || (cut ? cut.zone !== 0 : e.hp === 1)) return;
     e.hp--;
     if (cut) {
       if (e.hp || e.fall) respond(e, cut);
@@ -238,36 +246,37 @@ export class Run {
     this.bestCombo = Math.max(this.bestCombo, this.combo);
     if (!e.hp) {
       this.defeated++;
-      if (!impulse) {
-        impulse = this.p.vel.clone().setY(0);
-        const speed = impulse.length();
-        if (speed < 0.1) impulse.copy(facing(e.yaw));
-        const release = clamp(speed * 0.48 + approachSpeed * 0.51, 7, 21);
-        impulse.setLength(release * Math.sqrt(e.h / 18));
-        impulse.y = clamp(this.p.vel.y * 0.22, -4, 4);
-      }
+      const impulse = this.p.vel.clone().setY(0);
+      const speed = impulse.length();
+      if (speed < 0.1) impulse.copy(facing(e.yaw));
+      const release = clamp(speed * 0.48 + approachSpeed * 0.51, 7, 21);
+      impulse.setLength(release * Math.sqrt(e.h / 18));
+      impulse.y = clamp(this.p.vel.y * 0.22, -4, 4);
       startFall(this, e, impulse);
       e.vel.set(0, 0, 0);
       if (!this.swarm || e === this.swarm.captain) this.stones.length = 0;
     }
-    cancel(e, 0.68);
+    cancel(e, cut ? 0.68 : 1.31);
     guardNape(this, e);
     if (e.dropSpeed == null && e.hp && !e.fall) e.pos.y = 0;
   }
   critical(perfect, speed, pass = this.p.pass) {
     const e = this.e;
-    if (!e.hp || stopCut(this, e, pass)) return false;
+    if (!e.hp || pass?.zone || stopCut(this, e, pass)) return false;
     const binding = {};
     const point = napeSurface(e, pass, binding);
     const cut = registerCut(this, point, 0, speed, pass);
     if (binding.rest) cut.skin = binding;
     const follow = takeFollowUp(this, perfect);
-    this.damageTarget(e, null, speed, cut);
+    this.damageTarget(e, cut, speed);
     if (perfect) this.precise++;
     let gain = 200 + Math.floor(Math.min(speed, 40) * 4) + (perfect ? 175 : 0) + Math.min(this.combo, 9) * 25;
     bladeStop(this, e.hp ? 8 : 12);
     const style = cutStyle(this, perfect, !e.hp, follow);
     if (style) gain += style.points;
+    const quick = pass?.quick && !this.practice ? 100 : 0;
+    this.style.points += quick;
+    gain += quick;
     if (!e.hp) {
       this.next = 2.27;
       gain += 350;
@@ -277,6 +286,7 @@ export class Run {
     const pair = this.swarm ? rewardCut(this, perfect) : 0;
     this.emit(e.hp ? "hit" : "break", point, gain, perfect ? "perfect" : e.id, {
       blade: true,
+      quick,
       combo: this.combo,
       speed,
       cut,
@@ -300,6 +310,12 @@ export class Run {
     // Once the yoke has failed the result is fixed. Finish simulating
     // the fall without accepting a late kill, supply, shift or repair.
     const input = this.swarm?.failure ? { ...neutral } : { ...neutral, ...keys };
+    // Use the blue cue the player saw, before targeting or substeps advance.
+    // An early buffered slash may still connect, but earns no reaction bonus.
+    input.quick =
+      input.strike && this.p?.ready && !this.p.zone && this.p.focus <= quickStrikeSeconds + 1e-8
+        ? this.e
+        : null;
     if (input.tap) maneuver(this, input);
     if (input.refuel) refuel(this);
     if (input.sideStart) this.p.sideKeys &= ~input.sideStart;
@@ -393,9 +409,8 @@ export class Run {
         input.strike = false;
         continue;
       }
-      let slow = this.mode !== "clash" && this.p.ready && this.p.focus < 0.41 && !this.p.swing;
       const motion = bladeTime(this, slice);
-      const q = slow ? motion * 0.39 : motion;
+      const q = this.mode === "clash" ? motion : focusStep(this.p, motion);
       this.time += q;
       this.elapsed += motion;
       const worldStep = this.swarm?.shift ? q * 0.24 : q;

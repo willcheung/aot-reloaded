@@ -4,6 +4,7 @@ import { horizontal } from "../characters/giant.mjs";
 import { creations } from "./forge.mjs";
 import { cancelApproach } from "./skills.mjs";
 import { breakLine } from "./traversal.mjs";
+import { knockOver } from "../animation/injury.mjs";
 import { resetBalance } from "../animation/acrobatics.mjs";
 
 // A single War Hammer transformation can be earned over the entire defense.
@@ -91,19 +92,20 @@ function impact(g, a) {
   const radius = shiftRadius(s);
   for (const unit of s.units) {
     if (!unit.hp || horizontal(unit.pos, a.point) > radius) continue;
-    const outward = unit.pos.clone().sub(a.point).setY(0);
-    if (outward.lengthSq() < 1) outward.copy(a.point).sub(a.pos).setY(0);
-    outward.setLength(18).y = 6;
-    g.damageTarget(unit, outward);
-    unit.stun = unit.hp ? 1.31 : 0;
-    unit.sieging = false;
-    if (!unit.hp) s.alive--;
+    if (unit.hp === 1) {
+      const outward = unit.pos.clone().sub(a.point).setY(0);
+      if (outward.lengthSq() < 1) outward.copy(a.point).sub(a.pos).setY(0);
+      outward.setLength(12).y = 4;
+      knockOver(g, unit, outward);
+    } else {
+      g.damageTarget(unit);
+      unit.sieging = false;
+    }
     a.count++;
-    g.score += unit.hp ? 300 : 535;
+    g.score += 300;
     g.emit("shatter", unit.heart);
   }
   g.emit("burst", a.point, a.count, a.form.name);
-  if (!g.e.hp) g.next = s.alive ? 0.29 : 1.14;
 }
 export function advanceShift(g, dt) {
   const { p, swarm: s } = g,

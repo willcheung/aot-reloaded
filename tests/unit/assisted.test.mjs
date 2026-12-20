@@ -6,6 +6,7 @@ import { mark } from "../../src/game/leaderboard.mjs";
 import { nextLesson } from "../../src/game/training.mjs";
 import { cutStyle, trackStyle } from "../../src/game/style.mjs";
 import { huntInput } from "../helpers/hunt-input.mjs";
+import { bladeReward } from "../../src/ui/reward.mjs";
 
 const dt = 1 / 60;
 
@@ -23,6 +24,50 @@ test("Every playable Scout starts in free look with automatic targeting in comba
   }
   const clash = Run.play({ mode: "clash", rival: 1 });
   assert.ok(clash.you && !clash.p.free && !clash.assisted);
+});
+
+test("An open line accepts an immediate cut or a late cut during focus, then the incoming kick wins", () => {
+  for (const hz of [30, 60, 120]) {
+    for (const delay of [0, 1.9, 2.1]) {
+      const g = Run.play({ start: 1, intro: true });
+      const initial = g.e.hp;
+      for (let i = 0; i < 4 * hz && !g.p.ready; i++)
+        g.step(1 / hz, { hook: i >= Math.round((16 * hz) / 60) });
+      assert.ok(g.p.ready && !g.p.zone);
+      for (let i = 0; i < Math.round(delay * hz); i++) g.step(1 / hz, { hook: true });
+      const shouldHit = delay < 2;
+      assert.equal(g.p.ready, shouldHit, hz + " Hz, " + delay + " s");
+      g.step(1 / hz, { hook: true, strike: true });
+      for (let i = 0; i < hz / 2; i++) g.step(1 / hz, { hook: true });
+      assert.equal(g.e.hp, initial - Number(shouldHit));
+      assert.equal(g.p.health < 100, !shouldHit);
+      const hit = g.take().find((e) => e.type === "hit");
+      assert.equal(hit?.data.quick ?? 0, delay === 0 ? 100 : 0);
+      if (hit) assert.equal(bladeReward(hit).points, g.score);
+    }
+  }
+});
+
+test("Quick Strike rewards the press through 350 ms, once, only for a confirmed nape cut", () => {
+  for (const [frames, bonus] of [
+    [-1, 0],
+    [21, 100],
+    [22, 0],
+  ]) {
+    const g = Run.play({ start: 1, intro: true });
+    for (let i = 0; i < 185; i++) g.step(dt, { hook: i >= 16, strike: i === 132 + frames });
+    const hit = g.take().find((e) => e.type === "hit");
+    assert.equal(hit.data.quick, bonus);
+    assert.equal(g.style.points, bonus);
+    assert.equal(bladeReward(hit).detail, bonus ? "+100 Quick Strike" : "");
+    assert.equal(g.score, 200 + Math.floor(hit.data.speed * 4) + 25 + bonus);
+  }
+  const g = Run.play({ start: 1, intro: true });
+  assert.equal(g.critical(false, 30, { zone: 1, quick: true }), false);
+  g.e.covered = true;
+  assert.equal(g.critical(false, 30, { quick: true }), false);
+  assert.equal(g.score, 0);
+  assert.equal(g.style.points, 0);
 });
 
 test("Holding a hook keeps the next opening framed through recoil until the player steers", () => {
