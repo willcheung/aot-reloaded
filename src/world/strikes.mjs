@@ -39,12 +39,19 @@ function measure(joint, offset, e) {
 }
 const crest = [-0.159, 0, 0.159].map((y) => new V(0, y, crestZ).applyQuaternion(ivoryTurn));
 
+// The leading edge of a flinch can throw an arm into a wall even
+// when the Titan's feet are still planted. Ignore the slow recovery.
+function flinch(e) {
+  const a = e.pose.impacts?.at(-1);
+  return a && a.age < 0.46 * a.mass ? a : null;
+}
+
 // Street furniture, the trees around the square and loose masonry
 // yield even to a heavy backstep. Sample the corrected pose so that
 // an animated palm stopped by a wall cannot hit a stall behind it.
 export function disturbProps(g, e, size) {
   if (!g.emit || g.district.trunks || e.pose.rise || e.pose.opening || !e.interval) return;
-  const attacking = e.smash > 0 || e.pose.punch > 0;
+  const attacking = e.smash > 0 || e.pose.punch > 0 || flinch(e);
   if (!attacking && e.vel.lengthSq() < 1.44 && !(e.knock?.lengthSq() > 4) && !e.loft) return;
   if (g.district.arena && e.pos.lengthSq() < (perimeterStart - e.h * (e.id === "war" ? 0.95 : 0.7)) ** 2)
     return;
@@ -75,8 +82,10 @@ export function hitFacade(g, e, state, size, nearbyHomes, horizon, side) {
   const punch = e.pose.punch;
   const light = punch > 0.18 && punch < 0.66 && side.s === (e.pose.link === 2 ? -1 : 1);
   if (!light) state.punched = false;
-  if (!(light || (e.smash > 0.14 && e.smash < 0.76)) || e.pose.release || !g.emit) return;
-  if (light ? state.punched : state.struck === e.sequence) return;
+  if (e.pose.release || !g.emit) return;
+  const swing = light || (e.smash > 0.14 && e.smash < 0.76);
+  const recoil = !swing && flinch(e);
+  if (swing ? (light ? state.punched : state.struck === e.sequence) : !recoil || recoil.hitWall) return;
   let best = Math.max(7, 0.42 * e.h);
   let hit;
   function test(point, radius, v, buildings) {
@@ -95,7 +104,7 @@ export function hitFacade(g, e, state, size, nearbyHomes, horizon, side) {
       };
     }
   }
-  if (light ? !e.pose.kick : e.id !== "female") {
+  if (recoil || (light ? !e.pose.kick : e.id !== "female")) {
     for (const { last, lead, r } of state.samples) {
       if (lead.lengthSq() <= (best * horizon) ** 2) continue;
       test(last, size * r, velocity.copy(lead).divideScalar(horizon), nearbyHomes);
@@ -104,7 +113,7 @@ export function hitFacade(g, e, state, size, nearbyHomes, horizon, side) {
   // Kicks, charges and lunges have a different leading body part. These
   // joints are outside clearance IK so the prior world pose gives the
   // velocity without feeding a collision back into the next sample.
-  if (side.s === 1 || (light && e.pose.kick)) {
+  if (!recoil && (side.s === 1 || (light && e.pose.kick))) {
     const joint = (light ? e.pose.kick : e.id === "female")
       ? side.foot
       : e.id === "armored"
@@ -127,9 +136,17 @@ export function hitFacade(g, e, state, size, nearbyHomes, horizon, side) {
     }
   }
   if (!hit) return;
-  if (light) state.punched = true;
+  if (recoil) {
+    // An involuntary impact loads the forearm alone. Never couple the
+    // entire charge or weapon to the same blow, even on the second hand.
+    recoil.hitWall = true;
+    hit.velocity.clampLength(0, e.h * 1.14);
+  } else if (light) state.punched = true;
   else state.struck = e.sequence;
-  const mass = Math.min(0.56, (e.h / 17) ** 2.45 * (light ? 0.059 : e.id === "armored" ? 0.175 : 0.11));
+  const mass = Math.min(
+    0.56,
+    (e.h / 17) ** 2.45 * (recoil ? 0.045 : light ? 0.059 : e.id === "armored" ? 0.175 : 0.11),
+  );
   strike(g, e.id, hit.home, hit.point, hit.normal, hit.velocity, mass);
 }
 

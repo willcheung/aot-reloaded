@@ -4,7 +4,7 @@ import { Run } from "../../src/simulation.mjs";
 import { assistTarget, approachPart } from "../../src/game/targeting.mjs";
 import { mark } from "../../src/game/leaderboard.mjs";
 import { nextLesson } from "../../src/game/training.mjs";
-import { finishStyle, trackStyle } from "../../src/game/style.mjs";
+import { cutStyle, trackStyle } from "../../src/game/style.mjs";
 import { huntInput } from "../helpers/hunt-input.mjs";
 
 const dt = 1 / 60;
@@ -190,11 +190,11 @@ test("Finish bonuses require actual consecutive airborne finishes. Damage and la
   p.flightState.turns = 1;
   trackStyle(g);
   assert.equal(g.style.points + g.score, 0);
-  assert.equal(finishStyle(g, true).points, 300);
-  assert.equal(finishStyle(g, true).points, 350);
-  assert.equal(finishStyle(g, true).points, 700);
+  assert.equal(cutStyle(g, true, true).points, 300);
+  assert.equal(cutStyle(g, true, true).points, 350);
+  assert.equal(cutStyle(g, true, true).points, 700);
   g.emit("hurt");
-  assert.equal(finishStyle(g, true), null);
+  assert.equal(cutStyle(g, true, true), null);
   p.ground = true;
   trackStyle(g);
   assert.equal(g.style.air, 0);
@@ -202,7 +202,7 @@ test("Finish bonuses require actual consecutive airborne finishes. Damage and la
   p.flightState.turns++;
   trackStyle(g);
   g.time += 3;
-  assert.equal(finishStyle(g, true), null);
+  assert.equal(cutStyle(g, true, true), null);
 });
 test("A click up to 200 ms early can catch a real opening, without auto-fire or an extra hit", () => {
   for (const [press, hits] of [

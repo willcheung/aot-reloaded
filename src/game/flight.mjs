@@ -162,6 +162,7 @@ function advanceStroke(f, p, e, dt) {
       dir: (pass?.dir ?? f.hand) * (pass?.second ? -1 : 1),
       double: !!pass?.double,
       paired: !!pass?.paired,
+      diving: !!pass?.diving,
       zone: pass?.zone ?? p.zone ?? 0,
       speed: pass?.speed ?? p.vel.length(),
       clearance: f.clearance,
@@ -546,6 +547,11 @@ export function advanceFlight(p, e, dt, district, input) {
   advanceWake(f, dt);
   f.age = air ? f.age + dt : 0;
   f.lineAge = p.cable ? f.lineAge + dt : 0;
+  const windUp =
+    !p.ground && !p.pass && !p.stun && !p.dash && !p.swing && p.divingSlash && p.cable === "titan";
+  if (windUp && !f.raisedBlade) f.raisedSide = p.dir;
+  // Cancel smoothly if a new target or special takes over mid-draw.
+  f.raisedBlade = clamp((f.raisedBlade || 0) + dt * (windUp ? 6.8 : -7.4), 0, 1);
   samplePace(f, p, input, dt);
   aerialBeats(f, p, dt, district);
   advanceCorkscrew(f, p, dt, district, input?.x);

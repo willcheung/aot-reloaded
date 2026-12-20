@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { Line3, Quaternion } from "three";
 import { Run } from "../../src/simulation.mjs";
 import { V } from "../../src/shared.mjs";
-import { parts, strength, sideOf, integrity } from "../../src/game/zones.mjs";
+import { parts, strength, sideOf, integrity, reelPart, clearLane } from "../../src/game/zones.mjs";
 import { roster } from "../../src/characters/blueprints.mjs";
 import { rig } from "../../src/animation/rig.mjs";
 import { pilotMotion } from "../../src/animation/acrobatics.mjs";
@@ -241,4 +241,33 @@ test("Daylight and Nightfall • all seven bosses require repeat hits and take u
     }
     assert.equal(total, night ? 36 : 29);
   }
+});
+test("A face below the bell terrace draws the Scout around the edge, never through the roof", () => {
+  const g = Run.play({ mode: "swarm", night: true });
+  const { p, e, district } = g;
+  e.pos.set(-2.5, 0, 56.2);
+  e.vel.setScalar(0);
+  p.zone = 5;
+  p.dir = 1;
+  p.cable = "titan";
+  p.hookTime = 0.7;
+  p.pos.set(-2, 16.85, 59.6);
+  p.vel.setScalar(0);
+  p.zonePoint.set(-2, 11.3, 57.65);
+  p.zoneAxis.set(0, 0, 1);
+  assert.ok(district.surface(-2, 59.48, 0.54) > p.zonePoint.y);
+  for (let i = 0; i < 156; i++) {
+    p.dist = p.pos.distanceTo(p.zonePoint);
+    reelPart(g, p, e, { z: 0 }, 1 / 120);
+    p.pos.addScaledVector(p.vel, 1 / 120);
+    assert.ok(p.pos.y >= district.surface(p.pos.x, p.pos.z, 0.29));
+    const eye = p.pos.clone().add(new V(0, 0.92, 0));
+    if (
+      eye.distanceTo(p.zonePoint) < 3.94 &&
+      eye.z > p.zonePoint.z + 0.04 &&
+      clearLane(district, eye, p.zonePoint)
+    )
+      return;
+  }
+  assert.fail("hook stalled on the bell terrace");
 });

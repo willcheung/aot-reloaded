@@ -27,6 +27,28 @@ function leavePrint(district, lock, radius) {
   marks.set(key, mark);
 }
 
+// A knee or hand sliding over a street carries loose grit along its path.
+// Score the loose tiles with the same swept pad used for a foot plant.
+export function skidMark(g, body) {
+  const { at, normal, home, drift, pad, radius, speed } = body.scrape;
+  body.scrape = null;
+  body.nextScrape = body.age + 0.14;
+  if (g.district.changed?.size && (!home || g.district.block(home).stage >= 2)) {
+    heel.copy(at).addScaledVector(drift, -0.09);
+    toe.copy(at);
+    leavePrint(g.district, pad, radius);
+  }
+  g.emit("scuff", at, clamp(speed / 21, 0.26, 0.68), body.e.id, {
+    heel: true,
+    secondary: true,
+    material: g.forest ? "leaves" : "stone",
+    home,
+    normal,
+    drift,
+    radius,
+  });
+}
+
 function press(g, e, side, front) {
   const bone = front ? side.hand : side.toes || side.foot;
   const lock = e.pose.steps[bone.name];

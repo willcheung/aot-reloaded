@@ -1,6 +1,7 @@
 // World units are metres. Fixed substeps keep presses, contacts and the
 // time-slowing strike window consistent over different rendering frame rates.
-import { makeStyle, groundStyle, trackStyle, finishStyle } from "./game/style.mjs";
+import { maneuver } from "./game/maneuvers.mjs";
+import { makeStyle, groundStyle, trackStyle, cutStyle } from "./game/style.mjs";
 import { takeFollowUp } from "./game/openings.mjs";
 import { respond } from "./animation/reaction.mjs";
 import { registerCut, napeSurface, bladeStop, bladeTime } from "./game/blade.mjs";
@@ -265,21 +266,24 @@ export class Run {
     if (perfect) this.precise++;
     let gain = 200 + Math.floor(Math.min(speed, 40) * 4) + (perfect ? 175 : 0) + Math.min(this.combo, 9) * 25;
     bladeStop(this, e.hp ? 8 : 12);
-    const style = e.hp ? null : finishStyle(this, perfect);
+    const style = cutStyle(this, perfect, !e.hp, follow);
+    if (style) gain += style.points;
     if (!e.hp) {
       this.next = 2.27;
-      gain += 350 + (style?.points || 0);
+      gain += 350;
     }
     if (follow) gain += follow.points;
     this.score += gain;
+    const pair = this.swarm ? rewardCut(this, perfect) : 0;
     this.emit(e.hp ? "hit" : "break", point, gain, perfect ? "perfect" : e.id, {
       blade: true,
+      combo: this.combo,
       speed,
       cut,
       follow,
       style,
+      pair,
     });
-    if (this.swarm) rewardCut(this, perfect);
     return true;
   }
   end(state) {
@@ -296,6 +300,7 @@ export class Run {
     // Once the yoke has failed the result is fixed. Finish simulating
     // the fall without accepting a late kill, supply, shift or repair.
     const input = this.swarm?.failure ? { ...neutral } : { ...neutral, ...keys };
+    if (input.tap) maneuver(this, input);
     if (input.refuel) refuel(this);
     if (input.sideStart) this.p.sideKeys &= ~input.sideStart;
     if (!this.down && input.look) this.toggleLook();

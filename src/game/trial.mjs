@@ -162,6 +162,12 @@ export function gateReel(g, p, input, dt) {
   const exit = smooth((5.1 - t.distance) / 5.1);
   if (dir.dot(gate.dir) > 0.06) dir.lerp(gate.dir, exit * 0.68).normalize();
   const wish = dir.multiplyScalar(speed).addScaledVector(gate.right, 13 * input.x);
+  // Give a requested turn clearance above the launch lane. Redirect the
+  // existing pull upward, never add speed or skip the gate's crossing test.
+  if (p.flightState.bankRequest && p.pos.y - p.floor < 3.15) {
+    wish.y = Math.max(wish.y, 18);
+    wish.setLength(speed);
+  }
   const pull = decay(7.45 + Math.min(4.2, 16 / Math.max(t.distance, 0.1)), dt);
   const side = p.vel.dot(gate.right);
   p.vel.lerp(wish, pull);

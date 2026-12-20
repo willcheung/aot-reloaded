@@ -60,8 +60,7 @@ export function airPrompt(g, touch, pad) {
   if (current === 4) return g.p.cable ? "Release " + hook + " to glide" : "Glide  ·  Let go";
   if (g.trial.armed && current === 3) return "Boost ready";
   if (!g.p.cable && current !== 4) return "Hold " + hook + " to " + (current === 0 ? "fly" : "reel in");
-  if (current === 1)
-    return (touch ? "Hook + steer" : pad ? "RT + steer" : "Space + A or D") + "  ·  Corkscrew";
+  if (current === 1) return (touch || pad ? "Flick sideways twice" : "Double-tap A or D") + "  ·  Corkscrew";
   if (current === 2) return (touch ? "Tap Dash" : pad ? "Press B" : "Press Shift") + "  ·  Dodge";
   if (current === 3)
     return g.trial.ready || (g.trial.late && !g.trial.cooldown)

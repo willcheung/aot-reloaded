@@ -96,7 +96,21 @@ function survey(p, e, district) {
     z = p.pos.z - e.pivot.z;
   p.angle = deltaAngle(e.yaw, atan2(x, z));
   const point = guidedPoint(p, e);
-  p.dist = Math.hypot(p.pos.x - point.x, p.pos.y + 0.92 - point.y, p.pos.z - point.z);
+  const height = p.pos.y + 0.92 - point.y;
+  p.dist = Math.hypot(p.pos.x - point.x, height, p.pos.z - point.z);
+  const knee = (p.zone === 1 || p.zone === 2) && p.cable === "titan";
+  const descending = height > 0.45 && p.vel.y < -7 && (knee || (p.plunge && p.ready));
+  // The line can level out a few ticks before the knee enters reach.
+  // Keep the draw on the last metres of that descent, through focus.
+  const leveling = knee && p.dist < 5.5 && height > -0.65 && p.vel.y < 1;
+  p.divingSlash =
+    !p.ground &&
+    !p.stun &&
+    !p.reload &&
+    !p.queue &&
+    !p.assist &&
+    p.dist < 11 &&
+    (descending || (p.divingSlash && (leveling || (p.ready && (knee || p.plunge)))));
   if (p.zone || downed(e)) {
     const front = (p.pos.x - point.x) * p.zoneAxis.x + (p.pos.z - point.z) * p.zoneAxis.z;
     // A tumbling neck can cross the reticle and drop away before the
@@ -632,15 +646,18 @@ function steer(g, input, dt) {
     r = new V(-f.z, 0, f.x);
   const move = f.clone().multiplyScalar(input.z).addScaledVector(r, input.x).clampLength(0, 1);
   if (input.dash && !p.stun && !p.cd && p.gas >= dashGas) {
-    const directed = move.lengthSq() > 0.25;
+    const lateral = input.burst === "left" ? -1 : input.burst === "right" ? 1 : 0;
+    const directed = !!input.burst || move.lengthSq() > 0.25;
     const assisted = g.trial && !directed && input.hook;
-    const vec = assisted
-      ? g.trial.axis.clone()
-      : directed
-        ? move.clone().normalize()
-        : p.cable
-          ? r.clone().multiplyScalar(p.dir)
-          : f.clone();
+    const vec = lateral
+      ? r.clone().multiplyScalar(lateral)
+      : assisted
+        ? g.trial.axis.clone()
+        : directed
+          ? move.clone().normalize()
+          : p.cable
+            ? r.clone().multiplyScalar(p.dir)
+            : f.clone();
     p.invuln = max(0.39, p.invuln);
     p.thrust = null;
     p.dash = 0.173;
@@ -669,7 +686,19 @@ function steer(g, input, dt) {
       // responsive. The curved impulse is for a directional dodge or
       // a kick along a rooftop line.
       const aimed = !directed && !p.cable;
-      if (aimed || g.trial || p.cable === "titan" || p.ready || input.jump) vel.copy(exit);
+      if (input.burst === "back") {
+        // Flare over the harness. Scrub speed without a 180-degree snap.
+        exit.copy(vel).multiplyScalar(0.13);
+        exit.y = 10.5;
+        loadThrust(p, exit, input.burst);
+      } else if (input.burst === "forward") {
+        // Follow the tight turn or the next gate, even if the camera
+        // is facing the inside of the arc.
+        const along = g.trial?.axis ?? (vel.lengthSq() > 64 ? vel : f);
+        exit.copy(along).setLength(43);
+        exit.y = clamp(exit.y, -6, 16);
+        loadThrust(p, exit, input.burst);
+      } else if (aimed || g.trial || p.cable === "titan" || p.ready || input.jump) vel.copy(exit);
       else loadThrust(p, exit);
     }
     spendGas(g, dashGas);
@@ -761,7 +790,16 @@ function steer(g, input, dt) {
       p.reload = 0.82;
       p.invuln = 0.83;
       p.cable = "";
-      p.pass = { start: p.pos.clone(), age: 0, dir: p.dir, crit, speed, zone: p.zone, committed: true };
+      p.pass = {
+        start: p.pos.clone(),
+        age: 0,
+        dir: p.dir,
+        crit,
+        speed,
+        zone: p.zone,
+        committed: true,
+        diving: !!p.divingSlash,
+      };
       if (p.zone || downed(e)) {
         p.pass.direct = true;
         p.pass.axis = strikeAxis(p, e);

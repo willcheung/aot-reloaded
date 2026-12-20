@@ -1,5 +1,5 @@
 import { bindUpperBody } from "../world/upper-body.mjs";
-import { armRecovery, disabledArm, napeDefense } from "../game/vulnerability.mjs";
+import { armRecovery, disabledArm, napeDefense, supportSide } from "../game/vulnerability.mjs";
 import { advanceReactions } from "./reaction.mjs";
 import { gripAtRest } from "./grip.mjs";
 import { toeReach } from "../characters/foot-shape.mjs";
@@ -97,9 +97,7 @@ export function standUp(g, body) {
   // Give the palm time to rotate flat before the shoulder drives up.
   const duration = 1.34 * tempo + (e.low ? 0.02 : e.id === "beast" ? 0.48 : 0.36);
   const side = body.response.buckle;
-  // A knee and the hand that pushes the body up need not be on the
-  // same side. The four-legged rig already distributes its weight.
-  const handSide = !e.low && body.response.exposed && !disabledArm(e, -side) ? -side : side;
+  const handSide = supportSide(e, side);
   e.pose.rise = {
     age: 0,
     duration,
@@ -242,7 +240,7 @@ function kneel(m, rise, u, press, load) {
         roll: flat ? -1.28 : 0,
       });
     } else {
-      const hurt = s === rise.side;
+      const hurt = !handSide || s === rise.side;
       arm.quaternion.multiply(brace.setFromAxisAngle(rollAxis, s * (hurt ? 0.17 : 0.51) * load));
       fore.quaternion.multiply(brace.setFromAxisAngle(elbowAxis, -(hurt ? 0.93 : 0.37) * load));
     }

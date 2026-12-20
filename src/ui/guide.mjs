@@ -36,6 +36,8 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
       ? "in the starting clearing"
       : "below the launch roof";
   let tip, tip2;
+  const steering = pad || touch ? "Steer. Flick sideways twice to roll" : "Steer. Double-tap A or D to roll";
+  const boost = pad || touch ? "Flick twice ↑ boost ↓ brake" : "W W boosts, S S brakes";
   if (race) {
     const drill = practice === "air";
     tip = drill
@@ -48,9 +50,9 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
       : "Beat 30 seconds for bronze, 22 for silver and 18 for gold. Nightfall has smaller rings and its own record.";
     bind("Space", "RT", "Hook", "Hold to reel toward each ring");
     bind("Click / J", "X", "Boost", "Tap as the ring turns gold");
-    bind("W A S D", "Left stick", "Move", "Push forward for speed, steer to turn");
+    bind("W A S D", "Left stick", "Move", steering);
     bind("C / X", "A / R3", "Jump / Dive", "Rise or dive off the line");
-    bind("Shift", "B", "Dash", "Dash in the direction you steer");
+    bind("Shift", "B", "Dash", "Dash. " + boost);
     bind("Q / E", "LB / RB", "Tree", "Grapple a tree to the side");
     bind(
       "R",
@@ -78,8 +80,8 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
       grappleAssist ? "Hold to grapple. Release to coast" : "Hold to hook the surface in sight",
     );
     bind("Click / J", "X", "Strike", "Strike on blue. Parry on gold");
-    bind("W A S D", "Left stick", "Move", "Run. Steer sideways on a fast line to flip");
-    bind("Shift", "B", "Dash", "Dodge on red or dash in the direction you steer");
+    bind("W A S D", "Left stick", "Move", steering);
+    bind("Shift", "B", "Dash", "Dodge on red. " + boost);
     bind("C", "A", "Jump", "Jump or wall kick. Hold to rise");
     bind("X", "R3", "Dive", "Dive and hold to slide on landing");
     bind("Q / E", "LB / RB", null, "Left hook / right hook, one swing per press");

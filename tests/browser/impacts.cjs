@@ -110,20 +110,34 @@ async function check(browser, width, height, touch) {
     await click("#hunt");
     await click("#faces button:first-child");
     await click("#start");
-    // Spend two bars in the opening pass, then finish on the next.
+    // Spend two bars in the opening pass. An early approach reaches
+    // the covering hand. A later one can land after the backhand.
     await key.press("2");
     await frame(3, 50);
     await key.down("Space");
     await frame(60, 50);
     assert.equal(await p.locator("#segments .live").count(), 1);
-    let cue = await waitOpening(1000 / 30, keys);
-    for (let attempt = 0; cue === "dodge" && attempt < 16; attempt++) {
-      await key.press("Shift");
-      cue = await waitOpening(1000 / 30, keys);
+    const opening = async () => {
+      let cue = await waitOpening(1000 / 30, keys);
+      for (let attempt = 0; cue === "dodge" && attempt < 16; attempt++) {
+        await key.press("Shift");
+        cue = await waitOpening(1000 / 30, keys);
+      }
+      assert.equal(cue, true);
+      return p.textContent("#partLabel");
+    };
+    let target = await opening();
+    if (/arm/i.test(target)) {
+      await key.press("j");
+      await frame(7, 50);
+      assert.match(await p.textContent("#toast"), /Guard broken/);
+      assert.equal(await p.locator("#segments .live").count(), 1);
+      target = await opening();
     }
-    assert.equal(cue, true);
+    assert.equal(target, "Nape");
     await key.press("j");
     await frame(7, 50);
+    assert.equal(await p.locator("#segments .live").count(), 0);
     await key.up("Space");
     await frame(17, 50);
     assert.ok((await status()).score > 0);

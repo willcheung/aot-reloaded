@@ -263,3 +263,29 @@ test("the load of a falling forearm can press a trunk down while a light brush l
   graze();
   assert.ok(g.district.timber.get(tree).dir.x > 0);
 });
+test("A cut can throw a stationary Titan's arm into a building only once, only during the flinch", () => {
+  const g = new Run(),
+    e = g.e;
+  const horizon = 0.041;
+  const sample = { r: 1, last: new V(edge - 0.75, 4, home.z), lead: new V(20 * horizon, 0, 0) };
+  const around = new Set([home]);
+  const contact = (side = 0) =>
+    hitFacade(g, e, { samples: [sample] }, 1, around, horizon, e.model.sides[side]);
+  contact();
+  assert.equal(g.district.changed.size, 0);
+  const recoil = { kind: "arm", age: 0.18, mass: 1 };
+  e.pose.impacts = [recoil];
+  sample.lead.x *= -1;
+  contact();
+  assert.equal(g.district.changed.size, 0);
+  sample.lead.x *= -1;
+  contact();
+  const d = g.district.block(home);
+  assert.ok(d.stress > 0 && d.stage < 2);
+  const stress = d.stress;
+  contact(1);
+  assert.equal(d.stress, stress);
+  e.pose.impacts = [{ kind: "arm", age: 0.73, mass: 1 }];
+  contact();
+  assert.equal(d.stress, stress);
+});

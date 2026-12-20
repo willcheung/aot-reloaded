@@ -75,29 +75,48 @@ export function clearArc(p, district, seconds, margin) {
 export function advanceCorkscrew(f, p, dt, district, steer) {
   // A bank can wind into a turn around a taut harness. Wait for a
   // deliberate lean, and require the stick to centre before another.
+  const request = f.bankRequest;
+  if (request) {
+    request.remaining -= dt;
+    if (
+      request.remaining <= 0 ||
+      steer * request.side < -0.4 ||
+      p.stun ||
+      p.pass ||
+      p.dash ||
+      p.swing ||
+      p.plunge ||
+      p.ready ||
+      p.queue ||
+      p.land ||
+      p.grip ||
+      p.assist
+    )
+      f.bankRequest = null;
+  }
+  const side = f.bankRequest?.side;
   const bank = f.assisted && p.cable && Math.abs(steer) >= 0.42;
   f.bankAge = bank ? (f.bankAge || 0) + dt : 0;
   f.bankRest = Math.max(0, (f.bankRest || 0) - dt);
   if (Math.abs(steer || 0) < 0.2 || p.ground) f.bankTaken = false;
   if (!f.cork) {
     const held =
-      bank &&
-      f.bankAge >= 0.085 &&
-      !f.bankTaken &&
+      ((side && p.cable) || (bank && f.bankAge >= 0.085 && !f.bankTaken)) &&
       !f.bankRest &&
-      p.dist > 9 &&
+      (f.bankRequest?.gate || p.dist > (side ? 8 : 9)) &&
       !p.ready &&
       !p.queue &&
       !p.assist &&
       !p.grip;
     const free =
       !p.cable &&
-      f.releaseAge <= (f.assisted ? 0.22 : 0.12) &&
-      Math.abs(steer) >= (f.assisted ? 0.42 : 0.76) &&
-      f.releaseDrive >= (f.assisted ? 0.36 : 0.5);
+      (side ||
+        (f.releaseAge <= (f.assisted ? 0.22 : 0.12) &&
+          Math.abs(steer) >= (f.assisted ? 0.42 : 0.76) &&
+          f.releaseDrive >= (f.assisted ? 0.36 : 0.5)));
     if (
       (!free && !held) ||
-      f.weight < 0.88 ||
+      f.weight < (side ? 0.68 : 0.88) ||
       f.action ||
       p.pass ||
       p.swing ||
@@ -109,16 +128,25 @@ export function advanceCorkscrew(f, p, dt, district, steer) {
       p.stun ||
       p.ground ||
       p.land ||
-      p.vel.y < (held ? -6 : -3) ||
-      p.vel.lengthSq() < (f.assisted ? 18.5 : 23) ** 2 ||
+      p.vel.y < (side ? -9 : held ? -6 : -3) ||
+      p.vel.lengthSq() < (side ? 12 : f.assisted ? 18.5 : 23) ** 2 ||
       p.pos.y - p.floor < 2.85
     )
       return;
-    const duration = held
-      ? 0.71 - 0.1 * smooth((p.vel.length() - 18) / 24)
-      : 0.84 - 0.12 * smooth((p.vel.length() - 23) / 28);
+    const duration = side
+      ? 0.62 - 0.08 * smooth((p.vel.length() - 16) / 26)
+      : held
+        ? 0.71 - 0.1 * smooth((p.vel.length() - 18) / 24)
+        : 0.84 - 0.12 * smooth((p.vel.length() - 23) / 28);
     if (!clearArc(p, district, duration, 1.6)) return;
-    f.cork = { side: Math.sign(steer), duration, age: 0, line: held ? p.cable : null };
+    f.cork = {
+      side: side || Math.sign(steer),
+      duration,
+      age: 0,
+      line: held ? p.cable : null,
+      gate: !!f.bankRequest?.gate,
+    };
+    f.bankRequest = null;
     f.bankTaken = true;
     f.bankRest = 1.04;
   }
@@ -141,7 +169,7 @@ export function advanceCorkscrew(f, p, dt, district, steer) {
       (p.cable && p.cable !== c.line) ||
       p.land ||
       near ||
-      (c.line && p.dist < 5.8))
+      (c.line && !c.gate && p.dist < 5.8))
   ) {
     c.stop = c.age;
     c.brake = Math.min(c.duration - c.age, p.pass ? 0.14 : p.land || near ? 0.2 : 0.26);

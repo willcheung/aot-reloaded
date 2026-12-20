@@ -22,7 +22,9 @@ In **Scout hunt** and **Swarm**, aim before you fire. With **Grapple assist** on
 
 Tap **C** to jump, then hold **E** for one right-hand swing or **Q** for one on the left. Let go early to coast, then press again to keep moving. Each hand gets one anchor per press. Passing the anchor, losing tension or breaking the roof releases the cable. Without another line, gravity brings you down.
 
-**Turn on a fast line.** Hold **Space** and bank with **A** or **D** when there is room above the ground. One lean gives you one corkscrew. Centre, then lean again for another. Press **Shift** to dodge. Releasing the grapple lets momentum carry you. For a manual turn, steer hard sideways as you release a **Q** or **E** swing. The Scout skips the spin if a roof or tree is in the way.
+**Roll on a fast line.** Hold **Space**. Double-tap **A** or **D** as you lift off, or lean into the turn once you’re high and moving fast. The Scout skips the spin if a roof or tree is in the way. Release Space to glide. For a manual turn, steer hard sideways as you release a **Q** or **E** swing.
+
+**Change speed in the air.** Double-tap **W** to burst along your path or **S** to brake and lift. Up close, a double-tap to either side dodges. Powered moves share **Shift**’s half-point gas cost and cooldown. A corkscrew needs no extra gas. On a controller or touchscreen, flick the movement stick twice in the same direction, returning to centre between flicks.
 
 **Carry your speed.** Keep holding forward and Space as you pass a roof or tree. The spare hook can catch one more clear anchor ahead. A missed shot, broken anchor or stall ends the line. A fast forward landing can lead into a short slide. Release forward to stop the slide.
 
@@ -122,6 +124,10 @@ In Scout hunt you can also cycle with the wheel or return to the nape with **R**
 
 **[Break Armored’s guard](https://aot-reloaded.vibecodingdad.com/#guard-break).** Hold the grapple and click on blue each time. Your Scout picks the covering hand and then the knee on that side. Cutting the knee while the arm is disabled drops the Titan onto its shoulder and adds 0.65 seconds to the follow-up.
 
+**Try a diving slash.** In Blade drills, hold the grapple and strike on blue. When you come down toward the exposed knee from above, the Scout raises a blade. Strike on the blue **Diving slash** cue. You can keep holding the grapple for the nape follow-up. No extra key is required.
+
+An injured hand can slip instead of catching a fall. A Titan with a healthy hand can brace, shield its head or push itself back up. Disable both arms and it must rise from its knees. Look for a falling shoulder to take a chunk out of a nearby roof.
+
 In Hunt, disabling the left arm prevents Attack’s swipe, Beast’s throw or War Hammer’s weapon attack. Watch for kicks, charges, pounces and steam from the other bosses.
 
 **Moving or tucked.** Wounded bosses can pull the neck out of reach during a sprint or windup. Steer close behind the spine or wait for the attack to pass. A quick Jaw pounce closes the opening earlier than Beast’s throw.
@@ -132,7 +138,12 @@ In Hunt, disabling the left arm prevents Attack’s swipe, Beast’s throw or Wa
 
 **Earn a follow-up.** Disable an arm, a leg or the face, then hit the same Titan’s nape before the gold timer runs out. A clean hit earns another **150 points**, or **300** on a perfect cut. Getting hit, striking a guard or switching Titans costs you the bonus. The marks stay on the moving body, so you can spot the leg you hit on the way back around.
 
-**Style points.** A perfect dodge earns **110** and cutting a guarding arm earns **150**. Complete a corkscrew and finish an opponent in the next two seconds for **300** extra. A second consecutive airborne finish doubles the 350-point finish bonus. Three perfect airborne finishes in a row triple it. Landing or taking damage breaks the chain.
+**Read your score.** The large number is the total gained on that hit. The smaller line shows the bonuses already included. A perfect dodge earns **110** and cutting a guarding arm earns **150**.
+
+- Complete a corkscrew, stay airborne and hit the nape within **2.15 seconds** for **300** extra.
+- Disable the supporting arm, cut the knee on that side, then strike the exposed nape before the timer runs out. That takedown adds **250** to the usual follow-up.
+- Keep the hit chain alive. The third nape hit adds **100**, the sixth adds **200**, and every third hit from the ninth adds **300**.
+- A second consecutive airborne finish doubles the 350-point finish bonus. Three perfect airborne finishes in a row triple it. Landing or taking damage breaks the airborne chain.
 
 You can attack the nape during a fall if it’s accessible. Watch the blue cue and steer around cover. A wall or tree in the way can spoil the pass. The numbered moves aim for the nape. Breaking the guard with Cyclone also works when a backhand is coming.
 

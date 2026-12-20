@@ -467,3 +467,46 @@ test("planted toes cannot suspend an unsupported trunk after the belfry gives wa
   assert.ok(b.hip.p.y < g.e.h * 0.14);
   assert.ok([...b.supports].some((home) => home.tower));
 });
+test("Injured palms can't brace a fall or push off to stand. A slide only sheds grit along the surface", () => {
+  const sites = [];
+  for (const [disabled, hand] of [
+    [[], 1],
+    [[3], -1],
+    [[4], 1],
+    [[3, 4], 0],
+  ]) {
+    const g = Run.play({ start: 3, intro: true }),
+      { e } = g;
+    e.refractory = new Float32Array(6);
+    for (const zone of disabled) e.refractory[zone] = 5;
+    const body = startFall(g, e, new V(16, -4, 6));
+    body.temporary = true;
+    body.response.buckle = body.response.lead;
+    let last = -1,
+      spray = 0;
+    for (let i = 0; i < 630 && e.fall; i++) {
+      advanceFalls(g, 1 / 120);
+      for (const a of body.arms) {
+        if (disabled.includes(a.side > 0 ? 3 : 4)) {
+          assert.equal(a.brace.weight, 0);
+          assert.ok(a.extend <= 0.121);
+          assert.ok(a.palm.traction < 0.5);
+        } else assert.equal(a.palm.traction, 1);
+      }
+      for (const k of g.take()) {
+        if (k.type !== "scuff" || !k.data.heel) continue;
+        const { normal, drift } = k.data;
+        assert.ok(Math.abs(normal.dot(drift)) < 1e-5);
+        assert.ok(drift.length() > 4 && drift.length() <= 12.001);
+        assert.ok(body.age - last >= 0.139);
+        last = body.age;
+        spray++;
+      }
+    }
+    assert.ok(spray > 0);
+    assert.equal(e.pose.rise.handSide, hand);
+    assert.equal(g.district.changed.size, 0);
+    sites.push(body.head.p.clone());
+  }
+  assert.ok(sites[0].distanceTo(sites[1]) > 1, "an injured palm must change the physical landing");
+});

@@ -466,11 +466,53 @@ function play(m, a, turn, air) {
   }
   return weight;
 }
+// Gather on the descent into a cut. Clear the far cable with
+// the short blade, lead with the hip and uncoil into the existing IK
+// contact. The departing foot trails the blade through recovery.
+function divingSlash(m, f) {
+  const a = f.action;
+  const timed = a?.diving;
+  const weight = timed ? strokeWeight(a) : 0;
+  const time = timed ? a.age - a.duration : 0;
+  const draw = timed ? (1 - ramp(time, -0.131, -0.019)) * ramp(a.age, 0, 0.073) : 0;
+  const gather = Math.max(draw, (f.raisedBlade || 0) * (timed ? 1 - ramp(time, -0.131, -0.019) : 1));
+  const exit = weight * pulse(time, 0.022, 0.123, 0.154, 0.326);
+  const w = Math.max(gather, exit);
+  if (w < 0.001) return;
+  const side = timed ? a.dir : f.raisedSide;
+  const { hips, spine, chest, neck } = m.bones;
+  joint(hips, w * 0.77, 1.04 + 0.25 * exit, side * (0.46 - 1.07 * exit), side * (-0.44 + 0.86 * exit));
+  joint(spine, w * 0.64, -0.22 + 0.42 * exit, side * (0.38 - 0.6 * exit));
+  joint(chest, w * 0.83, -0.16, side * (0.41 - 0.86 * exit), -side * 0.18);
+  joint(neck, w * 0.74, -0.46, -side * (0.58 - 1.03 * exit));
+  for (const limb of m.sides) {
+    if (limb.s === side) {
+      armPose(
+        limb,
+        w * 0.88,
+        2.58 - 2.68 * exit,
+        0.55 + 0.32 * exit,
+        1.03 - 0.74 * exit,
+        -0.37 + 0.94 * exit,
+        0.21,
+        -0.38,
+        -0.15,
+        0.22,
+      );
+      legs(limb, w * 0.8, -0.29 + 1.13 * exit, 0.47 + 0.92 * exit, 0.24, 0.55);
+    } else {
+      armPose(limb, w * 0.81, -0.48 + 1.34 * exit, 1.12, 0.4, -0.36, 0.09, 0.33, 0.09, -0.14);
+      legs(limb, w * 0.9, 1.14 - 1.4 * exit, 1.89 - 1.58 * exit, 0.42, 0.27);
+    }
+  }
+}
+
 export function choreograph(m, p, turn) {
   const f = p.flightState;
   if (!f) return 0;
   const out = Math.max(play(m, f.outgoing, turn, f.weight), followThrough(m, f, f.outgoing, turn));
   const action = Math.max(play(m, f.action, turn, f.weight), followThrough(m, f, f.action, turn));
+  if (f.raisedBlade > 0.001 || f.action?.diving) divingSlash(m, f);
   return out * (1 - action) + action;
 }
 

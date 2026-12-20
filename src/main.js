@@ -945,7 +945,7 @@ function drawRun(dt, input = {}) {
   breeze(run.you ? 0 : run.p.vel.length(), run);
   world.frame(run, ev, prefs.reduced);
   sightline(run, world.cam);
-  gameUI.draw(run, world.cam, ev, prefs.hints, inputs.usingPad());
+  gameUI.draw(run, world.cam, ev, prefs.hints, inputs.usingPad(), prefs.reduced);
   scores.chase(run);
   if (run.result) page("result");
   else if (run.swarm?.interlude) page("stores");

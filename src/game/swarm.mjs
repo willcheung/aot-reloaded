@@ -387,13 +387,14 @@ export function rewardCut(g, perfect) {
       p.reload = 0.46;
     }
   }
-  if (!perfect) return;
+  if (!perfect) return 0;
   s.precise++;
-  if (s.precise === 2) {
-    g.score += 475;
+  const pair = s.precise === 2 ? 475 : 0;
+  if (pair) {
+    g.score += pair;
     s.repairs++;
     s.strength = Math.min(100, s.strength + 8);
-    g.emit("bonus", bell, 475);
+    g.emit("bonus", bell, pair);
   }
   const rank = s.ranks[2];
   if (rank) {
@@ -406,6 +407,7 @@ export function rewardCut(g, perfect) {
       }
     g.emit("resonate", e.nape, radius);
   }
+  return pair;
 }
 export function finishTransfer(g) {
   const s = g.swarm;

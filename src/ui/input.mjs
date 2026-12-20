@@ -1,5 +1,7 @@
+import { directionalTaps } from "../game/maneuvers.mjs";
 import { canRefuel } from "../game/supply.mjs";
 import { mouseLook } from "./pointer.mjs";
+const directions = { KeyA: "left", KeyD: "right", KeyW: "forward", KeyS: "back" };
 const keys = {
   KeyB: "refuel",
   KeyJ: "strike",
@@ -44,6 +46,7 @@ export function controller({
   padChanged,
 }) {
   const held = new Map();
+  const taps = directionalTaps();
   const pointer = mouseLook({ canvas, active, pause, getGame });
   let aimLife = 0,
     aimStamp = 0;
@@ -92,6 +95,7 @@ export function controller({
   function usingPad(enabled) {
     if (enabled === controllerActive) return;
     controllerActive = enabled;
+    taps.clear();
     document.body.classList.toggle("controller", enabled);
     padChanged(enabled);
   }
@@ -138,6 +142,7 @@ export function controller({
   const release = (code) => held.delete(code);
   let viewTime = null;
   function clear() {
+    taps.clear();
     aimLife = 0;
     viewTime = null;
     swipe = null;
@@ -166,6 +171,10 @@ export function controller({
     if (e.repeat) return;
     if (pauseKey) return pause();
     if (e.code === "KeyG" && !getGame()?.trial) return toggleGrapple();
+    if (directions[e.code] && !held.has(e.code)) {
+      const tap = taps.press(directions[e.code], getGame().total);
+      if (tap) pressed.tap = tap;
+    }
     hold(e.code, keys[e.code] || e.code);
   });
   window.addEventListener("keyup", (e) => release(e.code));
@@ -202,6 +211,12 @@ export function controller({
     dx += e.movementX * 0.0031;
     dy -= e.movementY * 0.0031;
   });
+  function sampleStick(x, z) {
+    const game = getGame();
+    if (!active() || !game) return;
+    const tap = taps.stick(x, z, game.total);
+    if (tap) pressed.tap = tap;
+  }
   function steer(e) {
     if (stick !== e.pointerId) return;
     const rect = pad.getBoundingClientRect(),
@@ -211,6 +226,8 @@ export function controller({
     let k = Math.max(1, Math.hypot(x, z));
     padX = x / k;
     padZ = z / k;
+    // A quick thumb flick can start and finish between rendered frames.
+    sampleStick(padX, padZ);
     pad.firstElementChild.style.transform = "translate(" + padX * radius + "px," + -padZ * radius + "px)";
   }
   pad.addEventListener("pointerdown", (e) => {
@@ -225,6 +242,7 @@ export function controller({
     if (e.pointerId !== stick) return;
     stick = -1;
     padX = padZ = 0;
+    sampleStick(0, 0);
     pad.firstElementChild.style.transform = "";
   });
   for (let b of document.querySelectorAll("#touch button, #skills button, #partSelect, #refuel")) {
@@ -330,6 +348,7 @@ export function controller({
     sample(dt) {
       let [cx, cz] = gamepad(dt);
       const game = getGame();
+      if (stick === -1) sampleStick(cx, cz);
       if (swipe?.moved && game) {
         game.p.lookHold = 0.46;
         if (game.trial) game.trial.manual = 0.46;

@@ -225,6 +225,8 @@ const barrel = curve([
 export function avoidTurn(f, p, district) {
   const age = f.evadeAge * (f.pike ? 0.78 : 1);
   if (age === 0) {
+    f.jetMove = p.thrust?.move;
+    f.jetStop = null;
     f.wireDodge = f.assisted && p.cable && p.dist > 5.6 && !p.ready ? p.cable : null;
     // A kick along a fast exit carries the hips over the shoulders. A
     // side kick rolls around the flight tangent instead.
@@ -233,12 +235,13 @@ export function avoidTurn(f, p, district) {
       f.releaseAge < 0.34 &&
       f.releaseDrive > 0.71 &&
       (p.thrust?.exit ?? p.vel).length() > 31;
-    f.barrel = !f.cork && canRoll(f, p, district);
+    f.barrel = !f.jetMove && !f.cork && canRoll(f, p, district);
     f.pike &&= f.barrel;
     if (f.pike) f.evadeSide = f.releaseSide;
     // Reserve the full kick for a free pilot. A boost from a wall
     // or with a line still attached has its own support and recoil.
     f.kickThrough =
+      !f.jetMove &&
       !f.barrel &&
       !p.kick &&
       !p.stun &&
@@ -251,6 +254,10 @@ export function avoidTurn(f, p, district) {
     f.stopTurn = null;
   }
   f.rollAngle = 0;
+  if (f.jetMove) {
+    if (p.pass || p.swing || p.land || p.stun || p.kick || p.plunge || f.cork) f.jetStop ??= age;
+    if (age >= 0.52 || (f.jetStop != null && age - f.jetStop >= 0.11)) f.jetMove = null;
+  }
   if (!f.barrel || age >= 0.568) return;
   const interrupt =
     p.pass ||
@@ -432,6 +439,43 @@ function burst(m, side, w) {
   }
 }
 
+// Flare under the hip line. The legs swing ahead of the belt a little
+// later than the shoulders, then one boot drops to meet the next line.
+function flare(m, side, w, t) {
+  const { hips, spine, chest, neck, head } = m.bones;
+  const catchUp = smooth((t - 0.055) / 0.145);
+  const recover = smooth((t - 0.205) / 0.235);
+  joint(hips, w, -0.49 + 0.92 * recover, -0.36 * side, 0.19 * side);
+  joint(spine, w, 0.18, 0.13 * side);
+  joint(chest, w, 0.26, 0.31 * side, -0.21 * side);
+  joint(neck, w, 0.13 - 0.26 * recover, -0.12 * side);
+  joint(head, w, -0.12 - 0.17 * recover);
+  for (const b of m.sides) {
+    const lead = b.s === side;
+    const lift = catchUp * (1 - (lead ? 0.35 : 1) * recover);
+    legs(
+      b,
+      w,
+      0.34 + lift * (lead ? 1.23 : 0.63),
+      lead ? 1.83 - 0.62 * lift : 0.54 + 0.23 * lift,
+      lead ? 0.32 : 0.19,
+      0.19 + 0.32 * recover,
+    );
+    armPose(
+      b,
+      w,
+      lead ? -0.59 + 0.41 * recover : 0.16 + 0.85 * lift,
+      lead ? 1.14 : 0.84,
+      lead ? 0.34 : 0.92,
+      -0.25 + 0.58 * recover,
+      0.11,
+      0.63,
+      -0.18,
+      0.17,
+    );
+  }
+}
+
 export function transferPose(m, f, air, evade) {
   const catchWeight = air * f.catchLoad * (1 - f.burst);
   if (catchWeight > 0.001) launch(m, f, catchWeight);
@@ -440,11 +484,18 @@ export function transferPose(m, f, air, evade) {
     // Preserve the loaded gesture under the start of a new push.
     // A fading gas pulse must not replay that same cast on the exit.
     const continueCast =
-      (f.kickThrough || f.barrel) && f.releaseAge >= f.evadeAge
+      (f.kickThrough || f.barrel || f.jetMove) && f.releaseAge >= f.evadeAge
         ? 1 - smooth(f.evadeAge / (f.barrel ? 0.166 : 0.238))
         : 1 - f.burst;
     const push = transfer.weight * f.releaseDrive * (1 - f.pull) * continueCast * (0.48 + 0.52 * f.clearance);
     if (push > 0.001) release(m, f.releaseSide, push * air, transfer);
+  }
+  if (f.jetMove) {
+    const t = f.evadeAge;
+    const end = f.jetStop == null ? 1 : 1 - smooth((t - f.jetStop) / 0.11);
+    const w = air * smooth(t / 0.14) * (1 - smooth((t - 0.205) / 0.315)) * end;
+    if (f.jetMove === "back") return flare(m, f.evadeSide, w, t);
+    return burst(m, f.evadeSide, w);
   }
   if (f.kickThrough) return kickThrough(m, f, air);
   if (f.barrel) {

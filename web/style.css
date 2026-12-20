@@ -3365,3 +3365,77 @@ body.racing #score {
     padding-top: 0.36em;
   }
 }
+/* Impact numbers live above the sight and below the incoming attack cue. */
+#hud #toast.reward {
+  top: 35%;
+  left: 50%;
+  z-index: 1;
+  color: #ffe7ac;
+  font-size: clamp(12px, min(1.84vw, 2.8vh), 26px);
+  line-height: 1;
+  pointer-events: none;
+  text-shadow:
+    0 2px 3px #110c09,
+    0 1px 8px #130c07,
+    0 0 18px #160e08;
+}
+#toast.reward strong {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.46em;
+  font: 0.92em/1.15 Label;
+  letter-spacing: 0.15em;
+}
+#toast.reward strong::before,
+#toast.reward strong::after {
+  content: "";
+  width: 1.45em;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, currentColor);
+  filter: drop-shadow(0 1px 2px #352211);
+}
+#toast.reward strong::after {
+  transform: scaleX(-1);
+}
+#toast.reward b {
+  display: block;
+  color: #fff9df;
+  font: 2.15em/1.05 Title;
+  letter-spacing: 0.015em;
+  transform: skew(-8deg);
+  -webkit-text-stroke: 0.022em #482806;
+  text-shadow:
+    0 0.06em 0 #83430b,
+    0 0.08em 0.09em #160c05,
+    0 0 0.26em #e88617;
+}
+#toast.reward span {
+  font-size: 0.8em;
+  letter-spacing: 0.08em;
+  line-height: 1.35;
+  padding: 0.05em 1.2em;
+  background: linear-gradient(90deg, transparent, #21160dcc 14%, #21160dcc 86%, transparent);
+}
+@media (max-height: 455px) and (min-aspect-ratio: 1/1) {
+  /* Keep the battle warning above and the aiming point below the score. */
+  #hud #toast.reward:not([hidden]) {
+    top: 40%;
+    font-size: 11px;
+    display: grid;
+    grid-template-columns: auto auto;
+    column-gap: 0.55em;
+    align-items: center;
+    justify-content: center;
+  }
+  #toast.reward b {
+    font-size: 1.7em;
+  }
+  #toast.reward strong::before,
+  #toast.reward strong::after {
+    display: none;
+  }
+  #toast.reward span {
+    grid-column: 1 / -1;
+  }
+}

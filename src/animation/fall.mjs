@@ -14,6 +14,7 @@ import { shareCollision, crossing } from "../world/collisions.mjs";
 import { readAnchors, titanMass } from "../characters/giant.mjs";
 import { nearby } from "../world/ward.mjs";
 import { houseContact } from "./contact.mjs";
+import { skidMark } from "../world/footfall.mjs";
 
 const { abs, max, min, sqrt } = Math;
 const step = 1 / 120,
@@ -398,6 +399,7 @@ function rigBody(e, impulse) {
     slump: 0,
     history: new Map(),
     lastThud: -Infinity,
+    nextScrape: 0.09,
     bearing: new Map(),
     supports: new Set(),
     version: -1,
@@ -525,6 +527,30 @@ function resolve(body, c, b, n, depth) {
     loaded.normal.copy(n);
     loaded.peak = max(loaded.peak, speed);
   }
+  // Resolve the slide separately from the blow. Only the normal impulse
+  // can fracture a roof. A skid displaces loose debris once per patch,
+  // regardless of the number of contact probes or solver iterations.
+  if (
+    loaded.traction &&
+    !body.correcting &&
+    n.y > 0.5 &&
+    depth > 0.001 &&
+    speed >= 0 &&
+    body.age >= body.nextScrape &&
+    body.e.id !== "rider"
+  ) {
+    const slip = delta.addScaledVector(n, speed).length();
+    if (slip > (body.scrape?.speed ?? 4.6)) {
+      const s = (body.scrape ??= { at: new V(), normal: new V(), drift: new V() });
+      s.speed = slip;
+      s.pad = loaded;
+      s.home = b;
+      s.radius = c.r;
+      s.at.copy(point).addScaledVector(n, depth - c.r);
+      s.normal.copy(n);
+      s.drift.copy(delta).clampLength(0, 12);
+    }
+  }
   // Coulomb friction in displacement space. Never reverse a sliding
   // contact. Let the high downhill component overcome friction on a slope.
   tangent.lerpVectors(c.a.prev, c.b.prev, c.t).sub(point);
@@ -533,7 +559,9 @@ function resolve(body, c, b, n, depth) {
   // Sliding fragments can't pin a collapsing body in a push-up. Small
   // rounded contacts lose purchase first. Maintain full normal support.
   const slide = 1 - body.slump * (loaded.tip ? 0.9 : 0.84);
-  const friction = body.correcting ? 0 : slide * depth * (b ? (n.y > 0.1 ? 0.72 : 0.59) : 0.92) * skid;
+  const friction = body.correcting
+    ? 0
+    : slide * depth * (b ? (n.y > 0.1 ? 0.72 : 0.59) : 0.92) * skid * (loaded.traction ?? 1);
   tangent.clampLength(0, friction);
   tangent.addScaledVector(n, depth);
   c.a.p.addScaledVector(tangent, c.wa);
@@ -580,6 +608,12 @@ function impacts(g, body) {
     if (same && !stage) continue;
     const sameThud = !home && body.age - body.lastThud < 0.31;
     if (!home && !sameThud) body.lastThud = body.age;
+    // The initial spray already carries this contact's drift. Wait for
+    // the hand to slide clear before emitting a separate trail.
+    if (body.scrape?.home === home) {
+      body.scrape = null;
+      body.nextScrape = body.age + 0.09;
+    }
     g.emit(sameThud ? "scuff" : "impact", point, min(1.6, max(0.32, sqrt(energy / 88))), body.e.id, {
       home,
       normal,
@@ -589,6 +623,7 @@ function impacts(g, body) {
     });
   }
   body.hits.clear();
+  if (body.scrape) skidMark(g, body);
   // A heavy torso can settle gently on the next roof after its first
   // impact. Sustained overload fatigues that support. An ordinary limb,
   // or a hand brushing the wall for an instant, leaves it standing.

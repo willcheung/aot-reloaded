@@ -20,6 +20,9 @@ export function respond(e, cut, broken = false) {
     const b = e.fall;
     b.still = false;
     b.sleep = 0;
+    // Keep the head impulse even on a finish. Only a living body can
+    // tense its back and bring a free hand up to shield the neck.
+    b.response.flinch = e.hp ? { at: b.age, side, power } : null;
     const impulse = sweep
       .clone()
       .multiplyScalar(3.15 * power)

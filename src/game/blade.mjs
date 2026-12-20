@@ -120,5 +120,6 @@ export function registerCut(g, point, zone, speed, pass) {
   }
   if (cuts.length === maxCuts) cuts.shift();
   cuts.push(cut);
+  if (pass?.diving) cut.diving = true;
   return cut;
 }

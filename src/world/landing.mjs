@@ -191,7 +191,7 @@ function slideOff(e, district, size, others) {
   hips.updateMatrixWorld(true);
   // Raising a shoulder against the roof must leave the wrist planted.
   const replant = smooth((u - 0.28) / 0.08) * smooth((0.58 - u) / 0.12) * smooth(adjust / 0.083);
-  if (replant) {
+  if (replant && rise.handSide) {
     lever.set(rise.handSide * 0.68, 0.12, -1).applyQuaternion(m.root.quaternion);
     reachArc(m.root, supporting, anchor, lever, replant, state.frames, { support: true, soft: 0.035 });
     supporting.arm.updateMatrixWorld(true);

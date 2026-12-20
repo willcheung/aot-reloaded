@@ -292,6 +292,10 @@ test("a perfect pair pays only once per wave and a nearby Aftershock interrupts 
   assert.ok(s.precise > 2);
   assert.equal(s.repairs, 1);
   assert.equal(events.filter((k) => k.type === "bonus").length, 1);
+  assert.deepEqual(
+    events.filter((k) => k.data?.pair).map((k) => k.data.pair),
+    [475],
+  );
   assert.equal(
     s.strength,
     Math.min(100, 80 - events.filter((e) => e.type === "breach").reduce((a, e) => a + e.number, 0)),

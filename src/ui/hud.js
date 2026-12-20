@@ -1,4 +1,5 @@
 import { turnNeedle, aimGuide } from "./sightline.mjs";
+import { bladeReward, pulseReward, showReward } from "./reward.mjs";
 import { coach } from "./school.js";
 import { timeLeft } from "../game/openings.mjs";
 import { canRefuel } from "../game/supply.mjs";
@@ -221,6 +222,7 @@ function keys(list) {
   return list.map(([key, label]) => "<span><kbd>" + key + "</kbd> " + label + "</span>").join("");
 }
 export function HUD() {
+  let rewardAt = null;
   const needle = turnNeedle();
   const chart = radar($("radar"), $("contacts"));
   const skills = moves.map((move, index) => {
@@ -267,6 +269,7 @@ export function HUD() {
     pad = false,
     padKnown = null;
   function reset(g, isTouch) {
+    clearReward();
     touch = isTouch;
     lastEnemy = padKnown = null;
     $("objective").classList.remove("learned");
@@ -309,7 +312,20 @@ export function HUD() {
     $("toast").hidden = true;
     $("cue").hidden = true;
   }
+  function clearReward() {
+    if (rewardAt == null) return;
+    const box = $("toast");
+    box.classList.remove("reward");
+    box.style.transform = box.style.opacity = "";
+    rewardAt = null;
+  }
+  function reward(g, receipt) {
+    showReward($("toast"), receipt);
+    rewardAt = g.total;
+    until = g.total + (receipt.detail ? 1.05 : 0.78);
+  }
   function popup(g, title, subtitle, duration = 1.27) {
+    clearReward();
     let box = $("toast");
     box.replaceChildren(document.createTextNode(title));
     if (subtitle) {
@@ -394,7 +410,7 @@ export function HUD() {
     $("toast").hidden = g.total >= until;
     if (g.practice) coach(g, touch, pad, write);
   }
-  function draw(g, cam, events, hints, usingPad) {
+  function draw(g, cam, events, hints, usingPad, reduced) {
     const { p, e, you } = g;
     pad = usingPad;
     touch = document.body.classList.contains("touch") && !pad;
@@ -459,33 +475,30 @@ export function HUD() {
     $("shortcuts").hidden = !hints;
     for (let k of events) {
       if (k.type === "hit" || k.type === "break") {
-        const final = k.type === "break";
-        popup(
-          g,
-          final && k.id === "perfect"
-            ? "Perfect cut"
-            : final
-              ? e.name + " down"
-              : you
-                ? k.id === "heavy"
-                  ? you.move
-                  : "Direct hit"
-                : k.id === "perfect"
-                  ? "Perfect cut"
-                  : "Nape strike",
-          you
-            ? k.number + " damage"
-            : k.data?.style
-              ? k.data.style.label + "  ·  +" + k.number + " pts"
-              : k.data?.follow
-                ? "+" + (k.number - k.data.follow.points) + " cut  ·  +" + k.data.follow.points + " follow-up"
-                : "+" + k.number + " pts",
-          final ? (g.swarm?.alive ? 0.91 : 1.71) : 0.74,
-        );
+        if (you)
+          popup(
+            g,
+            k.type === "break" ? e.name + " down" : k.id === "heavy" ? you.move : "Direct hit",
+            k.number + " damage",
+            0.74,
+          );
+        else if (k.data?.blade && !g.practice) reward(g, bladeReward(k));
+        else
+          popup(
+            g,
+            k.type === "break" ? e.name + " down" : k.id === "perfect" ? "Perfect cut" : "Nape strike",
+            null,
+            0.8,
+          );
       } else if (k.type === "wound")
         popup(g, k.id, k.number + " more " + (k.number === 1 ? "hit" : "hits"), 0.8);
       else if (k.type === "topple")
-        popup(g, "Knockdown", k.data?.exposed ? "Arm gave way  ·  Extra time" : k.id + " gave way", 1.04);
+        popup(
+          g,
+          k.data?.cut?.diving ? "Diving slash" : "Knockdown",
+          k.data?.exposed ? "Arm gave way  ·  Extra time" : k.id + " gave way",
+          1.04,
+        );
       else if (k.type === "arm")
         popup(g, k.id + " disabled", e.guard ? "Guard still up" : parts[priorityPart(e)] + " exposed", 0.91);
       else if (k.type === "daze") popup(g, "Dazed", braced(e) ? "Cut a leg" : "Nape exposed", 0.88);
@@ -504,9 +517,11 @@ export function HUD() {
       else if (k.type === "gust" && k.data.count > 1)
         popup(g, "Cyclone", k.data.count + " interrupted", 0.85);
       else if (k.type === "relay") popup(g, "Crosscut", "Second target", 0.8);
-      else if (k.type === "evade") popup(g, "Perfect dodge", k.number ? "+" + k.number + " pts" : null, 0.83);
-      else if (k.type === "counter")
-        popup(g, k.id === "stone" ? "Boulder shattered" : "Parry", "+" + k.number + " pts", 0.83);
+      else if (k.type === "evade") {
+        if (k.number && !g.practice) reward(g, { label: "Perfect dodge", points: k.number });
+        else popup(g, "Perfect dodge", null, 0.83);
+      } else if (k.type === "counter")
+        reward(g, { label: k.id === "stone" ? "Boulder shattered" : "Parry", points: k.number });
       else if (k.type === "block") popup(g, "Guard", null, 0.47);
       else if (k.type === "guard" && k.id === "wall")
         popup(g, "Path blocked", "Move clear of the wall", 0.91);
@@ -519,26 +534,16 @@ export function HUD() {
         );
       else if (k.type === "deflect")
         popup(g, "Blocked", braced(e) ? "Cut a leg" : "Wait for blue or use Cyclone", 0.83);
-      else if (k.type === "disarm")
-        popup(
-          g,
-          "Guard broken",
-          k.number ? parts[k.number] + " disabled" + (k.data?.bonus ? "  +" + k.data.bonus : "") : "Cyclone",
-          0.91,
-        );
-      else if (k.type === "empty")
+      else if (k.type === "disarm") {
+        const detail = k.number ? parts[k.number] + " disabled" : "Cyclone";
+        if (k.data?.bonus) reward(g, { label: "Guard broken", points: k.data.bonus, detail });
+        else popup(g, "Guard broken", detail, 0.91);
+      } else if (k.type === "empty")
         popup(
           g,
           "Out of gas",
           g.district.supply.spent ? "Jump and blades still work" : "Follow the gas marker",
           1.6,
-        );
-      else if (k.type === "bonus")
-        popup(
-          g,
-          "Perfect pair",
-          "+475 pts  ·  " + (g.swarm.strength === 100 ? "Bell full" : "Bell repaired"),
-          1.06,
         );
       else if (k.type === "ward") popup(g, "Bell protected", "Repair crew", 0.76);
       else if (k.type === "shift" && g.swarm) popup(g, "War Hammer", shiftForm(g.swarm).name, 0.96);
@@ -553,6 +558,10 @@ export function HUD() {
         );
     }
     $("toast").hidden = g.total >= until;
+    if (rewardAt != null) {
+      if (g.total >= until) clearReward();
+      else pulseReward($("toast"), g.total - rewardAt, until - g.total, reduced);
+    }
     write("score", String(g.score).padStart(5, "0"));
     write("chain", g.combo > 1 ? "×" + g.combo + " chain" : "Score");
     const threat = fastestThreat(g);
@@ -730,7 +739,7 @@ export function HUD() {
             : moves[p.queue.index].name + "  ·  Reeling in";
       } else if (p.ready) {
         color = "on";
-        const strike = p.zone ? parts[p.zone] : "Strike";
+        const strike = p.divingSlash ? "Diving slash" : p.zone ? parts[p.zone] : "Strike";
         cue =
           (touch ? "Strike" : pad ? "X" : "Click") +
           (touch && strike === "Strike" ? "" : "  ·  " + strike) +

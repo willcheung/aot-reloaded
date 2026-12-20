@@ -78,7 +78,7 @@ export function hitPart(g, pass) {
   if (!remaining && kind === "leg") {
     e.stanceBroken = true;
     const exposed = buckle(g, side, cut, pass.speed);
-    openFollowUp(g, zone);
+    openFollowUp(g, zone, exposed);
     locks[1] = locks[2] = 6.8;
     e.vel.set(0, 0, 0);
     e.loft = 0;

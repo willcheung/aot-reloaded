@@ -203,10 +203,9 @@ export function locatePart(p, e) {
 // decides where the scout can fly, including the last few metres.
 const radial = new V(),
   wish = new V();
-// A fallen neck can be less than a metre from a wall. In that case
-// reeling straight out along its normal strands the scout on a roof.
-// Stay on the scout's side and find a clear tangent at street level.
-function openSide(district, target, normal, scout, radius) {
+// A fallen neck or a standing limb can be right against a wall.
+// Find a tangent at street level. A limb needs a front-facing pass.
+function openSide(district, target, normal, scout, radius, frontOnly = false) {
   const angle = Math.atan2(normal.x, normal.z);
   const nearX = scout.x - target.x,
     nearZ = scout.z - target.z;
@@ -230,6 +229,7 @@ function openSide(district, target, normal, scout, radius) {
     -2.74,
     Math.PI,
   ]) {
+    if (frontOnly && Math.abs(offset) > 1.5) break;
     const dx = Math.sin(angle + offset),
       dz = Math.cos(angle + offset);
     const x = target.x + radius * dx,
@@ -262,6 +262,19 @@ export function reelPart(g, p, e, input, dt) {
   const outside = 1.83 + (prone ? 0.25 : 0);
   wish.copy(target).addScaledVector(normal, outside).sub(pos).setY(0);
   if (prone) openSide(g.district, target, normal, pos, outside);
+  else if (
+    g.assisted &&
+    !g.forest &&
+    p.hookTime > 0.35 &&
+    !p.ready &&
+    pos.y > target.y + 1 &&
+    wish.lengthSq() < 16 &&
+    g.district.surface(pos.x + wish.x, pos.z + wish.z, 0.54) > target.y - 0.79
+  ) {
+    // A pull toward a face under an eave can pin the Scout above
+    // the roof. Take the last metres from the open side instead.
+    openSide(g.district, target, normal, pos, outside, true);
+  }
   const distance = wish.length();
   const clearance = (e.low ? e.h * 0.3 : e.h * 0.16) + 2.3;
   if (behind && !prone) {

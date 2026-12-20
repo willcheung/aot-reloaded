@@ -8,8 +8,9 @@ const lag = (age) => {
   return 0.87 * age * (1 - u) ** 5;
 };
 
-export function loadThrust(p, exit) {
+export function loadThrust(p, exit, move) {
   p.thrust = {
+    move,
     age: 0,
     previous: 0,
     exit,

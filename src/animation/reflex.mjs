@@ -3,6 +3,7 @@
 import { Quaternion } from "three";
 import { V, clamp, smooth, sat } from "../shared.mjs";
 import { measureSpin, braceSpine } from "./torso.mjs";
+import { disabledArm } from "../game/vulnerability.mjs";
 import { houseContact } from "./contact.mjs";
 import { nearby, topAt } from "../world/ward.mjs";
 const torque = new V(),
@@ -43,6 +44,7 @@ export function reflex(body, impulse) {
     forward,
     across,
     lead,
+    exposed: disabledArm(e, lead),
     pitch: travel.dot(forward),
     heavy: e.id === "armored" || e.id === "colossal" || e.id === "bulky",
     airborne: sat(e.pos.y / (e.h * 0.14)),
@@ -59,6 +61,14 @@ export function reflex(body, impulse) {
     compression: 0,
   };
   for (const arm of arms) {
+    // Snapshot the grip at release. An arm healing in midair shouldn't
+    // suddenly pull a sliding shoulder back onto the ledge.
+    arm.disabled = disabledArm(e, arm.side);
+    arm.wrist.traction = arm.palm.traction = arm.disabled
+      ? 0.28
+      : e.wounds?.[arm.side > 0 ? 3 : 4]
+        ? 0.65
+        : 1;
     arm.extend = 0;
     arm.spread = 0;
     arm.reach =
@@ -69,6 +79,7 @@ export function reflex(body, impulse) {
     arm.brace = { target: new V(), contact: null, weight: 0 };
     arm.catch = 0;
   }
+  for (const leg of legs) leg.knee.traction = 1;
   for (const a of body.nodes) {
     a.impact = 0;
     a.normal = new V();
@@ -187,12 +198,12 @@ function planArm(g, body, arm, t, tone, force) {
   const { response: s, ribs, e, age } = body;
   const { shoulder, elbow, wrist, palm, side } = arm;
   const front = side === s.lead;
-  const failed = front && s.exposed;
-  const inside = s.exposed ? !front : front || s.pitch > 0.72;
+  const failed = arm.disabled;
+  const inside = !failed && (s.exposed ? !front : front || s.pitch > 0.72);
   const contact = Math.min(elbow.stamp, wrist.stamp, palm.stamp, shoulder.stamp);
   const ms = (age - contact) / body.tempo;
   const collapse = smooth((ms - 0.014) / 0.17);
-  const catchStep = s.buckle && (s.exposed ? !front : front);
+  const catchStep = s.buckle && !failed && (s.exposed ? !front : front);
   const reach = catchStep
     ? smooth(t / 0.22)
     : inside
@@ -208,7 +219,7 @@ function planArm(g, body, arm, t, tone, force) {
   const other = body.arms[side === 1 ? 0 : 1];
   const delay = (age - Math.min(other.wrist.stamp, other.palm.stamp, other.elbow.stamp)) / body.tempo;
   const help =
-    !front && !inside && !e.low && s.pitch > -0.45
+    !failed && !front && !inside && !e.low && s.pitch > -0.45
       ? Math.max(smooth((delay - 0.096) / 0.34), smooth((t - 0.416) / 0.42) * (reaching ? 0.32 : 0.21)) *
         smooth((s.pitch + 0.45) / 0.53)
       : 0;
@@ -398,6 +409,58 @@ function drive(a, b, frame, aim, weight, strength, limit, tone) {
   a.p.addScaledVector(kick, -a.w);
   frame.reaction.sub(torque.crossVectors(joint, kick));
 }
+// A live follow-up arrives after most muscle tone has faded. The spine
+// recoils first. A free arm folds to screen the head a beat later. A
+// loaded palm takes the shock through its elbow instead of sliding to a
+// target through the ground. These are torques before contact resolution.
+function recoilFromCut(body, strength) {
+  const { response: s, ribs, head, neck, age, tempo, arms } = body;
+  const hit = s.flinch;
+  const t = (age - hit.at) / tempo;
+  if (t > 0.65 || !body.e.hp) {
+    s.flinch = null;
+    return 0;
+  }
+  const recoil = hit.power * smooth(t / 0.085) * (1 - smooth((t - 0.11) / 0.29));
+  const fold = hit.power * smooth((t - 0.035) / 0.19) * (1 - smooth((t - 0.28) / 0.37));
+  const side = arms[hit.side > 0 ? 1 : 0].disabled ? -hit.side : hit.side;
+  const arm = arms[side > 0 ? 1 : 0];
+  body.targetBend.x += 0.41 * recoil;
+  body.targetBend.y += hit.side * (0.43 * recoil - 0.2 * fold);
+  body.targetBend.z -= hit.side * 0.21 * fold;
+  s.guard += 0.66 * recoil;
+  to.subVectors(head.p, neck.p)
+    .normalize()
+    .addScaledVector(f, 0.68)
+    .addScaledVector(r, hit.side * 0.38);
+  drive(neck, head, ribs, to, 1, 0.014 * strength, 0.72, recoil);
+  if (!arm.disabled && fold > 0) {
+    const { shoulder, elbow, palm, wrist } = arm;
+    const loaded = smooth((0.15 - age + max(palm.lastTouch, wrist.lastTouch)) / 0.1);
+    to.subVectors(head.p, shoulder.p)
+      .normalize()
+      .addScaledVector(r, side * 0.92)
+      .addScaledVector(f, 0.52)
+      .lerp(
+        target
+          .subVectors(wrist.p, shoulder.p)
+          .normalize()
+          .addScaledVector(r, side * 0.56),
+        loaded,
+      );
+    toFore
+      .subVectors(head.p, elbow.p)
+      .addScaledVector(r, side * head.r)
+      .normalize()
+      .lerp(target.subVectors(wrist.p, elbow.p).normalize(), loaded);
+    drive(shoulder, elbow, ribs, to, 1, 0.012 * strength, 2.43, fold);
+    drive(elbow, wrist, ribs, toFore, 1, 0.016 * strength, 2.39, fold);
+    arm.extend = max(arm.extend, fold * 0.63);
+    arm.spread = max(arm.spread, fold * (1 - loaded));
+  }
+  return max(recoil, fold * 0.36);
+}
+
 export function react(g, body, dt) {
   const { age, response: s, tempo, e, ribs, neck, head, arms, legs } = body;
   measureSpin(body);
@@ -411,7 +474,9 @@ export function react(g, body, dt) {
   const strength = clamp(1 / (tempo * tempo), 0.63, 1.37);
   const nod = smooth((t - 0.14) / 0.29) * (1 - smooth((t - 0.71) / 0.62));
   const catchArm = arms[(s.exposed ? -lead : lead) === 1 ? 1 : 0];
-  const contact = Math.min(catchArm.palm.stamp, catchArm.wrist.stamp, catchArm.elbow.stamp);
+  const contact = catchArm.disabled
+    ? Infinity
+    : Math.min(catchArm.palm.stamp, catchArm.wrist.stamp, catchArm.elbow.stamp);
   const held = smooth((age - contact) / 0.123) * (1 - smooth((age - contact - 0.13) / 0.43));
   const buckle = smooth((t - 0.12) / 0.31) * (1 - smooth((t - 0.57) / 0.71));
   const tension = e.low ? 0.54 : s.heavy ? 0.83 : 1;
@@ -443,8 +508,9 @@ export function react(g, body, dt) {
   s.compression += max(0, body.hip.impact + body.waist.impact + body.chest.impact * 0.44) * 0.021;
   s.compression *= Math.exp(-7 * dt);
   for (const a of arms) planArm(g, body, a, t, tone, strength * tension);
+  const flinch = s.flinch ? recoilFromCut(body, strength) : 0;
   for (const leg of legs) planLeg(body, leg, t, tone, strength);
-  braceSpine(body, dt, tone);
+  braceSpine(body, dt, max(tone, flinch));
 }
 export function followHead(body) {
   const { response: s, e } = body;

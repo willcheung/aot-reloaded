@@ -215,8 +215,52 @@ async function practice(browser, device) {
   await report(4);
   await click("#quit");
   await click("#hunt");
+  await click("#faces button:nth-child(4)");
   await click("#settings");
   assert.ok(await page.isEnabled("#hookAssist"));
+  await click("#resume");
+  await click("#start");
+  await frame(16);
+  await hook(true);
+  await frame(6);
+  // Both steering pulses are too short to trigger the ordinary held bank.
+  for (let i = 0; i < 2; i++) {
+    await steer(true);
+    await frame(3);
+    await steer(false);
+    await frame(8);
+  }
+  const receipts = [];
+  for (let i = 0; i < 7; i++) {
+    assert.ok(await until("#cue.on:not([hidden])"), device + " contact " + i);
+    if (i === 2) assert.match(await page.textContent("#cue"), /diving slash/i);
+    const before = Number(await page.textContent("#score"));
+    await press(false);
+    await frame(23);
+    const info = await page.locator("#toast").evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        text: el.textContent,
+        points: el.querySelector("b")?.textContent,
+        fits: !el.hidden && r.left >= 0 && r.right <= innerWidth + 1 && r.bottom < innerHeight * 0.51,
+      };
+    });
+    assert.ok(info.fits, device + " " + JSON.stringify(info));
+    const gain = Number(await page.textContent("#score")) - before;
+    assert.equal(Number(info.points || 0), gain, info.text);
+    receipts.push(info.text);
+    if (i === 3) await shot("takedown-" + device);
+  }
+  for (const [i, pattern] of [
+    /Corkscrew cut/,
+    /Guard broken/,
+    /Diving slash/,
+    /Takedown/,
+    /3 hit combo/,
+  ].entries())
+    assert.match(receipts[i], pattern, device + " " + receipts.join(", "));
+  assert.match(receipts[6], /Titan down/);
+  await hook(false);
   await done();
   console.log("DRILLS · " + device + " 5/5, 4/4, " + seen.join(" → "));
 }

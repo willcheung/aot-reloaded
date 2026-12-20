@@ -16,7 +16,7 @@ Aim at a Titan until the ring turns gold. **Hold Space to grapple. Click on blue
 
 **Break a guard.** Keep holding Space. When a hand covers the nape, the Scout picks the arm. Strike on blue. Against Armored and Colossal the next target is the weakened leg. Drop the Titan, then cut the exposed nape.
 
-**Try a corkscrew.** On a fast, high line, hold **Space** and steer with **A** or **D**. Centre the stick or let go of the direction to prepare another turn. Release Space to glide. Tap **Shift** for an aerial dodge.
+**Try a corkscrew.** Hold **Space** and double-tap **A** or **D** as you lift off. You can also hold a steady bank on a fast, high line. Release Space to glide. In flight, double-tap **W** to burst forward or **S** to brake and lift. **Shift** still dodges.
 
 **Try a roof swing.** Jump with **C** and hold **E** for one right-hand swing. Let go early to coast. Press **Q** to catch a roof on the left. These two hooks always take one swing per press.
 
