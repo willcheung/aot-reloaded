@@ -654,7 +654,13 @@ export function HUD() {
         cue = "";
       } else if (lock && !p.pass && !p.stun) {
         cue = parts[p.zone] + " recovering";
-      } else if (!p.zone && (defense === "hand" || defense === "stance") && !p.stun) {
+      } else if (
+        !p.zone &&
+        (defense === "hand" || defense === "stance") &&
+        !p.stun &&
+        p.cable !== "roof" &&
+        shot !== "surface"
+      ) {
         const part = defense === "hand" ? "Guarding arm" : "Weak leg";
         cue =
           !hints || p.cable === "titan"
@@ -703,19 +709,13 @@ export function HUD() {
           const trigger = touch ? "Hook" : pad ? "RT" : "Space";
           const first = g.hits + g.partHits < 2;
           if (line === "release") cue = "Release " + trigger + " to hook again";
+          else if (shot === "surface") cue = trigger + "  ·  Swing";
           else if (p.aim?.over && p.zone && p.grappleAssist) cue = "";
           else if (!p.grappleAssist) {
-            if (shot === "surface") cue = trigger + "  ·  Swing";
-            else if (!g.hits) cue = g.forest ? "Aim at a trunk" : "Aim at a roof or wall";
+            if (!g.hits) cue = g.forest ? "Aim at a trunk" : "Aim at a roof or wall";
           } else if (shot === "titan") {
             if (first) cue = "Hold " + trigger + (touch ? "" : " to grapple");
-          } else if (first)
-            cue =
-              g.hits || g.partHits
-                ? "Aim at a Titan"
-                : shot === "surface"
-                  ? trigger + "  ·  Swing"
-                  : "Aim at a Titan or anchor";
+          } else if (first) cue = "Aim at a Titan or anchor";
         }
       }
       $("tStrike").classList.toggle("ready", p.ready && !keepDodge);

@@ -270,10 +270,38 @@ async function practice(browser, device) {
   console.log("DRILLS · " + device + " 5/5, 4/4, " + seen.join(" → "));
 }
 
+async function recast(browser) {
+  const { page, frame, click, done } = await play(browser, { width: 1366, height: 768, low: false });
+  await click("#hunt");
+  await click("#faces button:nth-child(2)");
+  await click("#start");
+  await frame(16);
+  await page.keyboard.down("Space");
+  await frame(116);
+  assert.ok(await page.isVisible("#cue.on:not([hidden])"));
+  await page.mouse.click(688, 373);
+  await frame(20);
+  assert.match(await page.innerText("#toast"), /\+100 quick strike/i);
+  await page.keyboard.up("Space");
+  await frame(4);
+  for (let i = 0; i < 14; i++) {
+    await look(page, 0, 14);
+    await frame(1);
+  }
+  assert.equal(await page.getAttribute("#reticle", "data-hook"), "surface");
+  assert.match(await page.innerText("#cue"), /swing/i);
+  await page.keyboard.down("Space");
+  await frame(28);
+  assert.equal(await page.getAttribute("#lock", "data-line"), "roof");
+  assert.ok(await page.isHidden("#cue"), "a roof line must not prompt a strike on the guarding arm");
+  await done();
+}
+
 (async () => {
   const browser = await launch();
   try {
     await point(browser);
+    await recast(browser);
     await crowd(browser);
     for (const d of ["mouse", "touch", "pad"]) await practice(browser, d);
   } finally {
