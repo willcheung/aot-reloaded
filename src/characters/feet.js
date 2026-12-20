@@ -4,6 +4,7 @@ import { ballRatio, toeReach } from "./foot-shape.mjs";
 // All distances share the rest-space scale of the shin and ankle.
 export function bareFoot({
   side: s,
+  connected = false,
   bone: foot,
   center: x,
   radius: r,
@@ -40,30 +41,45 @@ export function bareFoot({
     [bottom - 1, 0.053, w * 0.926, depth * 0.939, depth - r * 1.21],
     [bottom, 0, 0.1, 0.1, depth - r * 1.21],
   ];
-  sweep(38, 33, rows, ([y, off, rx, rz, mid], u, c) => {
-    let z = mid + rz * c;
-    const ball = smooth((z / toe - 0.19) / 0.34);
-    const arch =
-      Math.exp(-(((z / toe - 0.202) / 0.214) ** 2)) * smooth((y - bottom + length * 0.5) / (length * 0.49));
-    const dx = s * off * w + u * rx * (1 + ball * 0.12);
-    const t = (y - ankle) / length;
-    const tendon = Math.exp(-(((z / toe - 0.48) / 0.217) ** 2)) * smooth((bottom - y) / (0.2 * length));
-    const above = y - arch * r * (0.26 - 0.24 * s * u) - tendon * (0.64 + 0.63 * Math.cos(14 * u));
-    const sole = 1 - smooth((y - bottom + 5) / 5);
-    bodyPoint(
-      s * x + dx,
-      above,
-      z,
-      Math.min(1, 0.86 * c + 0.37 * ball),
-      bind(z),
-      0.71 + 0.23 * sole,
-      instep(dx, t),
-      ankle + (y - ankle) * (0.72 - 0.12 * smooth(t)),
-      0.33,
-      frontShift,
-      s * x + frontShift,
-    );
-  });
+  // The boss skin already runs down to the ankle. Reuse that ring
+  // and distribute the first heel weights up the Achilles tendon.
+  if (connected) {
+    rows.shift();
+    rows[0][2] = r * 1.16;
+    rows[0][3] = r * 1.27;
+  }
+  sweep(
+    connected ? 48 : 38,
+    33,
+    rows,
+    ([y, off, rx, rz, mid], u, c) => {
+      let z = mid + rz * c;
+      const ball = smooth((z / toe - 0.19) / 0.34);
+      const arch =
+        Math.exp(-(((z / toe - 0.202) / 0.214) ** 2)) * smooth((y - bottom + length * 0.5) / (length * 0.49));
+      const dx = s * off * w + u * rx * (1 + ball * 0.12);
+      const t = (y - ankle) / length;
+      const tendon = Math.exp(-(((z / toe - 0.48) / 0.217) ** 2)) * smooth((bottom - y) / (0.2 * length));
+      const above = y - arch * r * (0.26 - 0.24 * s * u) - tendon * (0.64 + 0.63 * Math.cos(14 * u));
+      const sole = 1 - smooth((y - bottom + 5) / 5);
+      bodyPoint(
+        s * x + dx,
+        above,
+        z,
+        Math.min(1, 0.86 * c + 0.37 * ball),
+        connected && t < 0.23 ? [foot.parent, foot, 0.5 + 0.5 * smooth(t / 0.23)] : bind(z),
+        0.71 + 0.23 * sole + (connected ? 0.29 * (1 - smooth(t / 0.526)) : 0),
+        instep(dx, t),
+        ankle + (y - ankle) * (0.72 - 0.12 * smooth(t)),
+        0.33,
+        frontShift,
+        s * x + frontShift,
+      );
+    },
+    connected,
+    null,
+    connected,
+  );
   // Individual, slightly curled toes. The first projects on the medial edge.
   for (let i = 0; i < 5; i++) {
     const axis = [-0.665, -0.181, 0.221, 0.561, 0.856][i] * w;

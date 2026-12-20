@@ -137,7 +137,7 @@ export function cancel(e, seconds = 0.65) {
   // pose while the muscles unload, even if the target is still airborne.
   // A topple already handed the pose and momentum to the fall solver.
   // Capturing the pounce again would replay it when the actor stands up.
-  if (e.hp && !e.fall && (e.attackTime || e.pose.cover || e.pose.punch)) {
+  if (e.hp && !e.fall && (e.attackTime || e.pose.cover || e.pose.intercept || e.pose.punch)) {
     // High-detail fingers and hair are not on the simulation rig.
     // Preserve the signals needed to reconstruct their last pose,
     // even if the renderer skipped the frame before contact.
@@ -148,6 +148,7 @@ export function cancel(e, seconds = 0.65) {
         wind,
         smash,
         highSnatch: e.pose.highSnatch,
+        intercept: e.pose.intercept,
         walk,
         phase,
         run,
@@ -166,6 +167,13 @@ export function cancel(e, seconds = 0.65) {
       age: 0,
       duration: e.id === "beast" ? 0.39 : e.low ? 0.23 : 0.264,
     };
+    if (cover && guardSide && !e.normal && e.id !== "jaw" && e.id !== "war") {
+      // Return over the same shoulder if a hit interrupts the guard.
+      // The short arc from behind the neck can go through the head.
+      const limb = e.model.sides[guardSide > 0 ? 1 : 0];
+      const frame = e.pose.release.from.find((b) => b.name === limb.arm.name);
+      frame.mid = frame.q.clone().setFromAxisAngle(limb.humerus.axis, 1.42 * guardSide * cover);
+    }
     if (e.low && e.pos.y > 0 && !e.loft) {
       const prev = e.previousOrigin?.y ?? e.pos.y;
       e.dropSpeed = clamp((e.pos.y - prev) / Math.max(0.001, e.interval || 1 / 120), -41, 16);

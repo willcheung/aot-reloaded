@@ -1,3 +1,4 @@
+import { coilIntercept, reachIntercept } from "./intercept.mjs";
 import { signature, steerPounce, watchScout } from "./titan-specials.mjs";
 import { braceGuard, braceArm } from "./nape-cover.mjs";
 import { counterArms } from "./attack-arms.mjs";
@@ -239,6 +240,7 @@ export function titanPose(m, t, p = {}) {
   const pressure = clashBody(m, p, t);
   transferWeight(m, p);
   signature(m, p);
+  if (p.intercept) coilIntercept(m, p.intercept);
   absorb(m, p);
   braceGuard(m, p);
   solvePose(m, p);
@@ -260,6 +262,7 @@ export function titanPose(m, t, p = {}) {
   if (crawl && p.link !== undefined) steerPounce(m, p);
   if (p.link !== undefined) watchRival(m, p);
   coverNape(m, p);
+  if (p.intercept) reachIntercept(m, p.intercept);
   braceArm(m, p);
   if (p.cover) setElbow(m.sides[p.guardSide > 0 ? 1 : 0]);
   if (p.release) {

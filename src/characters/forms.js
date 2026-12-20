@@ -6,6 +6,9 @@ import { eyelids, mikasaHead } from "./mikasa.js";
 import { swarmHead } from "./swarm-head.js";
 import { streetMaterial } from "./swarm-skin.js";
 import { groom } from "./groom.js";
+import { titanPainter, surface, hardening, crystal, roughness, lighting } from "./titan-finish.js";
+import { capRing, loftTrunk, joinShoulder, joinHip } from "./titan-skin.js";
+import { sculptTorso, sculptLeg } from "./titan-sculpt.mjs";
 import { titanHinges } from "./titan-hinges.mjs";
 import { armProfile, armSkin } from "./arm-skin.mjs";
 import { bossHead, iris } from "./boss-head.js";
@@ -48,16 +51,16 @@ function grain() {
   map.needsUpdate = true;
   return (grainTexture = map);
 }
-function portraitMat(map, faceMap, id) {
+function portraitMat(map, faceMap, id, effort) {
   const key = map;
-  if (atlasMaterial.has(key)) return atlasMaterial.get(key);
+  if (!effort && atlasMaterial.has(key)) return atlasMaterial.get(key);
   let m = new T.MeshStandardMaterial({ map, roughness: 0.74, metalness: 0.025 });
   if (map === textures.mikasa) {
     m.userData.partLips = { value: 0 };
     m.userData.eyelid = { value: 0 };
     m.userData.gaze = { value: new T.Vector2() };
   }
-  m.onBeforeCompile = (shader) => {
+  const paint = (shader) => {
     shader.uniforms.faces = { value: faceMap };
     Object.assign(shader.uniforms, iris(id, faceMap.image));
     shader.uniforms.spotEye = m.userData.gaze ?? { value: new T.Vector2() };
@@ -94,6 +97,7 @@ function portraitMat(map, faceMap, id) {
       );
     shader.fragmentShader =
       `
+ ${effort ? "uniform float titanType; uniform vec4 titanLoad;" : ""}
  uniform vec4 eyeRegion,eyeReflect;
  uniform sampler2D faces;uniform float eyeLight;uniform float closeEye;uniform float partLips;uniform vec2 spotEye;
  uniform sampler2D grainMap;
@@ -150,16 +154,16 @@ function portraitMat(map, faceMap, id) {
    vec3 thread=texture2D(grainMap,vFace.xy).rgb-.5;
    grit+=clamp(-vFace.z,0.,1.)*dot(thread,vec3(.158,.373,.123));
  }
- surface*=1.+grit;
+ ${effort ? surface : "surface*=1.+grit;"}
  // The hardened fingers and forearms follow their original skin weights.
  float hardened=0.;
  if((eyeLight>2.5&&eyeLight<3.5)||(eyeLight>.5&&eyeLight<1.5)){
-  hardened=clamp(-vFace.z,0.,1.);
+  ${effort ? hardening : "hardened=clamp(-vFace.z,0.,1.);"}
   float luma=dot(surface,vec3(.36,.46,.18));
   vec3 crystal=eyeLight<1.5?
     vec3(.534,.646,.777)*(.356+grit*.77+1.44*luma):
     vec3(.66,.755,.79)*(.58+grit+luma);
-  surface=mix(surface,crystal,hardened);
+  ${effort ? crystal : "surface=mix(surface,crystal,hardened);"}
  }
  diffuseColor.rgb*=surface*vShade;
  if(eyeLight>3.5){
@@ -194,11 +198,13 @@ function portraitMat(map, faceMap, id) {
         .replace(
           "#include <roughnessmap_fragment>",
           `#include <roughnessmap_fragment>
+ ${effort ? roughness : ""}
  roughnessFactor=mix(roughnessFactor,.29,hardened);`,
         )
         .replace(
           "#include <opaque_fragment>",
-          `// Suppress the skin highlight in the shadow beneath the teeth.
+          `${effort ? lighting : ""}
+ // Suppress the skin highlight in the shadow beneath the teeth.
  if(vShade<.2&&vFace.z>.52) outgoingLight*=mix(vec3(.34,.084,.062),vec3(1.),smoothstep(.04,.2,vShade));
  #include <opaque_fragment>`,
         )
@@ -229,7 +235,8 @@ function portraitMat(map, faceMap, id) {
  `,
         );
   };
-  atlasMaterial.set(key, m);
+  m.onBeforeCompile = effort ? titanPainter(paint, id, effort) : paint;
+  if (!effort) atlasMaterial.set(key, m);
   return m;
 }
 // Interpolating lofts retain the profile ridges but avoid hard joins at knees and elbows.
@@ -283,9 +290,10 @@ export function makeFigure(id, slot = 0) {
     // The renderer clones the material to add per-actor effects. Both
     // copies read this actor's uniform through the shader closure.
     const streetLids = p.normal ? { value: new T.Vector2() } : null;
+    const skinLoad = sides[0].scapula ? { value: new T.Vector4(0, 0, 0, 0) } : null;
     const material = p.normal
       ? streetMaterial(p, faceMap, grain(), streetLids)
-      : portraitMat(map, faceMap, id);
+      : portraitMat(map, faceMap, id, skinLoad);
     const mesh = new T.SkinnedMesh(geo, material);
     mesh.add(hips);
     mesh.bind(new T.Skeleton(bones));
@@ -294,9 +302,10 @@ export function makeFigure(id, slot = 0) {
     mesh.frustumCulled = false;
     root.add(mesh);
     root.scale.setScalar(p.height / 1.8);
-    return { id, root, bones: table, sides, mesh, scale, profile: p, headH: H * scale, streetLids };
+    return { id, root, bones: table, sides, mesh, scale, profile: p, headH: H * scale, streetLids, skinLoad };
   }
   if (p.normal && streetGeometry.has(p)) return bind(streetGeometry.get(p));
+  const flexSkin = sides[0].scapula ? {} : null;
   const vertices = [],
     uv = [],
     rear = [],
@@ -315,12 +324,13 @@ export function makeFigure(id, slot = 0) {
     if (blend < 0 || blend > 1) port.push(fa, fb, blend);
     else port.push(fa / faceMap.image.width, 1 - fb / faceMap.image.height, blend);
     ao.push(sh);
-    const [a, b = a, t = 0, extra, share = 0] = attach;
-    skin.push(ids.get(a), ids.get(b), extra ? ids.get(extra) : 0, 0);
-    weights.push((1 - t) * (1 - share), t * (1 - share), share, 0);
+    const [a, b = a, t = 0, extra, share = 0, muscle, load = 0] = attach;
+    const base = (1 - share) * (1 - load);
+    skin.push(ids.get(a), ids.get(b), extra ? ids.get(extra) : 0, muscle ? ids.get(muscle) : 0);
+    weights.push((1 - t) * base, t * base, share * (1 - load), load);
     return n;
   };
-  function sweep(n, m, rows, sample, join = false, hole = null) {
+  function sweep(n, m, rows, sample, join = false, hole = null, cap = false) {
     if (Array.isArray(join)) {
       if (!p.normal) return joinGrip(indices, n, m, sample, join, hole);
       // The street rig emits the sleeves alongside the torso. Match
@@ -352,6 +362,7 @@ export function makeFigure(id, slot = 0) {
         }
       }
     }
+    if (cap && flexSkin) capRing(indices, base + m * n, n);
   }
   // Project both view sheets onto the same tangent ring, then use the local
   // luminance to displace it before skinning. No billboard follows the camera.
@@ -379,6 +390,18 @@ export function makeFigure(id, slot = 0) {
       const shade = 0.5 + 0.28 * smooth((y - 149) / 28);
       return push(x, y, z, front, 170, back, 150, c, 872 + tx * 2, 749 + (y - 153) * 2, 1, shade, attach);
     }
+    if (ape && Math.abs(center) >= U && ty < wrist + G) {
+      // Keep both projections under the coat. Around the bent upper
+      // arm a triangle can bridge a notch in the painted silhouette,
+      // even with every vertex clamped to an opaque texel.
+      const axis =
+        ty < elbow
+          ? lerp(U, E, (ty - shoulder) / (elbow - shoulder))
+          : lerp(E, D, (ty - elbow) / (wrist - elbow));
+      const span = 0.46 + 0.21 * smooth((ty - shoulder + A) / (3 * A));
+      const inset = (1 - span) * smooth((wrist + G - ty) / (2 * G));
+      tx = lerp(tx, Math.sign(center) * axis, inset);
+    }
     let fx = front + tx,
       bx = back - tx + bias,
       by = ty;
@@ -388,7 +411,13 @@ export function makeFigure(id, slot = 0) {
     let d = clamp((l - 0.38) * 6, -2.5, 3) * detail;
     return push(x, y, z + c * d, fx, ty, bx, by, c, fibreU, fibreV, -crystal, shadow, attach);
   }
-  let cuffs, shoulderNormals;
+  let cuffs, shoulderNormals, sockets;
+  const buffers = [
+    [vertices, 3],
+    [uv, 2],
+    [rear, 3],
+    [ao, 1],
+  ];
   if (p.normal) {
     const emit = ({ x, y, z, shade, bones }) => push(x, y, z, 0, 0, 0, 0, 0, 0, 0, 0, shade, bones);
     ({ cuffs, shoulderNormals } = swarmBody({ p, table, sides, chain, section, indices, emit }));
@@ -434,7 +463,7 @@ export function makeFigure(id, slot = 0) {
           [seat + 4, 1, 1, 6],
         ];
     for (let k = 1; k < body.length; k++) body[k][0] = Math.max(body[k][0], body[k - 1][0] + 1);
-    sweep(72, 98, body, ([y, w, d, z], u, c) => {
+    const paintTorso = ([y, w, d, z], u, c) => {
       let x = w * u,
         s = Math.abs(x),
         v = c * d + z;
@@ -498,18 +527,27 @@ export function makeFigure(id, slot = 0) {
         skinY += (ape ? 49 : chin + 3 - high) * occlusion * mask;
         sh *= 1 - occlusion * 0.46 * mask;
       }
-      bodyPoint(
+      const skin = chain(y, bodyChain);
+      if (flexSkin) {
+        sculptTorso(skeleton, x, y, c, skin, flexSkin);
+        x = flexSkin.x;
+        v += flexSkin.z;
+        sh *= flexSkin.shade;
+      }
+      return bodyPoint(
         x,
         y,
         v,
         c,
-        rider ? coatWeights(table, p, chain(y, bodyChain), x, y, c) : chain(y, bodyChain),
+        rider ? coatWeights(table, p, skin, x, y, c) : skin,
         sh,
         tx,
         Math.min(seat - 7, cat ? Math.max(277, skinY) : skinY),
         rider ? 1.27 : 1.52,
       );
-    });
+    };
+    if (flexSkin) sockets = loftTrunk(p, body, section, paintTorso, indices, hips, bodyPoint);
+    else sweep(72, 98, body, paintTorso);
   }
   const ht = chin - top;
   if (p.normal) {
@@ -542,7 +580,7 @@ export function makeFigure(id, slot = 0) {
         [shoulder + len * 0.61, lerp(U, E, 0.63), A * 0.77, A * 0.9, 0],
         [elbow - L * 0.54, E - L * 0.18, L * 1.13, L * 1.19, -2],
         [elbow, E, L, L * 1.08, -3],
-        [lerp(elbow, wrist, 0.19), lerp(E, F, 0.71), Q * 0.97, Q, 1],
+        [lerp(elbow, wrist, 0.19), lerp(E, F, flexSkin && id !== "armored" ? 0.52 : 0.71), Q * 0.97, Q, 1],
         [lerp(elbow, wrist, 0.38), F, Q, Q * 1.12, 2],
         [lerp(elbow, wrist, 0.7), lerp(F, D, 0.54), lerp(Q, G, 0.56), lerp(Q, G, 0.51), 4],
         [wrist - G * 0.52, D - G * 0.077, G * 1.08, G * 1.21, 4],
@@ -585,14 +623,12 @@ export function makeFigure(id, slot = 0) {
           const t = (y - elbow) / (wrist - elbow);
           const ridge = 0.074 * s * u + 0.039 * c;
           plate = smooth((t - 0.268 + ridge + 0.032 * Math.sin(23 * u)) / 0.163);
-          const line = t + 0.71 * ridge;
-          const band = line < 0.7 ? line - 0.552 : line - 0.825;
-          const seam = 1 - smooth(Math.abs(band) / 0.031);
-          const rim = 1 - smooth(Math.abs(band - 0.037) / 0.032);
-          const bevel = plate * (0.041 + 0.023 * Math.cos(21 * c) - 0.081 * seam + 0.032 * rim);
-          w *= 1 + bevel;
-          d *= 1 + bevel;
-          sh *= 1 - 0.85 * seam + 0.24 * rim;
+          // The extensor tendons remain visible after the crystal recedes.
+          const channel = Math.cos(13 * u + 2.4 * c + 1.71 * t);
+          const tendon = plate * channel * smooth((1 - t) / 0.14);
+          w *= 1 + 0.019 * tendon;
+          d *= 1 + 0.024 * tendon;
+          sh *= 1 + 0.085 * tendon;
         }
         let tx = s * x + u * w * (rider ? 0.87 : 0.88) * r;
         let ty = y;
@@ -610,14 +646,14 @@ export function makeFigure(id, slot = 0) {
           tx = lerp(tx, s * U * 0.934 + circum * restWidth * 0.78, cap);
           ty = y + cap * A * ((ape ? 0.39 : 0.201) + u * s * 0.107 + Math.abs(c) * 0.049) + A * form.shear;
         }
-        bodyPoint(
+        return bodyPoint(
           x * s + u * w,
           y - lifted,
           z + c * (d + biceps * 4),
           c,
           capOnly
             ? [side.deltoid]
-            : armSkin(chain(y, armChain), side, (y - shoulder) / len, (y - elbow) / L, c),
+            : armSkin(chain(y, armChain), side, (y - shoulder) / len, (y - elbow) / L, c, s * u),
           sh,
           tx,
           ty,
@@ -627,21 +663,47 @@ export function makeFigure(id, slot = 0) {
           plate,
         );
       };
-      if (side.deltoid) {
-        // Cap the rotating humeral head with a separate shoulder muscle.
-        // It shares the arm's painted attachment, plates and UV projection.
-        const shoulderPad = [
-          [shoulder - A * 1.025, U * 0.94, 0.001, 0.001, 0],
-          [shoulder - A * 0.81, U * 0.97, A * 0.69, A * 0.66, 0],
-          [shoulder - A * 0.42, U, A * 0.985, A, 0],
-          [shoulder, U, A * 1.03, A * 1.09, 0],
-          [shoulder + A * 0.43, U, A * 0.91, A, 0],
-          [shoulder + A * 0.76, U, A * 0.62, A * 0.7, 0],
-          [shoulder + A * 0.98, U, 0.001, 0.001, 0],
-        ];
-        sweep(26, 16, shoulderPad, (row, u, c) => paintArm(row, u, c, true));
+      const samples = id === "attack" || id === "armored" ? 113 : 59;
+      if (sockets) {
+        const count = Math.round((samples * (wrist - shoulder - 1.57 * A)) / (wrist - rows[0][0]));
+        const start = wrist - (count / samples) * (wrist - rows[0][0]);
+        const first = section(rows, start);
+        joinShoulder({
+          p,
+          id,
+          side,
+          chest,
+          collar: sockets.collar,
+          index: indices,
+          paint: bodyPoint,
+          surface,
+          armRing: (u, c) => paintArm(first, u, c),
+          buffers,
+        });
+        sweep(
+          36,
+          count,
+          [first, ...rows.filter((r) => r[0] > start)],
+          (row, u, c) => paintArm(row, u, c),
+          true,
+        );
+      } else {
+        if (side.deltoid) {
+          // Cap the rotating humeral head with a separate shoulder muscle.
+          // It shares the arm's painted attachment, plates and UV projection.
+          const shoulderPad = [
+            [shoulder - A * 1.025, U * 0.94, 0.001, 0.001, 0],
+            [shoulder - A * 0.81, U * 0.97, A * 0.69, A * 0.66, 0],
+            [shoulder - A * 0.42, U, A * 0.985, A, 0],
+            [shoulder, U, A * 1.03, A * 1.09, 0],
+            [shoulder + A * 0.43, U, A * 0.91, A, 0],
+            [shoulder + A * 0.76, U, A * 0.62, A * 0.7, 0],
+            [shoulder + A * 0.98, U, 0.001, 0.001, 0],
+          ];
+          sweep(26, 16, shoulderPad, (row, u, c) => paintArm(row, u, c, true));
+        }
+        sweep(36, samples, rows, (row, u, c) => paintArm(row, u, c));
       }
-      sweep(36, id === "attack" || id === "armored" ? 113 : 59, rows, (row, u, c) => paintArm(row, u, c));
     }
     if (cat) talons({ s, hand, foot, toes, claws, wrist, ankle, D, Z, push, sweep, bodyPoint });
     else if (rider) scoutGlove(sides[s === 1 ? 1 : 0], scale, D, wrist, sweep, bodyPoint);
@@ -700,8 +762,10 @@ export function makeFigure(id, slot = 0) {
         [ankle + O * 1.31, Z, 1, 1, -2],
       ];
       for (let i = 1; i < legs.length; i++) legs[i][0] = Math.max(legs[i][0], legs[i - 1][0] + 0.4);
-      sweep(40, 78, legs, ([y, x, w, d, z], u, c) => {
-        let tx = s * x + u * w * (rider ? 0.91 : 0.9);
+      const paintLeg = ([y, x, w, d, z], u, c, bind = null) => {
+        // The long fur flares beyond the painted calf and thigh.
+        const width = ape ? 0.62 : rider ? 0.91 : 0.9;
+        let tx = s * x + u * w * width;
         if (cat) {
           // The folded hind leg exposes the top ring of the thigh. Keep
           // the UV on the hip rather than the painted contour of the waist.
@@ -715,7 +779,8 @@ export function makeFigure(id, slot = 0) {
           w *= 1 + factor * (0.21 * sweep + 0.17 * inner);
           d *= 1 + factor * (0.13 * sweep + 0.07 * inner);
         }
-        if (y > seat && y < knee && tx * s < 7) tx = 7 * s;
+        const inside = id === "female" ? 21 : 7;
+        if (y > seat && y < knee && tx * s < inside) tx = inside * s;
         let vent = 4 * bump(u * s, y, 0.09, knee, 1, M * 0.86);
         let fold = 0;
         if (c < 0 && (id === "attack" || id === "female" || id === "war")) {
@@ -727,24 +792,51 @@ export function makeFigure(id, slot = 0) {
             4 * fold;
         }
         let sh = 1 - 0.22 * bump(y, u * s, hip, -0.75, 74, 0.84) - 0.18 * fold;
-        bodyPoint(
+        const skin = bind || chain(y, legChain);
+        if (flexSkin) {
+          sculptLeg(skeleton, side, y, u, c, skin, flexSkin);
+          w *= flexSkin.shape;
+          d *= flexSkin.shape;
+          sh *= flexSkin.shade;
+        }
+        return bodyPoint(
           x * s + u * w,
           y,
           z + c * d + Math.max(c, 0) * vent,
           c,
-          chain(y, legChain),
+          skin,
           sh,
           tx,
           y,
           1.35 * smooth(w / 6),
           0,
           s * x,
+          id === "female" && s > 0
+            ? smooth((y - knee + 24) / 63) * smooth((ankle - y) / 44) * smooth(c + 0.47)
+            : 0,
         );
-      });
+      };
+      if (sockets) {
+        const end = joinHip({
+          p,
+          scale,
+          side,
+          hips,
+          sockets,
+          section,
+          legs,
+          paint: paintLeg,
+          index: indices,
+          buffers,
+        });
+        const lower = [section(legs, end), ...legs.filter((row) => row[0] > end && row[0] <= ankle)];
+        sweep(48, 56, lower, (row, u, c) => paintLeg(row, u, c), true);
+      } else sweep(40, 78, legs, (row, u, c) => paintLeg(row, u, c));
     }
     if (cat) continue;
     if (!rider) {
       bareFoot({
+        connected: !!sockets,
         side: s,
         bone: foot,
         center: Z,

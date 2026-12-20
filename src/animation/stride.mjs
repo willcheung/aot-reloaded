@@ -133,7 +133,9 @@ export function strideContacts(e, dt) {
   state.dt = dt;
   stamp(e, state);
   const release =
-    e.attackTime || pose.punch || e.sprint || pose.cover || e.walk < 0.065 ? Math.exp(-dt * 10) : 0;
+    e.attackTime || pose.punch || e.sprint || pose.cover || pose.intercept || e.walk < 0.065
+      ? Math.exp(-dt * 10)
+      : 0;
   // After an interrupted swipe the front pad can be above and far
   // ahead of the shoulder. Let the paw finish returning before a
   // stance phase can turn that raised hand into a footprint.

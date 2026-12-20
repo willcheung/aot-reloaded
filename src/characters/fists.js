@@ -27,6 +27,7 @@ export function fist({
   const grip = id === "war" && s === 1,
     open = long || (id === "war" && s === -1) || (cuff && !fingers[0].tight),
     crystal = id === "female";
+  const bare = id === "attack";
   const paint = (
     x,
     y,
@@ -40,7 +41,9 @@ export function fist({
     along = 0.59 * z + 0.077 * x,
     across = 0.148 * y,
   ) => {
-    const tx = s * (D + h * (0.27 * x + 0.13 * z + 0.028));
+    // The uncovered hand uses more of the painted tendons than an
+    // armored gauntlet. Keep the skin tone continuous into the thumb.
+    const tx = s * (D + h * ((bare ? 0.51 : 0.27) * x + 0.13 * z + 0.028));
     const ty = wrist + h * (0.084 + 0.63 * y + 0.065 * z);
     const edge = s * D + (u * 0.51 + ((2 * Math.asin(clamp(u, -1, 1))) / pi) * 0.49) * G * 0.913;
     return bodyPoint(
@@ -49,7 +52,7 @@ export function fist({
       3 + h * z,
       lerp(clamp(0.58 * z + 0.23 * x, -1, 1), c, cuff),
       bind,
-      lerp(shade, 0.99, cuff),
+      lerp(shade * (bare ? 0.863 : 1), 0.99, cuff),
       lerp(tx, edge, cuff),
       lerp(ty, wrist + h * y, cuff),
       lerp(0.09, 1.34, cuff),
@@ -68,7 +71,7 @@ export function fist({
     // the thumb, and four fine tendons that disappear into the wrist.
     const palm = [
       [0, 0, G / h, (1.11 * G) / h],
-      [0.18, 0.012, (1.005 * G) / h, (1.15 * G) / h],
+      [0.18, 0.012, ((bare ? 1.059 : 1.005) * G) / h, (1.15 * G) / h],
       [0.44, 0.049, 0.62, 0.858],
       [0.72, 0.09, 0.62, 0.949],
       [1.02, pad, 0.609, closed ? 1.068 : 1.033],
@@ -117,10 +120,12 @@ export function fist({
           smooth((y - 1.19 + 0.12 * u * s) / 0.36) * smooth(s * u + 0.44),
           u,
           c,
-          1 - smooth(y / 0.48),
+          1 - smooth(y / (bare ? 0.71 : 0.48)),
         );
       },
       cuff ?? true,
+      null,
+      true,
     );
   }
   const radial = new V(),

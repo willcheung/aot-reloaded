@@ -125,6 +125,7 @@ export function coverNape(m, p) {
     { arm, fore, hand } = side;
   if (p.followThrough) {
     const [upper, lower, palm] = p.followThrough;
+    if (m.id === "female") upper.mid ??= new Quaternion().setFromAxisAngle(side.humerus.axis, 1.06 * s);
     follow(arm, upper, w);
     follow(fore, lower, w);
     follow(hand, palm, w);
@@ -195,6 +196,10 @@ export function coverNape(m, p) {
   const across = goal.set(-s, -0.06, -swat * 0.75).normalize();
   neck.getWorldQuaternion(guardPalm);
   guardArm(side, swat, across.applyQuaternion(guardPalm));
+  // From the boxing guard, carry the elbow outside the ribs on both
+  // sides. Taking whichever arc is shorter can wind the whole arm
+  // through a full turn between the guard and its backhand release.
+  if (m.id === "female") frame.upper.mid ??= new Quaternion().setFromAxisAngle(side.humerus.axis, 1.89 * s);
   follow(arm, frame.upper, 1 - w);
   follow(fore, frame.lower, 1 - w);
   follow(hand, frame.palm, 1 - w);
@@ -306,7 +311,7 @@ function plant(m, p) {
     const sweep = Math.sin(phaseStep);
     const free = walk * swing * swing;
     const recoil = heelLift(p, s);
-    runningFoot(p, phaseStep, running);
+    runningFoot(p, phaseStep, running, m.id);
     const walking = free * (1 - (p.run || 0)) * (1 - (p.pursuit || 0));
     attackStep(m, p, s, step);
     const mobile = 1 - step.stamp;
@@ -583,6 +588,16 @@ export function solvePose(m, p) {
         const pressure = p.pursuit * smooth(p.walk / 0.74) * (1 - Math.max(hit, windup));
         handTarget.lerp(a.addScaledVector(goal, root.scale.y), pressure);
       }
+      if (p.run) {
+        // Let the guard move with the stride, knuckles crossing inward on
+        // the drive. Both hands return before the kicking knee rises.
+        const drive = s * Math.sin((p.phase || 0) - 0.14);
+        const pump = p.run * (p.walk || 0) * (1 - Math.max(hit, windup));
+        goal
+          .set(-s * 0.039 * Math.max(0, -drive), -0.078 - 0.061 * drive, 0.063 - 0.158 * drive)
+          .applyQuaternion(root.quaternion);
+        handTarget.addScaledVector(goal, root.scale.y * pump);
+      }
       posedPoint(root, s * (raised ? 0.134 : 0.349), raised ? 0.878 : 0.764, raised ? 0.181 : 0.106, b);
       if (raised) {
         m.bones.head.getWorldPosition(a);
@@ -722,11 +737,17 @@ export function strikePose(m, p) {
     if (contact) b.copy(contact);
     else posedPoint(root, 0.22, 0.872, 0.44, b);
     handTarget.copy(a).lerp(b, extend);
-    posedPoint(root, 0.39, 0.693, 0.253, goal);
-    handTarget.lerp(goal, Math.sin(pi * extend) * 0.41);
-    pole.set(1, 0.45, -0.22).applyQuaternion(root.quaternion);
+    // Whip out and across, then fold the lower leg under the knee.
+    // Retracing the approach arc made the heel bounce off empty air.
+    const cross = smooth((smash - 0.379) / 0.166);
+    posedPoint(root, 0.39 - 0.53 * cross, 0.693 - 0.062 * cross, 0.253 + 0.151 * cross, goal);
+    handTarget.lerp(goal, Math.sin(pi * extend) * (0.41 + 0.13 * cross));
+    pole.set(1 - 0.39 * cross, 0.45, -0.22 + 0.637 * cross).applyQuaternion(root.quaternion);
     reachArc(root, limb, handTarget, pole, hold, (p.swingFrames ??= {}), {
       leg: true,
+      // Carry the previous knee plane through a high outside kick,
+      // where the ankle can briefly line up with the knee guide.
+      sweepTime: contact ? releaseTime(p) : undefined,
       clearance: 0.09,
       tilt: 0.24 + 0.14 * extend,
       soft: 0.12,
@@ -735,7 +756,8 @@ export function strikePose(m, p) {
     if (contact) goal.copy(contact);
     else posedPoint(root, -0.03, 0.652, 0.46, goal);
     const sweep = smooth(smash / 0.38) - 1 + smooth((smash - 0.44) / 0.32);
-    a.set(-0.44 * sweep, -0.17 * sweep, -0.087 * sweep * sweep).applyQuaternion(root.quaternion);
+    const overhand = p.normal ? 0 : 0.18 * smooth(smash / 0.19) * (1 - smooth((smash - 0.204) / 0.176));
+    a.set(-0.44 * sweep, -0.17 * sweep + overhand, -0.087 * sweep * sweep).applyQuaternion(root.quaternion);
     goal.addScaledVector(a, root.scale.y);
     if (p.normal) goal.y = Math.max(root.position.y + 0.155 * root.scale.y, goal.y);
     pole.set(1, -0.41, -0.26).applyQuaternion(root.quaternion);

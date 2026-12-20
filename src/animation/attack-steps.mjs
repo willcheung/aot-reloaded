@@ -81,6 +81,31 @@ export function stamp(e, state) {
   lock.weight = stamping(punch);
 }
 
+// Let the front foot arrive just before the hand. As the rear heel
+// returns to the ground, the supporting leg is free to step back.
+function interceptStep(id, a, s, out) {
+  const { strikeAt, age, side, check } = a;
+  const arrive = strikeAt - 0.063;
+  const start = strikeAt - check.lock - 0.122;
+  const plant = smooth((age - start) / (arrive - start));
+  const withdraw = smooth(((age - strikeAt) / check.recovery - 0.52) / 0.44);
+  const advance = plant - withdraw;
+  const style = plants[id];
+  const wide = id === "colossal";
+  if (s !== side) {
+    const lift = 4 * (plant * (1 - plant) + 0.7 * withdraw * (1 - withdraw));
+    out.z = (wide ? 0.048 : 0.113) * advance;
+    out.x = s * (wide ? 0.091 : 0.033) * advance;
+    out.lift = (id === "beast" ? 0.135 : 0.084) * lift;
+    out.pitch = lift * (0.235 - 0.42 * plant + 0.31 * withdraw);
+  } else {
+    const pivot =
+      smooth((age - arrive + 0.102) / 0.2) * (1 - smooth(((age - strikeAt) / check.recovery - 0.21) / 0.38));
+    out.turn = s * (style?.turn ?? 0.385) * pivot;
+    out.pitch = (style?.press ?? 0.31) * pivot;
+  }
+}
+
 export function attackStep(m, p, s, out) {
   out.x = out.z = out.lift = out.pitch = out.turn = out.stamp = 0;
   const { punch, kick, link, walk = 0, smash = 0 } = p;
@@ -100,6 +125,7 @@ export function attackStep(m, p, s, out) {
     }
     return;
   }
+  if (p.intercept) return interceptStep(m.id, p.intercept, s, out);
   if (p.show || !(p.wind || smash)) return;
   if (m.id === "armored" && s > 0) {
     // Stamp the rear foot behind the hip, load it flat, then pivot on
@@ -116,7 +142,8 @@ export function attackStep(m, p, s, out) {
   }
   if (m.id === "female" && s < 0) {
     const pivot = smooth(smash / 0.34) * (1 - smooth((smash - 0.48) / 0.42));
-    out.turn = 0.91 * pivot;
+    // Let the planted toes take the turn before unwinding the heel.
+    out.turn = (0.91 + 0.193 * smooth((smash - 0.49) / 0.164)) * pivot;
     return;
   }
   const style = plants[m.id];

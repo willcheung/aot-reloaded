@@ -1,3 +1,4 @@
+import { trackIntercept, inIntercept } from "./intercept.mjs";
 import { guardBeats } from "../animation/nape-cover.mjs";
 import { braced, disabledArm, napeDefense } from "./vulnerability.mjs";
 import { V, smooth, clamp, deltaAngle } from "../shared.mjs";
@@ -62,6 +63,7 @@ export function guardNape(g, e) {
 }
 export function dropGuard(e) {
   e.guard = null;
+  e.pose.intercept = null;
   e.covered = false;
   e.pose.cover = e.pose.tuck = e.pose.swat = 0;
   e.pose.reachBack = null;
@@ -74,6 +76,10 @@ export function advanceGuard(g, e, dt) {
   const a = e.guard;
   if (!a) return;
   a.age += dt;
+  if (a.check) {
+    if (trackIntercept(g, e, a, dt)) dropGuard(e);
+    return;
+  }
   const t = a.age,
     left = a.strikeAt - t;
   const end = a.swat ? 0.66 : 0.43;
@@ -111,7 +117,8 @@ export function sweepTime(e) {
   const a = e?.guard;
   return a?.warned && !a.done ? a.strikeAt - a.age : Infinity;
 }
-export function inSweep(p, e, pad = 0) {
+export function inSweep(p, e, pad = 0, district) {
+  if (e.guard?.check) return inIntercept(p, e, pad, district);
   const dx = p.pos.x - e.pivot.x,
     dz = p.pos.z - e.pivot.z;
   if (Math.abs(deltaAngle(e.yaw, Math.atan2(dx, dz))) < 1.43) return false;

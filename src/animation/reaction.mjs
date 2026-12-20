@@ -230,9 +230,14 @@ export function counterbalance(m, p) {
     }
   }
   if (!p.impacts || m.id === "jaw") return;
+  // A guard release starts on the exact post-impact skeleton. Hand
+  // the old recoil back as that pose fades, without delaying a new hit.
+  const release = p.release;
+  const guard = release?.gesture?.cover || release?.gesture?.intercept;
   for (const a of p.impacts) {
+    const inherited = guard && m.id !== "war" && a.age > release.age + 1e-6;
     const t = a.age / a.mass,
-      k = force(a),
+      k = force(a) * (inherited ? smooth(release.age / release.duration) : 1),
       end = a.duration / a.mass;
     const hand = k * pulse(t, 0, 0.071, 0.32);
     const pull = k * pulse(t, 0.021, 0.135, 0.52);

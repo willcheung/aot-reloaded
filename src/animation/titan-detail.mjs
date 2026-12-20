@@ -1,3 +1,4 @@
+import { flexTitan } from "./titan-muscles.mjs";
 import { clamp, smooth, lerp } from "../shared.mjs";
 import { foldedDigits, pointsWithIndex } from "./digits.mjs";
 import { settlePads } from "./load-pads.mjs";
@@ -179,6 +180,11 @@ function gesture(m, side, t, p, time, weight) {
       open = lerp(open, spread, cover);
     }
     open = lerp(open, 0.71 + 0.21 * swat, guard);
+    if (p.intercept?.side === s) {
+      const a = p.intercept;
+      const spread = female ? 0.91 : giant ? 0.97 : m.id === "beast" ? 0.75 : 0;
+      open = lerp(open, spread, Math.max(a.load, a.drive, a.follow));
+    }
     open = clamp(open, tight ? 0 : -0.78, 1);
     if (point && thumb) {
       const curl = Math.max(0, -open);
@@ -322,7 +328,7 @@ function effort(m, t, p, time, fall, weight) {
   const giant = m.id === "colossal";
   const air = 0.5 + 0.5 * Math.sin(t * (giant ? 1 : 1.82) + 0.3);
   const impact = Math.sin(punch * Math.PI) ** 2;
-  const force = giant ? emit(time) : exhale(time);
+  const force = Math.max(giant ? emit(time) : exhale(time), p.intercept?.follow || 0);
   const breath = air * (0.044 + 0.106 * run);
   const rest = fall
     ? smooth(fall.age / (0.56 * fall.tempo))
@@ -353,7 +359,9 @@ function effort(m, t, p, time, fall, weight) {
     const arm = p.link === 2 ? -1 : 1;
     const stride = 0.129 * walk * Math.sin(phase - 0.82);
     const lift = 0.094 * walk * Math.cos(2 * phase - 0.773) + 0.027 * air;
-    const toss = drift + 0.154 * impact * arm;
+    const check = p.intercept;
+    const toss =
+      drift + 0.154 * impact * arm + (check ? check.side * (0.14 * check.load - 0.19 * check.follow) : 0);
     for (const s of [-1, 1]) {
       pose(
         m.bones["mantle" + s],
@@ -406,7 +414,11 @@ function hair(m, t, p, time, fall, weight) {
   const lift =
     Math.sin(phase * 2 - 1.41) * 0.084 * walk + (walk * 0.091 + run * 0.209) + 0.104 * (balance?.lean || 0);
   const cut = Math.sin(punch * Math.PI * 2) * Math.sin(punch * Math.PI) * (p.link === 2 ? -1 : 1);
-  const flick = 0.35 * whip(time) + 0.22 * cut;
+  const intercept = p.intercept;
+  const hook = intercept
+    ? intercept.side * (0.12 * intercept.load - 0.241 * intercept.follow + 0.117 * intercept.drive)
+    : 0;
+  const flick = 0.35 * whip(time) + 0.22 * cut + hook;
   const side = 0.065 * Math.cos(phase - 0.51) * walk + (balance?.bank || 0) * 0.152;
   const air = moving * (lift + flick * 0.61 - hit * 0.25 + 0.024 * Math.sin(2.5 * t));
   const sweep = moving * (side + flick * 0.77 + 0.024 * Math.sin(1.72 * t));
@@ -451,7 +463,8 @@ function articulate(m, t, p, fall, weight) {
     const guard = other ? 0.89 * Math.sin(punch * Math.PI) ** 2 : 0;
     const release = 1 - smooth((p.wind || 0) / 0.19) * (1 - smooth(((p.smash || 0) - 0.63) / 0.36));
     const free = p.guardSide === 1 ? 1 - (p.cover || 0) : 1;
-    const relax = Math.max(swing, guard, block, hit * 0.73) * release * free;
+    const spread = p.intercept?.side === 1 ? Math.max(p.intercept.load, p.intercept.drive) : 0;
+    const relax = Math.max(spread, swing, guard, block, hit * 0.73) * release * free;
     curlFingers(m.sides[1], p.wind, p.smash, p.show, weight, other ? 0 : punch, relax);
   }
   for (const side of m.sides) {
@@ -494,8 +507,15 @@ export function titanDetail(m, t, p, fall) {
   for (const side of m.sides) {
     if (side.ball) rollToes(m, side, fall || p.rise);
     if (side.olecranon) armVolume(side, m.scale, m.profile);
-    if (side.deltoid) shoulderCap(side, m.scale, m.profile);
+    if (side.deltoid) {
+      const release = p.release;
+      const guard = release?.gesture || p;
+      const cover = guard.guardSide === side.s ? guard.cover || 0 : 0;
+      const settle = release ? 1 - smooth(release.age / release.duration) : 1;
+      shoulderCap(side, m.scale, m.profile, cover * settle);
+    }
   }
+  if (m.sides[0].scapula) flexTitan(m, t, p, fall);
   articulate(m, t, p, fall, 1);
   if (fall || p.rise) settlePads(m, fall, p.rise);
   const blend = p.release;

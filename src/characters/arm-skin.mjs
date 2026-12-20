@@ -4,7 +4,7 @@ const bell = (x, w) => Math.exp(-((x / w) ** 2));
 
 // The third skin weight controls the exposed muscle or the bony outside
 // of the elbow. Keep it away from the crease on the inside of the joint.
-export function armSkin(attach, side, v, fromElbow, front) {
+export function armSkin(attach, side, v, fromElbow, front, lateral = 0) {
   if (!side.brachium) return attach;
   const distance = Math.abs(fromElbow);
   if (distance < 1.35) {
@@ -14,6 +14,11 @@ export function armSkin(attach, side, v, fromElbow, front) {
     attach[3] = side.brachium;
     const taper = smooth((distance - 1.35) / 0.53) * smooth((v - 0.19) / 0.15);
     attach[4] = 0.917 * taper * bell(v - 0.569, 0.207) * smooth((front + 0.59) / 1.17);
+  }
+  if (side.radialis && lateral > 0 && distance < 1.83) {
+    const ridge = bell(front - 0.284 - 0.213 * fromElbow, 0.46) * smooth(lateral * 1.53);
+    attach[5] = side.radialis;
+    attach[6] = 0.73 * ridge * smooth(1 - distance / 1.83);
   }
   return attach;
 }
@@ -60,6 +65,18 @@ export function armProfile(id, shoulder, elbow, wrist) {
     else if (plated) {
       out.uv = -shaft * (0.142 + 0.084 * across);
       plates(out, v, f, side, front);
+    }
+    if (id === "attack" || id === "female" || id === "colossal" || id === "beast") {
+      // An oblique extensor ridge runs down from the upper arm, over
+      // the elbow and out toward the thumb. The fold on the inner arm
+      // stays recessed, avoiding a straight crease around the hinge.
+      const bridge = bell(f - 0.017, 0.167) * finish;
+      const tendon = bell(front - 0.31 - 0.73 * f, 0.507) * outer;
+      const crease = bell(f + 0.028 + 0.047 * side, 0.042) * smooth(front);
+      out.shape += bridge * (0.032 + 0.116 * tendon + 0.021 * outer) - 0.021 * crease;
+      out.shade *= 1 + 0.084 * tendon * bridge - 0.076 * crease;
+      out.shear += bridge * (0.14 * side - 0.069 * front);
+      out.uv -= bridge * 0.078 * across;
     }
     return out;
   };

@@ -104,7 +104,7 @@ export function walkingFoot(m, p, angle, out) {
   out.pullBack = drive * pull * trail * forward;
 }
 
-export function runningFoot(p, phase, out) {
+export function runningFoot(p, phase, out, id) {
   const run = p.run || 0;
   out.lift = out.pitch = out.pullBack = 0;
   if (run <= 0) return;
@@ -119,6 +119,18 @@ export function runningFoot(p, phase, out) {
   out.lift = strength * heel * (0.25 + 0.076 * Math.abs(front));
   out.pitch = strength * pitch * (0.48 + 0.52 * Math.abs(front));
   out.pullBack = strength * trail * (0.076 + 0.102 * Math.max(0, front));
+  // Short, driving recoveries under the heavier bodies. The two lighter
+  // fighters pull the heel closer to the seat and lead with the knee.
+  // Blend out before a planted attack takes ownership of the foot.
+  const flight = smooth((run - 0.19) / 0.54) * (1 - smooth((p.wind || 0) * 2));
+  if (id === "female" || id === "attack") {
+    const tuck = flight * 4 * f * (1 - f) * Math.max(0, front);
+    out.lift *= 1 + (id === "female" ? 0.136 : 0.093) * tuck;
+    out.pullBack *= 1 + 0.173 * tuck;
+  } else if (id === "armored" || id === "colossal") {
+    out.pullBack *= 1 - flight * (id === "armored" ? 0.159 : 0.287);
+    out.pitch *= 1 - flight * 0.109;
+  }
 }
 
 // Let the pelvis settle *after* the sole arrives. The opposite shoulder
@@ -285,6 +297,25 @@ export function travelPose(m, p, free) {
   head.rotation.x -= 0.43 * lean + 0.025 * land * loaded;
   head.rotation.y -= 0.61 * twist;
   head.rotation.z += 0.68 * ride * carry;
+  // The compression wave reaches the rib cage after contact. Keep
+  // the gaze comparatively still as the pelvis catches the next foot.
+  if (id !== "war" && p.link === undefined) {
+    const running = smooth((run - 0.21) / 0.73);
+    // A braced attack (especially a charge) already owns the weight
+    // transfer. Let it take over before the striking shoulder commits.
+    const moving = stride * running * (1 - smooth((p.wind || 0) * 2));
+    const impact = moving * (land - 0.28);
+    const rebound = moving * (0.5 - 0.5 * Math.cos(phase * 2 - 2 * body.delay - 0.81));
+    const swing = moving * Math.sin(phase - body.delay - 0.29);
+    const brace = id === "armored" ? 1.26 : id === "female" ? 0.58 : id === "colossal" ? 1.41 : 1;
+    hips.rotation.z += 0.037 * swing;
+    spine.rotation.x += brace * (0.049 * impact - 0.028 * rebound);
+    chest.rotation.z -= 0.053 * swing;
+    chest.rotation.y += 0.064 * swing;
+    neck.rotation.x -= brace * (0.036 * impact - 0.022 * rebound);
+    head.rotation.z += 0.021 * swing;
+    head.rotation.y -= 0.049 * swing;
+  }
   for (const { s, arm, fore, hand } of m.sides) {
     if ((id === "war" && s > 0) || id === "female") continue;
     const swing = s * Math.sin(phase - body.delay);

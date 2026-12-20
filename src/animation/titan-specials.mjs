@@ -61,7 +61,7 @@ function fold(limb, k, lift, flare, bend, turn = 0) {
   fore.rotation.z = lerp(fore.rotation.z, -0.1 * s, k);
 }
 
-function sweep(m, a, normal) {
+function sweep(m, a, normal, t, low) {
   const { hips, spine, chest, neck, head } = m.bones;
   const [off, arm] = m.sides;
   const { draw, leg, hand, carry, brake } = a;
@@ -76,12 +76,28 @@ function sweep(m, a, normal) {
   chest.rotation.z -= w * (0.126 * draw - 0.185 * hand);
   neck.rotation.x -= w * (0.112 * draw + 0.116 * carry);
   head.rotation.y -= w * (0.27 * draw - 0.17 * hand - 0.159 * carry);
+  if (!normal) {
+    // Stack over the rear knee, then let the pelvis unwind ahead of
+    // the shoulder. Keep the head turned until the fist clears the chin.
+    const gather = low * smooth((t + 0.83) / 0.55) * (1 - smooth((t + 0.28) / 0.44));
+    const snap = low * smooth((t + 0.128) / 0.271) * (1 - smooth((t - 0.143) / 0.225));
+    const catchWeight = low * smooth((t - 0.405) / 0.215) * (1 - smooth((t - 0.61) / 0.345));
+    hips.position.x += 0.075 * gather - 0.062 * snap;
+    hips.position.z += 0.059 * snap - 0.061 * gather;
+    hips.position.y -= 0.073 * gather + 0.079 * catchWeight;
+    hips.rotation.y += 0.204 * gather - 0.103 * snap;
+    spine.rotation.z -= 0.084 * gather - 0.123 * snap;
+    chest.rotation.x -= 0.115 * gather - 0.131 * catchWeight;
+    chest.rotation.y += 0.179 * gather - 0.154 * snap;
+    neck.rotation.x += 0.098 * gather - 0.099 * catchWeight;
+    head.rotation.y -= 0.25 * gather - 0.132 * snap;
+  }
   fold(off, w * Math.max(draw, leg, hand, carry, 0.56 * brake), 0.8, 0.11, 1.9, -0.27);
   fold(arm, draw, -0.54, 0.98, 1.43, 0.35);
   fold(arm, 0.73 * brake, 0.24, 0.13, 1.32, -0.1);
 }
 
-function kick(m, a) {
+function kick(m, a, t, low, room) {
   const { hips, spine, chest, neck, head } = m.bones;
   const { draw, leg, hand, carry, brake } = a;
   // Wind on the standing hip. Show the back of the shoulder when the
@@ -94,6 +110,20 @@ function kick(m, a) {
   neck.rotation.y += 0.283 * hand - 0.183 * draw;
   head.rotation.y += 0.41 * leg + 0.21 * hand + 0.14 * carry;
   head.rotation.x -= 0.103 * draw - 0.12 * hand + 0.111 * carry;
+  // Transfer onto the standing leg while the heel is still folded.
+  // Fold under the returning knee before setting it down. Keep a
+  // higher guard for a mark that was already level with the head.
+  const chamber = 0.85 * low * smooth((t + 0.69) / 0.57) * (1 - smooth((t + 0.12) / 0.46));
+  const sweep = room * smooth((t - 0.39) / 0.214) * (1 - smooth((t - 0.62) / 0.327));
+  const catchWeight = room * smooth((t - 0.52) / 0.22) * (1 - smooth((t - 0.76) / 0.24));
+  hips.position.x -= 0.068 * chamber + 0.036 * catchWeight;
+  hips.position.y -= 0.037 * catchWeight;
+  hips.rotation.z += 0.083 * chamber + 0.114 * sweep;
+  hips.rotation.y += 0.12 * chamber - 0.11 * sweep;
+  spine.rotation.z += 0.13 * sweep - 0.07 * catchWeight;
+  chest.rotation.y -= 0.114 * sweep;
+  neck.rotation.z -= 0.17 * sweep;
+  head.rotation.y += 0.15 * sweep - 0.133 * chamber;
   // Duel uses the shoulder-relative guard. The scout hunt solves the
   // wrists separately in figure space to cover a low or flying target.
   fold(m.sides[0], Math.max(draw, leg, hand, carry), 0.79, 0.18, 1.72, -0.33);
@@ -190,7 +220,7 @@ export function steerPounce(m, p) {
   }
 }
 
-function charge(m, a, t) {
+function charge(m, a, t, low) {
   const { hips, spine, chest, neck, head } = m.bones;
   const { draw, leg, hand, carry, brake } = a;
   // Gather over the back foot while the free arm cocks high. Torque
@@ -218,6 +248,18 @@ function charge(m, a, t) {
   neck.rotation.x -= 0.148 * leg + 0.086 * hand;
   head.rotation.x -= 0.068 * draw + 0.137 * hand;
   head.rotation.y += 0.241 * leg + 0.188 * hand;
+  // At contact the leading shoulder drops, the pelvis travels past
+  // it, then the rear leg steps under the plates to absorb the stop.
+  const drive = low * smooth((t + 0.18) / 0.29) * (1 - smooth((t - 0.146) / 0.271));
+  const check = low * smooth((t - 0.68) / 0.154) * (1 - smooth((t - 0.84) / 0.16));
+  hips.position.x += 0.051 * drive - 0.057 * check;
+  hips.position.y -= 0.073 * check;
+  hips.position.z += 0.056 * drive - 0.049 * check;
+  hips.rotation.y += 0.113 * check - 0.118 * drive;
+  spine.rotation.x += 0.154 * drive - 0.097 * check;
+  chest.rotation.z -= 0.176 * drive - 0.063 * check;
+  head.rotation.z += 0.114 * drive;
+  neck.rotation.x -= 0.087 * drive - 0.067 * check;
   const ready = Math.max(draw, leg, hand, carry, 0.57 * brake);
   fold(m.sides[0], ready, 0.32 - 0.83 * hand, 0.12 + 0.18 * hand, 1.42 - 0.47 * hand, -0.17);
   fold(m.sides[1], ready, 0.32 + 0.063 * hand, 0.21, 1.88 - 0.25 * hand, -0.35);
@@ -245,7 +287,7 @@ function forge(m, a) {
   );
 }
 
-function pitch(m, a, t, source) {
+function pitch(m, a, t, source, close) {
   const { hips, spine, chest, neck, head } = m.bones;
   const { draw, leg, hand, carry, brake } = a;
   // The free palm sights the target, then pulls toward the opposite
@@ -278,6 +320,17 @@ function pitch(m, a, t, source) {
   chest.rotation.z -= 0.042 * draw - 0.113 * carry;
   neck.rotation.x -= 0.085 * hand;
   head.rotation.y -= 0.065 * draw - 0.19 * hand;
+  // Pitch off the back leg. Keep the throwing lane open on the
+  // way up, then let the long arm pull the spine over the lead knee.
+  const follow = (1 - close) * smooth((t - 0.545) / 0.191) * (1 - smooth((t - 0.74) / 0.26));
+  hips.position.x += -0.094 * follow;
+  hips.position.z += 0.078 * follow;
+  hips.position.y -= 0.052 * follow;
+  spine.rotation.z += 0.16 * follow;
+  spine.rotation.x += 0.18 * follow;
+  chest.rotation.y -= 0.134 * follow;
+  neck.rotation.x -= 0.135 * follow;
+  head.rotation.z -= 0.146 * follow;
   const arm = m.sides[0];
   fold(
     arm,
@@ -289,7 +342,7 @@ function pitch(m, a, t, source) {
   );
 }
 
-function vent(m, a, t) {
+function vent(m, a, t, room) {
   const { hips, spine, chest, neck, head } = m.bones;
   const { draw, leg, hand, carry, brake } = a;
   // Brace on the rear leg as the other heel rises. Bring the pelvis
@@ -306,6 +359,17 @@ function vent(m, a, t) {
   // The chin trails the sternum on both the intake and the collapse.
   neck.rotation.x += 0.037 * draw - 0.131 * leg + 0.181 * carry - 0.085 * chin;
   head.rotation.x += 0.119 * draw - 0.17 * hand + 0.155 * brake - 0.134 * chin;
+  // As the steam clears the knees take the load first. Leave the
+  // upper body hanging for another beat before raising the head.
+  // Keep the neck braced against a high cable during this release.
+  const collapse = 0.46 * room * smooth((t - 0.431) / 0.184) * (1 - smooth((t - 0.637) / 0.363));
+  const hang = 0.86 * room * smooth((t - 0.488) / 0.197) * (1 - smooth((t - 0.739) / 0.261));
+  hips.position.y -= 0.062 * collapse;
+  hips.position.z -= 0.056 * collapse;
+  hips.rotation.x += 0.112 * collapse;
+  spine.rotation.x += 0.102 * hang;
+  chest.rotation.z += 0.086 * hang;
+  head.rotation.x += 0.091 * hang;
   for (const side of m.sides) {
     const offset = side.s * 0.113;
     fold(
@@ -389,25 +453,33 @@ export function signature(m, p) {
   if (p.show || !(p.wind || p.smash)) return;
   const t = releaseTime(p);
   const a = impulse(t, action);
+  // Keep the shoulders tall when catching a high approach. Only sit
+  // back into a deep stance when the mark is below the collar.
+  const origin = m.root.position;
+  const height = m.root.scale.y * 1.8;
+  const distance = p.contact ? Math.hypot(p.contact.x - origin.x, p.contact.z - origin.z) / height : 1;
+  const close = smooth((0.517 - distance) / 0.198);
+  const level = p.contact ? (p.contact.y - origin.y) / height : 0.392;
+  const low = (1 - close) * smooth((0.705 - level) / 0.271) * smooth((level - 0.137) / 0.162);
   if (m.id === "armored" || m.id === "attack" || p.normal) lowerStrike(m, p, a);
   switch (m.id) {
     case "jaw":
       return pounce(m, t);
     case "armored":
-      return charge(m, a, t);
+      return charge(m, a, t, low);
     case "female":
-      return kick(m, a);
+      return kick(m, a, t, low, smooth((0.864 - level) / 0.213));
     case "war":
       return forge(m, a);
     case "beast":
-      return pitch(m, a, t, p.stoneSource);
+      return pitch(m, a, t, p.stoneSource, smooth((1.06 - distance) / 0.358));
     case "colossal":
-      return vent(m, a, t);
+      return vent(m, a, t, smooth((0.72 - level) / 0.26));
     case "attack":
-      return sweep(m, a, false);
+      return sweep(m, a, false, t, low);
     default:
       if (p.normal) {
-        sweep(m, a, true);
+        sweep(m, a, true, t, low);
         if (p.highSnatch) {
           // Sink first, drive up from the planted foot, then yield
           // through the chest as the hands close above the parapet.

@@ -9,7 +9,7 @@ import { roster } from "../characters/blueprints.mjs";
 import { releaseAt, counterWindow, clearedSwipe } from "../game/rival.mjs";
 import { parts, guidedPoint, integrity, strength, downed, priorityPart } from "../game/zones.mjs";
 import { braced, napeDefense } from "../game/vulnerability.mjs";
-import { sweepTime } from "../game/nape.mjs";
+import { inSweep, sweepTime } from "../game/nape.mjs";
 import { fastestThreat } from "../game/swarm.mjs";
 import { radar } from "./radar.js";
 import { fullCharge, canShift, shiftForm, shiftRadius } from "../game/shift.mjs";
@@ -498,7 +498,8 @@ export function HUD() {
     const armed = !you && p.counter && threat === p.counter.attacker;
     const shot = g.stones.find((s) => s.sender === threat);
     const sweep = sweepTime(threat);
-    const rear = Number.isFinite(sweep) && (!shot || sweep < shot.duration - shot.age);
+    const incoming = !threat?.guard?.check || inSweep(p, threat, 0.11 * threat.h, g.district);
+    const rear = incoming && Number.isFinite(sweep) && (!shot || sweep < shot.duration - shot.age);
     const danger =
       threat?.hp > 0 &&
       (rear || (threat.wind > 0 && !threat.resolved) || (shot && !Number.isFinite(shot.stop)));
@@ -506,7 +507,7 @@ export function HUD() {
       warnDodge = false;
     $("danger").hidden = !danger;
     if (danger) {
-      const duration = rear ? 0.97 : shot ? shot.duration : releaseAt(threat);
+      const duration = rear ? (threat.guard.check?.time ?? 0.97) : shot ? shot.duration : releaseAt(threat);
       const remaining = rear ? sweep : duration - (shot ? shot.age : threat.attackTime);
       const level = 1 - remaining / duration;
       const dodge =
@@ -537,7 +538,7 @@ export function HUD() {
             ? "B  ·  Dodge"
             : "Shift  ·  Dodge"
         : rear
-          ? "Backhand"
+          ? (threat.guard.check?.name ?? "Backhand")
           : threat.move;
       write("warning", armed ? "Braced" : counter ? parry : warning);
       bar("fuse", level);

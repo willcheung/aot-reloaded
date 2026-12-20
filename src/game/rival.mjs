@@ -1,3 +1,4 @@
+import { beginIntercept, interceptHit } from "./intercept.mjs";
 import { inSwipeLane } from "./swipe.mjs";
 import { disabledArm, armMove } from "./vulnerability.mjs";
 import { roundhouseThreat } from "./roundhouse.mjs";
@@ -211,12 +212,12 @@ export function counterWindow(g, e) {
     return null;
   const sweep = sweepTime(e);
   if (Number.isFinite(sweep)) {
-    if (!e.guard.light || sweep <= 0 || sweep > 0.34 || !inSweep(p, e, 0.7)) return null;
+    if (!e.guard.light || sweep <= 0 || sweep > 0.34 || !inSweep(p, e, 0.7, g.district)) return null;
     return {
       attacker: e,
       remaining: sweep,
       sequence: e.sequence,
-      expires: g.time + sweep + 0.018,
+      expires: g.time + sweep + (e.guard.check ? 0.115 : 0.018),
       rear: true,
     };
   }
@@ -372,6 +373,7 @@ export function oppose(g, dt, e = g.e) {
   e.aim = lerp(e.aim, clamp(pitch, -0.56, 0.64), decay(3, dt));
   advanceGuard(g, e, dt);
   let canMove = !e.stun && !e.attackTime && !e.guard && e.dropSpeed == null;
+  if (canMove && !e.timeout && beginIntercept(g, e, target)) canMove = false;
   if (canMove) {
     const pressure = 1 - e.hp / e.maxHp;
     let speed = (id === "colossal" ? 2.21 : e.low ? 7.2 : 4.1) * (1 + 0.27 * pressure);
@@ -417,7 +419,10 @@ export function oppose(g, dt, e = g.e) {
   walkStreet(e, dt, g.forest ? g.district : null);
   e.pose.contact = e.target;
   advanceGiant(e, time, dt, g);
-  if (sweepTime(e) <= 0) {
+  if (e.guard?.check) {
+    const kick = interceptHit(g, e);
+    if (kick) dodgeOrDamage(g, e.guard.check.loss + (g.night ? 4 : 0), kick, e);
+  } else if (sweepTime(e) <= 0) {
     const guard = e.guard;
     guard.done = true;
     const hand = guard.side > 0 ? e.palm : e.handL;

@@ -52,6 +52,24 @@ export function titanHinges({ id, bones, sides, profile, addDetail }) {
     const { top, head: h } = profile;
     const height = profile.joints[0] - top;
     const projection = id === "beast" ? 0.52 : 0;
+    const [, , shoulder, rib, , hip, , , , knee] = joints;
+    for (const side of sides) {
+      const { s, thigh } = side;
+      const x = profile.body[0] * 0.48 * s;
+      const y = shoulder + (rib - shoulder) * 0.39;
+      side.hipFold = hinge("hipFold" + s, bones.hips, s * profile.leg[0], hip, 0);
+      side.radialis = hinge("radialis" + s, side.arm, s * arm[2], joints[7], 0);
+      side.upperTwist = hinge("upperTwist" + s, bones.chest, s * arm[0], shoulder, 0);
+      side.pectoral = hinge("pectoral" + s, bones.chest, x, y, 0);
+      side.scapula = hinge("scapula" + s, bones.chest, x, y, 0);
+      side.quad = hinge(
+        "quad" + s,
+        thigh,
+        s * (profile.leg[0] + profile.leg[2]) * 0.5,
+        (hip + knee) * 0.5,
+        0,
+      );
+    }
     const jawFlex = hinge("jawFlex", bones.head, 0, top + height * 0.61, h * (0.24 + projection));
     const y = top + height * (id === "colossal" ? 0.44 : 0.48);
     for (const s of [-1, 1]) {

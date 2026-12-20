@@ -28,7 +28,13 @@ export function beastCoat(lock, rng, head, chest, sides) {
       );
     }
   }
-  for (let { s, arm, fore, thigh } of sides) {
+  for (const { s, arm, fore, thigh, upperTwist, hipFold } of sides) {
+    // A tuft spans several skin rings. Bind each control section through
+    // the fold so its root stays embedded during a pitch or a high step.
+    const armCoat = (y) =>
+      y < 306 ? [upperTwist, arm, smooth((y - 187) / 119)] : [arm, fore, smooth((y - 398) / 102)];
+    const breeches = (y) =>
+      y < 564 ? [hipFold.parent, hipFold, smooth((y - 508) / 56)] : [hipFold, thigh, smooth((y - 564) / 66)];
     for (let j = 0; j < 176; j++) {
       const a = rng() * tau,
         u = Math.cos(a),
@@ -45,7 +51,7 @@ export function beastCoat(lock, rng, head, chest, sides) {
         [x + s * 9 + u * r * 1.14, y + end, z * r * 1.19],
         3 + rng() * 6,
         4 + rng() * 6,
-        y < 414 ? arm : fore,
+        armCoat,
         1.04,
         0,
       );
@@ -54,16 +60,19 @@ export function beastCoat(lock, rng, head, chest, sides) {
       let a = rng() * tau,
         u = Math.sin(a),
         v = Math.cos(a),
-        x = s * (96 + 28 * rng()),
-        y = 500 + rng() * 161;
+        x = s * (94 + 22 * rng()),
+        y = 503 + rng() * 158;
+      const flare = smooth((y - 528) / 84);
+      const part = 0.817 + 0.183 * flare;
+      x *= 0.87 + 0.13 * flare;
       lock(
-        [x + u * 55, y, v * 58],
-        [x + u * 75, y + 17, v * 79],
-        [x + u * 84, y + 27, v * 78],
-        [x + s * 5 + u * 72, y + 72, v * 68],
+        [x + u * 53 * part, y, v * 58],
+        [x + u * 74 * part, y + 17, v * 79],
+        [x + u * 82 * part, y + 34, v * 78],
+        [x + s * 5 + u * 69 * part, y + 69 + 7 * u, v * 68],
         9,
         6,
-        thigh,
+        breeches,
         1.08,
         0,
       );
@@ -88,6 +97,53 @@ export function beastCoat(lock, rng, head, chest, sides) {
 
   for (const side of sides) shoulder(lock, rng, chest, side);
   sideburns(lock, rng, head);
+  backCoat(lock, rng, chest, sides);
+}
+
+// Stagger locks over the shoulder blades and the junction between
+// lumbar coat and haunch. The spine parts the coat down the middle.
+// The outer tufts sweep down and back with the leading arm.
+function backCoat(lock, rng, chest, sides) {
+  const spine = chest.parent,
+    hips = spine.parent;
+  for (const { s, scapula, hipFold } of sides) {
+    const bind = (y) =>
+      y < 245
+        ? [chest, scapula, 0.32 + 0.49 * smooth((y - 131) / 114)]
+        : y < 307
+          ? [scapula, chest, 0.19 + 0.81 * smooth((y - 245) / 62)]
+          : y < 394
+            ? [chest, spine, smooth((y - 307) / 87)]
+            : y < 480
+              ? [spine, hips, smooth((y - 394) / 86)]
+              : [hips, hipFold, 0.73 * smooth((y - 515) / 77)];
+    // Offset each successive root across the back. Let the coat open
+    // over the shoulder blades, then gather toward the lumbar spine.
+    for (let i = 0; i < 84; i++) {
+      const y = 121 + (i + rng()) * 4.53;
+      const across = 0.02 + 0.926 * ((i * 0.618034 + 0.27 + 0.09 * rng()) % 1);
+      const lower = smooth((y - 236) / 139);
+      const width = 209 - 54 * lower + 7 * smooth((y - 404) / 83);
+      const x = width * across;
+      const depth = Math.sqrt(1 - across * across) * (118 - 10 * lower);
+      const fan = (22 * across + 12 - 40 * lower) * (1 - 0.48 * lower) + 11 * (rng() - 0.5);
+      const w = 5 + rng() * 5.4;
+      const fall = 74 + 57 * rng() - 19 * lower;
+      const tip = fan * 0.69 + 15 * (rng() - 0.5);
+      const fluff = 10 + 12 * rng();
+      lock(
+        [s * x, y, -depth * 0.855],
+        [s * (x + fan * 0.47), y + fall * 0.26, -depth * 1.065 - fluff],
+        [s * (x + fan), y + fall * 0.61, -depth * 1.143 - fluff],
+        [s * (x + tip), y + fall, -depth * 1.092 - fluff * 0.54],
+        w,
+        w * 0.647,
+        bind,
+        1.08 + 0.119 * rng(),
+        0,
+      );
+    }
+  }
 }
 
 // Part the short crown either side of the furrow in the painted brow.
@@ -228,8 +284,9 @@ function sideburns(lock, rng, head) {
 
 // A short coat covers the deltoid when the throwing arm comes forward.
 // Blend the roots by the same shoulder band as the skin beneath them.
-function shoulder(lock, rng, chest, { s, arm }) {
-  const bind = (y) => [chest, arm, smooth((y - (193 - 1.84 * 62)) / (1.8 * 62))];
+function shoulder(lock, rng, chest, { s, upperTwist, deltoid }) {
+  const bind = (y) =>
+    y < 177 ? [chest, deltoid, smooth((y - 102) / 75)] : [deltoid, upperTwist, smooth((y - 177) / 80)];
   for (let i = 0; i < 71; i++) {
     const a = -0.58 + (((i % 36) + 0.48 * rng()) / 35) * (pi + 1.16);
     const side = Math.sin(a),
