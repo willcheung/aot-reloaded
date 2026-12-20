@@ -7,8 +7,31 @@ import { cameraRig } from "../../src/render/camera.mjs";
 import { blocks, topAt } from "../../src/world/ward.mjs";
 import { castLine } from "../../src/world/anchors.mjs";
 import { sightline } from "../../src/ui/sightline.mjs";
+import { releaseGear } from "../../src/game/traversal.mjs";
 
 const dt = 1 / 120;
+test("An intentional release trades speed for height once, preserving dives and high arcs", () => {
+  for (const [height, held, input, lift] of [
+    [9, 0.55, {}, true],
+    [9, 0.55, { dive: true }, false],
+    [9, 0.55, { right: true }, false],
+    [9, 0.06, {}, false],
+    [50, 0.55, {}, false],
+  ]) {
+    const { p } = Run.play();
+    Object.assign(p, { cable: "roof", ground: false, hookTime: held });
+    p.pos.y = height;
+    p.vel.set(12, 1, -16);
+    const speed = p.vel.length();
+    releaseGear(p, input);
+    assert.equal(p.vel.y > 1, lift);
+    assert.ok(Math.abs(speed - p.vel.length()) < 1e-8);
+    const once = p.vel.clone();
+    releaseGear(p, input);
+    assert.ok(once.equals(p.vel));
+  }
+});
+
 function camera() {
   const cam = new PerspectiveCamera(58, 16 / 9, 0.1, 500);
   const lens = cameraRig(cam);

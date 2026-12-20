@@ -24,6 +24,8 @@ Tap **C** to jump, then hold **E** for one right-hand swing or **Q** for one on 
 
 **Roll on a fast line.** Hold **Space**. Double-tap **A** or **D** as you lift off, or lean into the turn once you’re high and moving fast. The Scout skips the spin if a roof or tree is in the way. Release Space to glide. For a manual turn, steer hard sideways as you release a **Q** or **E** swing.
 
+**Chain grapples.** Release **Space** after a cut, aim for a roof or another Titan and press **Space** again. You can fire while the blades recover. Keep holding to reel back to the same living Titan. Let go near the top of a fast swing to trade some forward speed for extra airtime.
+
 **Change speed in the air.** Double-tap **W** to burst along your path or **S** to brake and lift. Up close, a double-tap to either side dodges. Powered moves share **Shift**’s half-point gas cost and cooldown. A corkscrew needs no extra gas. On a controller or touchscreen, flick the movement stick twice in the same direction, returning to centre between flicks.
 
 **Carry your speed.** Keep holding forward and Space as you pass a roof or tree. The spare hook can catch one more clear anchor ahead. A missed shot, broken anchor or stall ends the line. A fast forward landing can lead into a short slide. Release forward to stop the slide.

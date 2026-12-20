@@ -626,6 +626,9 @@ function steer(g, input, dt) {
       p.pass = null;
       const landed = pass.zone ? hitPart(g, pass) : g.critical(pass.crit, pass.speed, pass);
       if (landed) {
+        // A side swing already in progress keeps its recovery. It must not
+        // catch the same rooftop again simply because Q or E is still down.
+        p.afterCut = !input.left && !input.right && !input.pin;
         if (g.assisted && p.aim && Math.abs(input.x) > 0.42) p.aim.bank = Math.sign(input.x);
         pass.follow = releasePose(g, pass);
         followCut(g, pass);

@@ -17,7 +17,7 @@ import { placeCanister, refuel } from "./game/supply.mjs";
 import { cancelApproach } from "./game/skills.mjs";
 import { aimHook } from "./game/grapple.mjs";
 import { attachPin } from "./game/swing.mjs";
-import { breakLine } from "./game/traversal.mjs";
+import { breakLine, releaseGear } from "./game/traversal.mjs";
 import { selectPart } from "./game/zones.mjs";
 import { assistTarget } from "./game/targeting.mjs";
 import { makePractice, lessonContact, practiceFlight, practiceStep } from "./game/training.mjs";
@@ -325,6 +325,7 @@ export class Run {
       if (input.shift) startShift(this);
     }
     if (!this.you && !this.trial && !this.swarm?.failure) {
+      if (!this.down && !this.swarm?.shift) releaseGear(this.p, input);
       fireHook(this, input);
       // Grapple assist affects the primary line only. A deliberate combat
       // move must still check for a Titan, even in precision mode.

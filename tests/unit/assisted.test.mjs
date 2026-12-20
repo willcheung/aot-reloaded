@@ -5,7 +5,7 @@ import { assistTarget, approachPart } from "../../src/game/targeting.mjs";
 import { mark } from "../../src/game/leaderboard.mjs";
 import { nextLesson } from "../../src/game/training.mjs";
 import { cutStyle, trackStyle } from "../../src/game/style.mjs";
-import { huntInput } from "../helpers/hunt-input.mjs";
+import { approachInput, huntInput } from "../helpers/hunt-input.mjs";
 import { bladeReward } from "../../src/ui/reward.mjs";
 
 const dt = 1 / 60;
@@ -68,6 +68,23 @@ test("Quick Strike rewards the press through 350 ms, once, only for a confirmed 
   assert.equal(g.critical(false, 30, { quick: true }), false);
   assert.equal(g.score, 0);
   assert.equal(g.style.points, 0);
+});
+
+test("A fresh grapple catches during recoil without resetting the blade cooldown", () => {
+  for (const hz of [30, 60, 120]) {
+    const g = Run.play({ start: 1, intro: true });
+    const { p } = g;
+    for (let i = 0; i < hz * 4 && !g.hits; i++)
+      g.step(1 / hz, { hook: i >= Math.round((16 * hz) / 60), strike: p.ready });
+    assert.ok(p.grip && g.hits === 1);
+    for (let i = 1; i < Math.round(0.43 * hz); i++) g.step(1 / hz, { hook: i < hz * 0.12 });
+    assert.ok(!p.ground && !p.grip && !p.hooked);
+    g.step(1 / hz, approachInput(g));
+    assert.equal(p.cable, "titan");
+    assert.equal(p.hooked, g.e);
+    assert.ok(p.reload > 0 && !p.ready);
+    assert.equal(g.hits, 1);
+  }
 });
 
 test("Holding a hook keeps the next opening framed through recoil until the player steers", () => {

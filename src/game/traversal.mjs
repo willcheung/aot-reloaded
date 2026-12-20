@@ -41,6 +41,7 @@ const walls = [
 // Flight is still governed by the same capsule, gas tank and impact solver.
 // These controls give the scout a way to trade height for speed and back.
 export function resetTraversal(p) {
+  p.afterCut = false;
   p.rollOut = 0;
   p.edge = p.ignition = p.kick = p.climbing = p.diving = p.slide = p.skate = 0;
   p.jet = p.plunge = p.crouch = p.pinDown = false;
@@ -50,6 +51,38 @@ export function resetTraversal(p) {
   p.primaryPin = false;
   p.counter = null;
 }
+// Unweight the belt once, on a deliberate release. Turn part of the existing
+// speed upward. Slack, hard dives and short taps cannot manufacture lift.
+function carry(p) {
+  const v = p.vel;
+  const across = hypot(v.x, v.z);
+  // A high exit already has time to line up the next shot. Estimate the
+  // remaining ballistic flight to street level using the normal gravity.
+  const time = (v.y + Math.sqrt(v.y * v.y + 46 * max(0, p.pos.y))) / 23;
+  const lift = smooth((across - 5) / 10) * smooth((v.y + 10) / 8) * smooth((1.95 - time) / 0.5);
+  if (!lift || p.pos.y > flightCeiling - 4) return;
+  const speed = v.length();
+  const up = min(0.72 * speed, v.y + lift * (6.8 - 2.2 * smooth(v.y / 10)));
+  if (up <= v.y) return;
+  const scale = Math.sqrt(speed * speed - up * up) / across;
+  v.set(v.x * scale, up, v.z * scale);
+}
+
+// A held line keeps its old recovery and target. Letting go after contact
+// frees the spools for a different shot without resetting blade cooldown.
+export function releaseGear(p, input) {
+  const afterCut = p.afterCut && p.grip && !p.stun && !p.pass;
+  if (afterCut && input.hook && p.hookDown && !input.hookStart) return;
+  p.afterCut = false;
+  if (afterCut) p.grip = 0;
+  if (input.hook || input.left || input.right || input.pin) return;
+  if (!afterCut && (!p.cable || p.hookTime < 0.18)) return;
+  if (p.ground || p.dash || p.pass || p.stun || p.assist || p.queue || !p.gas) return;
+  if (input.dive || input.rise || input.dash || input.skill || input.strike) return;
+  p.hookTime = 0;
+  carry(p);
+}
+
 export function breakLine(p) {
   p.cable = "";
   p.pin = p.hooked = null;
