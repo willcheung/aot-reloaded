@@ -165,6 +165,7 @@ function advanceStroke(f, p, e, dt) {
       paired: !!pass?.paired,
       form: pass?.form,
       wide: !!pass?.wide,
+      crowd: !!pass?.crowd,
       diving: !!pass?.diving,
       zone: pass?.zone ?? p.zone ?? 0,
       speed: pass?.speed ?? p.vel.length(),

@@ -7,6 +7,7 @@ import { pilotMotion } from "../../src/animation/acrobatics.mjs";
 import { scoutPose } from "../../src/animation/scout-pose.mjs";
 import { cameraRig } from "../../src/render/camera.mjs";
 import { sightline } from "../../src/ui/sightline.mjs";
+import { guidedPoint } from "../../src/game/zones.mjs";
 import { clearShot } from "../../src/world/anchors.mjs";
 import { inSwipeLane } from "../../src/game/swipe.mjs";
 import { V } from "../../src/shared.mjs";
@@ -250,6 +251,59 @@ test("The nape pass keeps the pilot framed while the lens crosses the gable behi
       last.copy(at);
     }
   }
+});
+
+test("Precision needs a correction on this cable, with or without camera follow", () => {
+  for (const follow of [true, false]) {
+    const g = Run.play({ intro: true });
+    const { p, e } = g;
+    const cam = new PerspectiveCamera(58, 16 / 9, 0.065, 800);
+    const aimed = () => {
+      cam.position.copy(p.pos);
+      cam.lookAt(guidedPoint(p, e));
+      cam.updateMatrixWorld();
+      sightline(g, cam);
+      return p.aligned;
+    };
+    p.hookAssist = follow;
+    for (let i = 0; i < 220 && !p.ready; i++) g.step(1 / 60, { hook: i >= 16 });
+    assert.ok(p.ready);
+    p.lookHold = 0.12;
+    assert.equal(aimed(), false);
+    g.step(1 / 60, { hook: true, dx: 0.024 });
+    assert.equal(aimed(), true);
+    assert.equal(p.guided, false);
+  }
+});
+
+test("A penultimate Swarm cut keeps the next grapple in a wide view through recovery", () => {
+  function lensAfterCut(remaining) {
+    const g = Run.play({ mode: "swarm" });
+    const cam = new PerspectiveCamera(58, 16 / 9, 0.065, 800);
+    const lens = cameraRig(cam);
+    let strike;
+    for (let i = 0; i < 360; i++) {
+      lens.update(g);
+      sightline(g, cam);
+      if (!strike && g.p.ready) {
+        // Compare the same line and contact as the last or next-to-last cut.
+        const others = g.swarm.units.filter((e) => e !== g.e);
+        for (const e of others.slice(remaining - 1)) e.hp = 0;
+        g.swarm.alive = remaining;
+        strike = i + 10;
+      }
+      if (i === strike + 34) {
+        assert.equal(g.swarm.alive, remaining - 1);
+        assert.ok(g.p.flightState.action.exit);
+        return cam.fov;
+      }
+      g.step(1 / 120, { hook: i >= 5, strike: i === strike });
+    }
+    assert.fail("Scout never reached the opening");
+  }
+  const wide = lensAfterCut(2);
+  assert.ok(wide > 52);
+  assert.ok(wide - lensAfterCut(1) > 8);
 });
 
 test("The last Swarm fall clears the tiles until resupply or a switch to free look", () => {

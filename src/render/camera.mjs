@@ -540,9 +540,9 @@ export function cameraRig(cam) {
     // then make room to spot the next cable. No change to the orbit
     // angle or aiming reticle, even if the player takes over mid-cut.
     const act = p.flightState?.action;
-    // Keep the shoulder offset when the first aiming input takes the lens
-    // from the guide. Only the pilot's yaw and pitch should move the dot.
-    const lineUp = p.ready && p.cable === "titan";
+    // In a duel with one target, preserve the shoulder offset as the
+    // first aiming input takes over. Keep the wider Swarm view for a pan.
+    const lineUp = !g.swarm && p.ready && p.cable === "titan";
     const approach = (locked || lineUp) && p.cable === "titan" ? smooth((15 - p.dist) / 10) : 0;
     const exit = act?.exit ? 1 - smooth((act.age - act.duration - 0.25) / 0.39) : 0;
     const closeUp =
@@ -586,8 +586,10 @@ export function cameraRig(cam) {
     const cut = act?.locked && act.move === "strike" && act.cancel == null;
     const beat = cut ? act.age - act.duration : 0;
     const accent = cut && !act.prone && !act.zone && (act.paired || act.form === "rake");
+    // Decide once at commitment. The penultimate kill still needs a
+    // wide exit even though the count falls to one halfway through.
     const punchIn =
-      !still && cut && !watch && !p.cable && !p.dash && (p.pass || act.exit)
+      !still && cut && !act.crowd && !watch && !p.cable && !p.dash && (p.pass || act.exit)
         ? smooth(act.age / 0.085) *
           (1 - smooth((beat - (accent ? 0.19 : 0.06)) / (accent ? 0.49 : 0.31))) *
           (1 - 0.86 * portrait)
@@ -595,7 +597,7 @@ export function cameraRig(cam) {
     fov = settle(
       fov,
       max(
-        39,
+        g.swarm && !punchIn ? 0 : 39,
         58 -
           (accent ? 26 : 16) * punchIn -
           8.6 * catchUp -

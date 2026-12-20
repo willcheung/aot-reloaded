@@ -498,7 +498,7 @@ export function fly(g, input, dt) {
 function cameraHeading(g, input, dt) {
   const { p, e } = g;
   const wounded = readCut(g, input, dt);
-  if (!p.free || !e || !p.hookAssist) {
+  if (!p.free || !e) {
     p.guided = p.handSteered = false;
     return;
   }
@@ -514,7 +514,8 @@ function cameraHeading(g, input, dt) {
     p.lookHold = 0.46;
     if (linked && !input.acquired) p.handSteered = true;
   } else p.lookHold = max(0, p.lookHold - dt);
-  p.guided = linked && !!e.hp && !p.handSteered && !p.lookHold;
+  // Record the pilot's aim even with camera follow switched off.
+  p.guided = p.hookAssist && linked && !!e.hp && !p.handSteered && !p.lookHold;
   if (!p.guided) return;
   const point = wounded || (trackFall ? e.heart : guidedPoint(p, e));
   const blend = wounded || p.zone || downed(e) ? 1 : 0.34;
@@ -523,7 +524,9 @@ function cameraHeading(g, input, dt) {
   const y = lerp(e.pivot.y, point.y, blend) - p.pos.y - 1.5;
   const yaw = atan2(x, -z);
   const pitch = clamp(atan2(y, Math.hypot(x, z)), -0.96, 1.06);
-  if (p.ready) {
+  // In a crowd, snapping the heading to the dying Titan can carry the
+  // next hook past the rest of the wave. Keep following the swing.
+  if (p.ready && !g.swarm) {
     p.view += deltaAngle(p.view, yaw);
     p.pitch = pitch;
   } else {
@@ -809,6 +812,7 @@ function steer(g, input, dt) {
         speed,
         zone: p.zone,
         committed: true,
+        crowd: g.swarm?.alive > 1,
         quick: !!(input.strike && input.quick === e && !p.zone),
         diving: !!p.divingSlash,
       };

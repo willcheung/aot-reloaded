@@ -53,7 +53,7 @@ export function turnNeedle() {
 // An untouched assisted camera passing across the mark isn't a manual aim.
 const projected = new Vector3();
 export function bladeSight(p, e, cam) {
-  if (!p.ready || !e?.hp || !p.free || !(p.handSteered || p.lookHold)) return false;
+  if (!p.ready || !e?.hp || !p.free || !p.handSteered) return false;
   const v = projected.copy(guidedPoint(p, e)).project(cam);
   const radius = (p.aligned ? 0.096 : 0.072) * Math.max(1, 0.8 / cam.aspect);
   return v.z > 0 && v.z < 1 && (v.x * cam.aspect) ** 2 + v.y ** 2 <= radius ** 2;

@@ -30,7 +30,7 @@ async function smallScreens(b) {
     await done();
   }
 }
-async function check(browser, { width, height, night = false, device = "mouse", custom = false, boss = 5 }) {
+async function check(browser, { width, height, night = false, device = "mouse", custom = false, boss = 1 }) {
   const pad = device === "pad",
     phone = device === "phone",
     mouse = device === "mouse";
@@ -234,7 +234,22 @@ async function check(browser, { width, height, night = false, device = "mouse", 
       }
       if (cue !== true) break;
       if ((await status()).target === chosen) attacked = true;
-      await frame(3, dt);
+      // At night, aim for precision pairs and the stun from Aftershock.
+      // Read the live cue and abort the wait if a threat turns urgent.
+      if (night) {
+        await p.evaluate((step) => {
+          const cue = document.getElementById("cue");
+          for (let i = 0; i < 1000 / step; i++) {
+            if (
+              cue.hidden ||
+              cue.textContent.includes("✦") ||
+              document.querySelector("#danger.urgent:not([hidden]), #danger.gold:not([hidden])")
+            )
+              break;
+            window.advance(1, step);
+          }
+        }, dt);
+      } else await frame(3, dt);
       await action(false);
       strikes++;
       await frame(12, dt);
@@ -247,12 +262,14 @@ async function check(browser, { width, height, night = false, device = "mouse", 
     if (wave === 3) break;
     if (mouse) await lock(false);
     for (const id of ["#supply0", "#supply1", "#supply2", "#quit"]) await box(id);
-    // Exercise both supply orders. Take Tailwind first on the stick and touch routes.
+    // Daylight rehearses the fast route. Nightfall pairs Aftershock with
+    // precision hits against the faster crowd and takes the repair second.
+    const supply = night ? (wave === 1 ? 2 : 0) : 2 - wave;
     if (pad) {
       assert.equal(await p.evaluate(() => document.activeElement.id), "supply0");
-      if (wave === 1) await tap(13);
+      for (let i = 0; i < supply; i++) await tap(13);
       await tap(0);
-    } else if (phone) await click("#supply" + (2 - wave));
+    } else if (phone) await click("#supply" + supply);
     else if (wave === 1) await click("#supply0");
     else await key.press("2");
     await frame(1, dt);
@@ -350,7 +367,7 @@ async function check(browser, { width, height, night = false, device = "mouse", 
   try {
     if (!process.env.AT || process.env.AT === "small") await smallScreens(b);
     for (const c of [
-      { width: 1280, height: 720, boss: 5 },
+      { width: 1280, height: 720, boss: 1 },
       { width: 844, height: 390, device: "phone", boss: 2 },
       { width: 390, height: 844, device: "phone", night: true, boss: 4, custom: true },
       { width: 1024, height: 640, device: "pad", night: true, boss: 6 },
