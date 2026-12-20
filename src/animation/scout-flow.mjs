@@ -1,6 +1,7 @@
 // Hip-mounted grapples. A line impulse banks the harness, then the
 // knee on that side absorbs it. The shoulders can stay on the tangent
 // and either hand is free to draw. No repeating cycle in open flight.
+import { aerialCut } from "../game/strike-drive.mjs";
 import { stagePounce } from "./scout-pounce.mjs";
 import { rebound, stepRebound } from "./scout-rebound.mjs";
 import { Quaternion } from "three";
@@ -54,8 +55,9 @@ function clearHaunch(a, p, dt) {
 const ridge = new V();
 function clearShoulder(a, p, dt) {
   const e = p.hooked;
-  // Specials supply their own full orbit and already clear the ridge.
-  const hook = p.pass ? !p.pass.move && !p.pass.direct : p.cable === "titan";
+  // Specials and driven passes have their own approach arcs. Decay
+  // the last shift instead of chasing a shoulder under the blades.
+  const hook = p.pass ? !p.pass.move && !p.pass.direct && !aerialCut(p.pass) : p.cable === "titan";
   if (e?.model.profile.shoulderRidge && hook && !p.zone) {
     const { chest, neck } = e.model.bones;
     const { width: span, depth } = e.model.profile.shoulderRidge;
@@ -364,8 +366,12 @@ export function swingPose(m, f, w) {
     // A gymnast opens one knee first. Let the other heel finish
     // the tuck a few frames later as the opposite elbow recovers.
     const tuckLeg = tuck + 0.112 * delay * line * near;
+    // On an oblique reel the belt catches the inside heel first.
+    // Release that extra bend as the outside elbow takes the load.
+    const catchHeel = max(0, s * a.side) * loadHip * (1 - 0.82 * drawArm);
     const bend =
       (0.313 * a.open + 0.704 * stretch) * behind +
+      0.61 * catchHeel +
       (0.436 * behind - 0.182) * drawArm +
       0.37 * reach * (1 - behind) +
       0.15 +

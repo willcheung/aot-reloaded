@@ -1,14 +1,38 @@
+import { aerialCut } from "../game/strike-drive.mjs";
 import { smooth } from "../shared.mjs";
 import { armPose, joint, legs } from "./articulation.mjs";
 
 const ramp = (t, a, b) => smooth((t - a) / (b - a));
+
+// Let one sword clear the outer reel while the other winds over the
+// ear. The lead knee braces against the line, heel tucked to the seat.
+export function openDraw(m, d, w, sway, trail) {
+  const { hips, spine, chest, neck, head } = m.bones;
+  const lead = m.sides[d > 0 ? 1 : 0];
+  const rear = m.sides[d > 0 ? 0 : 1];
+  joint(hips, w, 0.52 + 0.16 * sway, 0.22 * d, -0.46 * d);
+  joint(spine, w, -0.12, 0.13 * d, 0.19 * d);
+  joint(chest, w, -0.16, 0.09 * d, 0.05 * d);
+  joint(neck, w, -0.26, -0.25 * d, 0.12 * d);
+  joint(head, w, -0.12, -0.28 * d, 0.12 * d);
+  legs(lead, w, 1.59 + 0.23 * sway, 2.16, 0.46, 0.5);
+  legs(rear, w, -0.53, 0.45 + 0.24 * trail, 0.34, 0.64);
+  armPose(lead, w, 2.66 - 0.2 * sway, 0.69, 1.17 + 0.27 * trail, 0.42, -0.28, 0.62, -0.39);
+  armPose(rear, w, -0.72 + 0.22 * trail, 1.58, 0.33, 0.69, 0.05, 0.68, 0.19);
+}
 
 // The form is latched at the click. Keep both hands clear of the
 // contact solver around t=0. Give the legs a longer arc through the hit.
 export function drawStrike(m, a, time, d, weight) {
   if (!a.form || a.form === "dive") return;
   if (a.form === "cross") {
-    crossingDraw(m, time, d, weight * (a.wide ? 0.66 : 0.43), a.paired);
+    crossingDraw(m, time, d, weight * (a.wide ? 0.6 : 0.37), a.paired);
+    // Let the knee trail the hip around the shoulder. Lead with the
+    // blade, then bring the heel in under the belt as it clears the cut.
+    if (aerialCut(a)) {
+      const hinge = weight * (a.crowd || a.wide ? 1 : 0.58) * (1 - ramp(time, -0.048, 0.074));
+      legs(m.sides[d > 0 ? 1 : 0], hinge, 0.28, 1.59, 0.47, 0.52);
+    }
     return;
   }
   const gather = (1 - ramp(time, -0.084, -0.012)) * weight;
@@ -97,6 +121,58 @@ function crossingDraw(m, time, d, weight, paired) {
     armPose(rear, spread, 0.71, 1.42, 0.43, 0.39, -0.28, 0.77, 0.24);
     legs(lead, spread, -0.6, 0.41, 0.23, 0.7);
     legs(rear, spread, 1.04, 1.92, 0.42, 0.32);
+  }
+}
+
+// Pitch forward over the cutting shoulder. The heel follows the blade,
+// then both knees gather around the belt. Open one leg early to brake
+// rotation, look up and throw the other sword wide for the next line.
+export function shoulderFlip(m, t, d, w) {
+  const { hips, spine, chest, neck, head } = m.bones;
+  const tuck = ramp(t, 0.09, 0.39) * (1 - ramp(t, 0.48, 0.79));
+  const open = ramp(t, 0.42, 0.72);
+  const kick = ramp(t, 0.29, 0.59);
+  const reach = ramp(t, 0.59, 0.89);
+  const load = ramp(t, 0, 0.23);
+  joint(
+    hips,
+    w,
+    0.66 - 0.39 * tuck - 0.47 * open + 0.34 * reach,
+    (0.35 * open - 0.34) * d,
+    (0.61 - 0.8 * load) * d,
+  );
+  joint(spine, w, 0.06 + 0.14 * tuck - 0.27 * open, (0.57 * reach - 0.23) * d, -0.09 * d);
+  joint(chest, w, 0.09 * tuck - 0.19 * open, (0.48 * reach - 0.26) * d, -0.18 * d);
+  joint(neck, w, 0.43 * tuck - 0.31 * open, 0.28 * d * open, 0.16 * d);
+  joint(head, w, 0.24 * tuck - 0.28 * open, (0.43 * open - 0.12) * d, 0.12 * d);
+  for (const b of m.sides) {
+    if (b.s === d) {
+      legs(b, w, -0.63 + 2.36 * tuck + 1.66 * reach, 0.34 + 1.85 * tuck + 1.23 * reach, 0.33, 0.59);
+      armPose(
+        b,
+        w,
+        -0.79 + 1.42 * tuck + 2.56 * open,
+        1.26 - 0.86 * tuck,
+        0.36 + 0.51 * tuck,
+        -0.19 + 0.51 * open,
+        -0.12,
+        1.19 - 0.43 * open,
+        -0.21,
+      );
+    } else {
+      legs(b, w, 0.79 + 0.96 * tuck - 1.57 * kick, 1.67 + 0.55 * tuck - 1.4 * kick, 0.29, 0.49);
+      armPose(
+        b,
+        w,
+        1.27 - 1.04 * load - 1.06 * open,
+        1.41 - 0.98 * tuck,
+        0.43 + 0.55 * tuck,
+        0.24 - 0.43 * open,
+        -0.16,
+        1.27,
+        0.17,
+      );
+    }
   }
 }
 

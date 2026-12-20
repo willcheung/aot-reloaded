@@ -34,6 +34,7 @@ import { livingLegs } from "../animation/stride-contact.mjs";
 import { sweepScenery } from "../world/scenery.mjs";
 import { guidedPoint, strikeAxis, locatePart, reelPart, downed, proneOpening, clearLane } from "./zones.mjs";
 import { strikeArc, releasePose } from "./pass.mjs";
+import { launchStyle, strikeGas } from "./strike-drive.mjs";
 import { hitPart } from "../animation/injury.mjs";
 import { stopCut } from "./nape.mjs";
 import { napeDefense } from "./vulnerability.mjs";
@@ -794,7 +795,6 @@ function steer(g, input, dt) {
     p.swing = 0.01;
     p.intent = 0;
     p.reload = 0.37;
-    g.emit("slash", pos);
     if (p.ready) {
       const aimed = !!(input.strike && input.aimed === e);
       const crit = p.precision || aimed;
@@ -803,7 +803,6 @@ function steer(g, input, dt) {
       p.grip = 0.84;
       p.reload = 0.82;
       p.invuln = 0.83;
-      p.cable = "";
       p.pass = {
         start: p.pos.clone(),
         age: 0,
@@ -844,7 +843,14 @@ function steer(g, input, dt) {
       p.pass.form = strikeForm(p.pass, e);
       p.pass.wide = p.pass.form === "cross" && e.id === "beast";
       p.pass.paired = p.pass.wide || (crit && !(p.pass.direct ? p.pass.low : e.low));
-    } else if (p.zone && e.refractory?.[p.zone] > 0) g.emit("resist", p.zonePoint, p.zone);
-    else if (p.dist < 8 && e.hp > 0 && (p.zone || !stopCut(g, e))) g.emit("guard");
+      p.pass.launch = launchStyle(p, p.pass, input);
+      p.cable = "";
+      if (p.pass.launch) spendGas(g, strikeGas);
+      g.emit("slash", pos, 0, "", { launch: p.pass.launch });
+    } else {
+      g.emit("slash", pos);
+      if (p.zone && e.refractory?.[p.zone] > 0) g.emit("resist", p.zonePoint, p.zone);
+      else if (p.dist < 8 && e.hp > 0 && (p.zone || !stopCut(g, e))) g.emit("guard");
+    }
   }
 }

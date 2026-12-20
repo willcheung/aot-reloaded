@@ -322,6 +322,11 @@ export function mix(ctx) {
         noiseSweep(5100, 740, 0.689, 0.52, 1.18, 0.068);
         break;
       case "slash":
+        if (event?.data?.launch) {
+          // Short valve crack, widening hiss, then leave room for steel.
+          noiseSweep(5750, 1280, 0.092, 0.44, 1.13);
+          noiseSweep(2180, 276, 0.274, 0.52, 0.92, 0.016);
+        }
         blades.sweep(Boolean(event?.id));
         break;
       case "counter":

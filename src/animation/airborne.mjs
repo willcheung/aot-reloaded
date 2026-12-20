@@ -2,11 +2,12 @@
 // keep the other blade wide and let the far boot finish the old arc.
 // The controller supplies signed, damped load so swapping sides never
 // exchanges the arms or feet in one render.
+import { aerialCut } from "../game/strike-drive.mjs";
 import { aerial } from "./scout-aerial.mjs";
-import { splitRoll } from "./scout-crossing.mjs";
+import { splitRoll, shoulderFlip, openDraw } from "./scout-crossing.mjs";
 import { corkPose, disarmPose } from "./corkscrew.mjs";
 import { motionTrack } from "./tracks.mjs";
-import { followTime } from "../game/flight.mjs";
+import { followTime, turnPhase } from "../game/flight.mjs";
 import { Quaternion } from "three";
 import { V, lerp, pi, smooth } from "../shared.mjs";
 import { armPose, joint, legs, makeSpin } from "./articulation.mjs";
@@ -176,8 +177,12 @@ export function readyBlade(m, f, air) {
   // Let a high knee clear the reel before a near target swings from
   // one side of the body to the other. Keep the heel folded under.
   const under = (f.travel?.close || 0) * (1 - 0.79 * flank) * (1 - 0.58 * low);
+  const armed = (f.highGuard || 0) * smooth(Math.abs(pull) / 0.53);
   const crossed =
-    air * smooth(Math.abs(pull) / 0.93) * prep.cross * (1 - low - flank) * (1 - 0.72 * regrip - 0.37 * reset);
+    air *
+    Math.max(armed, smooth(Math.abs(pull) / 0.93) * prep.cross) *
+    Math.max(0, 1 - low - flank) *
+    (1 - 0.72 * regrip - 0.37 * reset);
   if (crossed > 0.001) {
     joint(
       hips,
@@ -324,9 +329,14 @@ export function readyBlade(m, f, air) {
     joint(hips, 0.34 * loadKnee, 0.87 + 0.26 * low, 0.52 * s, -0.72 * s);
     joint(spine, 0.41 * loadKnee, 0.24, 0.13 * s, -0.19 * s);
     joint(head, 0.42 * loadKnee, -0.49, -0.39 * s, 0.29 * s);
-    legs(inside, 0.47 * loadKnee, 1.33, 2.07, 0.41, 0.48);
-    legs(outside, 0.48 * loadKnee, -0.37 + 0.72 * low, 0.59 + low, 0.22, 0.55);
+    legs(inside, (0.47 + 0.43 * armed) * loadKnee, 1.56, 2.12, 0.41, 0.48);
+    legs(outside, (0.48 + 0.43 * armed) * loadKnee, -0.52 + 0.72 * low, 0.46 + low, 0.22, 0.55);
   }
+  // A short reel stays coiled on the striking side. A longer line
+  // gives the trailing edge time to clear the hips and fan out.
+  const open =
+    w * (f.openGuard || 0) * smooth((f.drawAge - 0.87) / 0.2) * Math.max(0, 1 - low - flank - dive);
+  if (open > 0.001) openDraw(m, s, open, shift, trail);
   // As the hindquarters rise under the wire, open the free elbow and
   // tuck the trailing heel. The striking hand stays loaded.
   const guard = f.travel?.haunch?.value.y || 0;
@@ -409,39 +419,42 @@ const z = new V(0, 0, 1),
 const roll = makeSpin(shape, 1, () => z, 1);
 const wheel = makeSpin(aerial, 1, () => z, 1);
 const split = makeSpin(splitRoll, 1, () => z, 1);
+const pitch = new V(1, 0, 0);
+const flip = makeSpin(shoulderFlip, 1, () => pitch, 1);
 const axis = new V(),
   q = new Quaternion();
 
 export function followThrough(m, f, a, turn) {
   if (!a?.exit) return 0;
-  const seconds = a.age - a.duration;
-  const t = (seconds - followTime.delay) / followTime.turn;
+  const t = turnPhase(a);
   if (t <= 0 || t >= followTime.settle) return 0;
-  const w = window(t, 0, 0.245, 0.68, followTime.settle) * f.weight;
+  const w = window(t, 0, aerialCut(a) ? 0.35 : 0.245, 0.68, followTime.settle) * f.weight;
   const d = a.exit.side;
   const spin = a.exit.roll;
   const full = spin && !a.zone && a.move === "strike" && a.clearance >= 0.73;
   const braking = (full || a.exit.cork || a.exit.sweep) && a === f.action ? 0.198 : 0.135;
   const recover = a.cancel == null ? 1 : 1 - smooth((a.age - a.cancel) / braking);
   if (a.exit.cork || a.exit.sweep) {
-    const stop = a.cancel == null ? null : (a.cancel - a.duration - followTime.delay) / followTime.turn;
+    const stop = a.cancel == null ? null : turnPhase(a, a.cancel);
     const pivot = turn || m.bones.hips.quaternion;
     if (a.exit.sweep) disarmPose(m, pivot, d, t, w * recover, stop, braking / followTime.turn);
     else corkPose(m, pivot, d, t, w, stop, braking / followTime.turn, true);
     return w * recover;
   }
-  const curve = full ? (a.wide ? split : wheel) : roll;
-  if (full) (a.wide ? splitRoll : aerial)(m, t, d, w * recover);
+  const somersault = full && a.launch === "flip";
+  const curve = !full ? roll : somersault ? flip : a.wide ? split : wheel;
+  if (somersault) shoulderFlip(m, t, d, w * recover);
+  else if (full) (a.wide ? splitRoll : aerial)(m, t, d, w * recover);
   else shape(m, spin ? t : 0.71 * t + 0.16, d, w * recover * (spin ? 1 : 0.87), a);
   // Keep the axis in the outgoing world direction while the head and
   // pelvis turn independently. Never rotate the camera with the body.
   const phase = spin ? curve.phase(t) : -1.04 * window(t, 0, 0.35, 0.42, 1.02);
-  const complete =
-    spin &&
-    a.cancel != null &&
-    curve.phase((a.cancel - a.duration - followTime.delay) / followTime.turn) > pi;
+  const complete = spin && a.cancel != null && curve.phase(turnPhase(a, a.cancel)) > pi;
   const angle = lerp(phase, complete ? 2 * pi : 0, 1 - recover);
   axis.copy(a.exit.axis);
+  // Tip across the release tangent for a front flip. Keep part of the
+  // blade-side bank so the trailing knee clears the near shoulder.
+  if (somersault) axis.applyAxisAngle(y, 1.13 * d);
   axis.y *= 0.11;
   axis.normalize().applyAxisAngle(y, f.yaw - pi);
   const pivot = spin && turn ? turn : m.bones.hips.quaternion;

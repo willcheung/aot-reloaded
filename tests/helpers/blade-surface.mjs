@@ -200,6 +200,34 @@ function shoulderPasses(scout) {
   return stats;
 }
 
+// Real guided inputs, including an immediate click before the line
+// settles and a late one after the guard. Check both sides of the hit.
+function drivenPasses(scout) {
+  const stats = { shoulder: true, passes: 0, contacts: 0, maxError: 0, minHand: Infinity };
+  for (const id of ["attack", "female", "armored", "beast", "colossal", "swarm"]) {
+    const street = id === "swarm";
+    const options = street ? { mode: "swarm" } : { start: roster.findIndex((s) => s.id === id) };
+    let actor;
+    for (const delay of [0, 16, 68]) {
+      const game = Run.play({ ...options, intro: true });
+      actor ??= createActor(game.e.id);
+      let waiting = 0,
+        press;
+      for (let i = 0; i < 610; i++) {
+        const strike = game.p.ready && waiting++ === delay;
+        if (strike) press = i;
+        game.step(1 / 120, { hook: i >= 32, strike });
+        const hit = game.take().find((ev) => ev.data?.cut);
+        if (press == null || i - press < 6) continue;
+        if (i - press > 48) break;
+        pose(game, actor, scout);
+        probe(actor.mesh, scout, hit, id + " delay " + delay + " at " + i, stats, street, !hit);
+      }
+    }
+  }
+  return stats;
+}
+
 export async function run() {
   await loadTextures();
   const scout = createActor("rider").poseAt(0, { menu: true });
@@ -270,5 +298,5 @@ export async function run() {
         }
       }
   }
-  return { ...stats, timing, night, collar, shoulder: shoulderPasses(scout) };
+  return { ...stats, timing, night, collar, shoulder: shoulderPasses(scout), driven: drivenPasses(scout) };
 }

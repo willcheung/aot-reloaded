@@ -1,6 +1,7 @@
 // A strike is a short transfer between two moving tangents. Enter with
 // the actual line velocity, draw a curve through the contact, then release
 // along a clear lane. Collision still resolves each step of the curve.
+import { aerialCut } from "./strike-drive.mjs";
 import { V, decay, pi, smooth } from "../shared.mjs";
 import { facing } from "../characters/giant.mjs";
 import { neckLead } from "./pounce.mjs";
@@ -12,7 +13,13 @@ function leave(g, pass, at, out) {
   if (pass.direct) return partExit(g, pass, at, out);
   const bank = pass.bankOut || 0;
   const angle = g.e.yaw - pi * (0.647 + 0.159 * bank) * pass.dir;
-  out.set(23.2 * Math.sin(angle), 10.3 + 19 * bank, 23.2 * Math.cos(angle));
+  // Shape the tangent before impact. Adding a vertical impulse only
+  // after the hit would snap the pelvis up on the first recovery frame.
+  // Rise for a return pass. On a takedown, carry through to the next
+  // target without adding the reel's lift to the falling body.
+  const returning = g.assisted && g.e.hp > 1 && !pass.crowd && aerialCut(pass);
+  const lift = returning ? (pass.quick ? 4.5 : 2.9) * (1 - bank) : 0;
+  out.set(23.2 * Math.sin(angle), 10.3 + 19 * bank + lift, 23.2 * Math.cos(angle));
   return bank ? out.setLength(Math.hypot(10.3, 23.2)) : out;
 }
 
@@ -22,15 +29,28 @@ export function releasePose(g, pass) {
   const { vel } = g.p;
   const topple = (pass.zone === 1 || pass.zone === 2) && !!g.e.fall?.temporary;
   const disarm = (pass.zone === 3 || pass.zone === 4) && g.e.refractory?.[pass.zone] > 0;
-  const roll =
-    (pass.crit || topple || disarm || pass.form === "rake" || (pass.form === "cross" && pass.paired)) &&
+  const aerial = aerialCut(pass);
+  const canTurn =
+    (aerial ||
+      pass.crit ||
+      topple ||
+      disarm ||
+      pass.form === "rake" ||
+      (pass.form === "cross" && pass.paired)) &&
     !pass.low &&
     vel.y > 4 &&
-    vel.length() > 16 &&
-    clearArc(g.p, g.district, followTime.turn + followTime.delay, disarm ? 1.8 : 1.26);
+    vel.length() > 16;
+  let turn = followTime.turn;
+  let roll = canTurn && clearArc(g.p, g.district, turn + followTime.delay, disarm ? 1.8 : 1.26);
+  // A roof just beyond the inversion may still leave room for a tight
+  // tuck. Finish before the eave or stay in a shallow bank throughout.
+  if (canTurn && !roll && pass.launch === "flip" && clearArc(g.p, g.district, 0.5 + followTime.delay, 1.4)) {
+    turn = 0.5;
+    roll = true;
+  }
   const heading = pass.heading ?? pi - g.e.yaw;
   const side = Math.sign(vel.x * Math.cos(heading) + vel.z * Math.sin(heading)) || pass.dir;
-  return { axis: vel.clone().normalize(), side, roll, cork: topple && roll, sweep: disarm && roll };
+  return { axis: vel.clone().normalize(), side, roll, turn, cork: topple && roll, sweep: disarm && roll };
 }
 
 // Integral of the decelerating half of a smoothstep ramp.
@@ -174,6 +194,13 @@ export function strikeArc(g, pass, point, dt) {
     pass.previous = null;
     pass.drift = new V();
     pass.exit = leave(g, pass, aim, new V());
+    // A climbing cut can reverse almost the whole horizontal velocity.
+    // Start driving earlier so the belt never has to catch up with the
+    // blades after hitting the flight speed limit.
+    if (aerialCut(pass)) {
+      const across = aim.clone().sub(pass.start);
+      pass.reverse = across.lengthSq() > 16 && across.dot(pass.exit) < 0;
+    }
   }
   // Compensate for the motion of the target plane. Let the tangent
   // follow turns smoothly even when a wall changes the preferred exit.
@@ -207,10 +234,10 @@ export function strikeArc(g, pass, point, dt) {
   let blend = t * t * t * (10 - 15 * t + 6 * t * t);
   let entry = t * u * u * u * (1 + 3 * t) * duration;
   let leaveBy = u * t * t * t * (1 + 3 * u) * duration;
-  if (pass.pounce && duration > 0.21) {
+  if (pass.reverse || (pass.pounce && duration > 0.21)) {
     // On a long dive the quintic would hit the speed limit halfway, then
     // have to catch up. Ease onto a longer cruise between the two ramps.
-    const w = 0.257,
+    const w = pass.reverse ? 0.33 : 0.257,
       half = w * 0.5;
     const a = rampArea(t, w),
       b = half - rampArea(u, w);
@@ -253,7 +280,9 @@ export function strikeArc(g, pass, point, dt) {
       : 0.078 -
         Math.max(0.039 * Math.max(pass.roundBack || 0, pass.sideClear || 0), 0.035 * (pass.bankOut || 0)) -
         (pass.direct ? 0 : (pass.reach || 0) * 0.045);
-    const release = clearanceEase((remaining - 0.005) / taper);
+    const release = aerialCut(pass)
+      ? clearanceEase(remaining / 0.072)
+      : clearanceEase((remaining - 0.005) / taper);
     target.addScaledVector(axis, room * clearanceEase(t / 0.6) * release);
   }
   if (turning && t < 1) {

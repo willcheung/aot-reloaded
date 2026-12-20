@@ -1,3 +1,4 @@
+import { aerialCut } from "../game/strike-drive.mjs";
 import { motionTrack } from "./tracks.mjs";
 import { flyingCut } from "./scout-sabre.mjs";
 import { drawStrike } from "./scout-crossing.mjs";
@@ -463,7 +464,10 @@ function play(m, a, turn, air) {
     const interval = firstContact(a);
     const dt = a.age - interval;
     const reverse = a.double ? ramp(dt, 0.104, interval * 2 - 0.116) : 0;
-    if (reverse < 1) cut(m, a, dt, d, w, false);
+    // Get the ribs around before the hand. Leave the blade clock
+    // and the moment of contact unchanged.
+    const lead = aerialCut(a) ? dt * (1 - 0.27 * pulse(dt, -0.133, -0.068, 0.016, 0.134)) : dt;
+    if (reverse < 1) cut(m, a, lead, d, w, false);
     if (a.form) drawStrike(m, a, dt, d, w);
     if (reverse > 0) cut(m, a, dt - interval * 2, -d, w * reverse, true);
   }
@@ -521,8 +525,12 @@ export function choreograph(m, p, turn) {
 
 export function dive(m, a, w) {
   if (a?.slope && w) {
-    const over = pulse(strokeTime(a), -0.128, -0.026, 0.071, 0.281);
-    m.bones.hips.quaternion.premultiply(diveTurn.setFromAxisAngle(pitchAxis, 0.94 * a.slope * over * w));
+    // On a steep collar, pitch from the belt early enough to
+    // leave the wrist free for the downward stroke.
+    const drive = aerialCut(a);
+    const over = pulse(strokeTime(a), drive ? -0.158 : -0.128, drive ? -0.07 : -0.026, 0.071, 0.281);
+    const loaded = drive ? w * (2 - w) : w;
+    m.bones.hips.quaternion.premultiply(diveTurn.setFromAxisAngle(pitchAxis, 0.94 * a.slope * over * loaded));
   }
   if (!w || !a?.low) return 0;
   const above = a.move === "crosscut";
@@ -559,6 +567,15 @@ export function matchContact(m, p) {
   const single = a.prone || (a.collar && !a.paired);
   const leadTime = a.double ? 0.01 : single ? 0 : 0.004;
   const dt = strokeTime(a) - leadTime;
+  // Pass over the shoulder with the belt held back. The point reaches
+  // down first. Bring the hips through as the edges meet the nape.
+  if (aerialCut(a)) {
+    const t = strokeTime(a);
+    const hover = pulse(t, -0.158, -0.081, -0.06, 0.051) * (a.crowd || a.wide ? 1 : 0.46);
+    const rise = smooth(((a.slope || 0) - 0.2) / 0.4) * pulse(t, 0, 0.06, 0.11, 0.22);
+    goal.set(0, 0.136 * hover + 0.08 * rise, -0.215 * hover).applyAxisAngle(up, p.yaw - a.heading);
+    m.bones.hips.position.addScaledVector(goal, 1 / m.root.scale.y);
+  }
   // Give the return wrist another frame to meet the incoming shoulder
   // on a high double cut. Both peak times stay on the strike clock.
   const w = pulse(dt, a.double && !a.low ? -0.09 : -0.079, -0.008, 0.01, 0.085);

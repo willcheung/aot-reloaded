@@ -6,7 +6,7 @@ import { through } from "./spline.js";
 import { exhaust } from "./exhaust.js";
 import { bladeImpact } from "./blade-impact.js";
 import { bootContact, scuff } from "./boot-dust.mjs";
-import { strokeTime, followTime } from "../game/flight.mjs";
+import { strokeTime, turnPhase } from "../game/flight.mjs";
 import { bolt } from "./bolt.js";
 import { manifestations } from "./hardening.js";
 import { updateBatch } from "./instances.js";
@@ -244,7 +244,7 @@ export function effects(host, scoutSight) {
   function event(g, k) {
     const { point: pt, type, number } = k,
       t = g.time;
-    wake.event(g, type);
+    wake.event(g, k);
     if (!pt) return;
     gust.event(g, k);
     if (type === "gust") {
@@ -434,7 +434,7 @@ export function effects(host, scoutSight) {
       const spinPhase = cork
         ? cork.age / cork.duration
         : a?.exit?.cork || a?.exit?.sweep || (a?.form && a.exit?.roll)
-          ? (a.age - a.duration - followTime.delay) / followTime.turn
+          ? turnPhase(a)
           : 0;
       // A cold, narrow wake from the tips. Reserve the wide gold trail
       // and sparks for a real cut, even if it interrupts the roll.

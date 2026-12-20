@@ -1,4 +1,4 @@
-import { strokeWeight } from "../game/flight.mjs";
+import { strokeWeight, turnPhase } from "../game/flight.mjs";
 import { Euler, Quaternion } from "three";
 import { V, clamp, deltaAngle, lerp, decay, smooth } from "../shared.mjs";
 
@@ -132,7 +132,15 @@ export function spotPose(bones, f, eyes) {
   ray(target, s.yaw, s.pitch).applyQuaternion(base);
   const side = target.x * (1.38 - 0.34 * target.z);
   const pitch = -elevation(target);
-  const arc = Math.max(strokeWeight(f.action), strokeWeight(f.outgoing));
+  // Keep the chin with the tuck until the feet have gone over.
+  // Looking back through a changing horizon fights the flip.
+  const a = f.action;
+  const tuck =
+    a?.exit?.roll && a.launch === "flip"
+      ? (1 - smooth((turnPhase(a) - 0.54) / 0.32)) *
+        (a.cancel == null ? 1 : 1 - smooth((a.age - a.cancel) / 0.14))
+      : 0;
+  const arc = Math.max(tuck, strokeWeight(a), strokeWeight(f.outgoing));
   const flip = (f.travel?.tuck || 0) * (f.travel?.weight || 0);
   const facing =
     s.front *

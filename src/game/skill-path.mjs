@@ -131,13 +131,15 @@ export function crossLow(e, pass, local, phase, dt) {
   // Round the far turn and let the belt follow through as the paws
   // arrest the fall. Track the neck exactly again before the next cut.
   if (pass.double) {
-    const bank = sat((phase - 1.06) / 1.24);
-    local.z -= (4 * bank * (1 - bank)) ** 2;
+    const bank = sat((phase - 1.02) / 1.24);
+    // Leave lateral speed in reserve for a descending neck. Both
+    // ends stay on the contact curve with their original tangents.
+    local.z -= 1.13 * (4 * bank * (1 - bank)) ** 2;
     const bridge = smooth((phase - 1.05) / 0.43) * (1 - smooth((phase - 2.2) / 0.53));
     local.y += lift(floor + 0.9 - local.y, 0.5) * bridge;
     const height = e.nape.y + local.y;
     pass.crossHeight = lerp(pass.crossHeight ?? height, height, decay(39, dt));
-    const follow = smooth((phase - 1.03) / 0.24) * (1 - smooth((phase - 2.59) / 0.37));
+    const follow = smooth((phase - 1.03) / 0.24) * (1 - smooth((phase - 2.51) / 0.45));
     local.y += (pass.crossHeight - height) * follow;
   }
 

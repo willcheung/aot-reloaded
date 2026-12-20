@@ -1,5 +1,6 @@
 // Follow the controller on the simulation clock. Nothing here steers a
 // cable, extends a hit window, spends gas or changes the camera.
+import { aerialCut } from "./strike-drive.mjs";
 import { secondsToLanding } from "../world/approach.mjs";
 import { samplePace, sprintRate, trackStep } from "../animation/scout-pace.mjs";
 import { curve } from "../animation/tracks.mjs";
@@ -19,6 +20,9 @@ import { V, clamp, decay, deltaAngle, lerp, pi, tau, sat, smooth } from "../shar
 const pulse = (u) => Math.sin(pi * sat(u));
 export const strikeDuration = 0.158;
 export const followTime = { delay: 0.037, turn: 0.615, settle: 1.15 };
+export function turnPhase(a, age = a.age) {
+  return (age - a.duration - followTime.delay) / (a.exit?.turn ?? followTime.turn);
+}
 export function firstContactFraction(a) {
   return a.move !== "crosscut" ? 1 : a.double ? 2 / 7 : 2 / 3;
 }
@@ -116,6 +120,8 @@ export function resetFlight(p) {
     run: 0,
     brace: 0,
     focusLoad: 0,
+    highGuard: 0,
+    openGuard: 0,
     prep: 0,
     prepRate: 0,
     drawAge: 0,
@@ -164,6 +170,7 @@ function advanceStroke(f, p, e, dt) {
       double: !!pass?.double,
       paired: !!pass?.paired,
       form: pass?.form,
+      launch: pass?.launch,
       wide: !!pass?.wide,
       crowd: !!pass?.crowd,
       diving: !!pass?.diving,
@@ -246,7 +253,8 @@ export function strokeWeight(a) {
   const cancel = a.cancel == null ? 1 : 1 - smooth((a.age - a.cancel) / 0.14);
   const t = a.age / enter;
   const fast = a.move === "strike" && !a.ground && a.speed > 24 ? smooth((a.speed - 24) / 18) : 0;
-  const draw = fast ? lerp(smooth(t), fastEntry(t), fast) : smooth(t);
+  const rate = aerialCut(a) ? Math.max(0.6, fast) : fast;
+  const draw = rate ? lerp(smooth(t), fastEntry(t), rate) : smooth(t);
   return cancel * draw * (1 - smooth((a.age - a.duration - 0.027) / (release(a) - 0.027)));
 }
 export function firstContact(a) {
@@ -436,7 +444,7 @@ export function advanceFlight(p, e, dt, district, input) {
     }
     a.age = a.duration;
     a.exit = atPart.follow;
-    if (a.exit) a.end = a.duration + followTime.delay + followTime.turn * followTime.settle;
+    if (a.exit) a.end = a.duration + followTime.delay + (a.exit.turn ?? followTime.turn) * followTime.settle;
     a.height = point.y - p.pos.y;
     a.heading += deltaAngle(a.heading, Math.atan2(point.x - p.pos.x, p.pos.z - point.z));
   }
@@ -517,7 +525,14 @@ export function advanceFlight(p, e, dt, district, input) {
   // A loaded line can take the fighter past the shoulder facing
   // the opposite way. Complete the turn over the draw so the wrist
   // can still reach the nape at the original contact time.
-  const spin = a?.corner && !a.zone && !a.low ? a.corner * (1 - smooth((strokeTime(a) + 0.026) / 0.062)) : 0;
+  // A tightening reel can leave very little speed but more than a
+  // quarter turn to go. Spend the burst getting both shoulders around
+  // before contact instead of stretching the rear wrist to compensate.
+  const shoulder = aerialCut(a) ? smooth((Math.abs(diff) - 0.64) / 1.62) : 0;
+  const spin =
+    a && !a.zone && !a.low
+      ? Math.max(a.corner || 0, shoulder) * (1 - smooth((strokeTime(a) + 0.026) / 0.062))
+      : 0;
   const limit = revise ? 23 : redirect || corner ? 17.2 : 10.8 + 13.8 * spin;
   const rate = clamp(diff * (corner ? 33 : 24 + 9 * spin), -limit, limit);
   f.turn = lerp(f.turn, rate, decay(redirect ? 68 : corner ? 55 : 37 + 15 * spin, dt));
@@ -626,6 +641,20 @@ export function advanceFlight(p, e, dt, district, input) {
   f.trailingFoot = lerp(f.trailingFoot, f.foot, decay(12, dt));
   const onLine = p.cable === "titan" && !p.pass;
   f.focusLoad = lerp(f.focusLoad, onLine && p.ready ? 1 : 0, decay(p.pass ? 34 : 15, dt));
+  // Get the guards up before blue, even on a fast reel. Measure the last
+  // few metres of line, not time spent waiting for the player's click.
+  const guard =
+    onLine && !p.zone && !p.divingSlash
+      ? smooth((10 - p.dist) / 3.4) * (1 - smooth((p.focus - 0.17) / 0.21))
+      : 0;
+  f.highGuard = lerp(f.highGuard, guard, decay(p.pass ? 11 : 21, dt));
+  // A longer look lets the swords separate before the click. Let the
+  // cable take the weight again if the player holds through the window.
+  const open =
+    onLine && p.ready && !p.zone && !p.divingSlash
+      ? smooth((p.focus - 0.17) / 0.25) * (1 - smooth((p.focus - 0.69) / 0.45))
+      : 0;
+  f.openGuard = lerp(f.openGuard, open, decay(aerialCut(p.pass) ? 5 : 25, dt));
   f.brace = lerp(f.brace, onLine ? smooth((9 - p.dist) / 5) : 0, decay(12, dt));
   // Load the back shoulder before committing to the pass. Maintain
   // that side for the first frames after letting go of the cable.

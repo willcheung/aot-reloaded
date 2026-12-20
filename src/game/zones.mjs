@@ -318,7 +318,11 @@ export function reelPart(g, p, e, input, dt) {
   // A roof on the way down must still take priority.
   const sink =
     e.fall && height < target.y + 0.4 ? Math.min(0, e.fall.neck.v.y) * smooth((-dy - 0.35) / 1.5) : 0;
-  const vertical = (settle ? 0.24 * settle * e.fall.neck.v.y : carry?.y || 0) + 0.24 * sink;
+  // A rising shoulder can lift the Scout directly through contact.
+  // Limit the extra climb fed into the reel so a neck snapping upright
+  // does not launch the belt past the point it is trying to follow.
+  const rise = carry ? Math.min(24, carry.y) : 0;
+  const vertical = (settle ? 0.24 * settle * e.fall.neck.v.y : rise) + 0.24 * sink;
   vel.y = lerp(vel.y, clamp(trim * (5.23 + 1.47 * settle) + vertical, -27, 37), decay(11 + 10 * settle, dt));
   p.lean = lerp(p.lean, dir * clamp((p.dist - 2) / 11, 0, 0.86), decay(8, dt));
 }

@@ -6,15 +6,16 @@ import { through } from "./spline.js";
 
 const length = 0.448,
   steps = 48,
+  jetSteps = 18,
   segments = 72;
 const up = new V(0, 1, 0);
 const { sin, cos, min, max } = Math;
 
 function plume(scene) {
-  // Two curved trails and two short-lived compression fronts share
-  // a single dynamic buffer. Each pair stores signed distance from
-  // the centreline and a phase in the emitted gas.
-  const vertices = 4 * (steps + segments + 1);
+  // Belt jets, two curved trails and two compression fronts share a
+  // single dynamic buffer. Each pair stores signed distance from the
+  // centreline and a phase in the emitted gas.
+  const vertices = 4 * (steps + jetSteps + segments + 1);
   const geo = new T.BufferGeometry();
   const points = new T.BufferAttribute(new Float32Array(vertices * 3), 3).setUsage(T.DynamicDrawUsage);
   const ink = new T.BufferAttribute(new Float32Array(vertices * 4), 4).setUsage(T.DynamicDrawUsage);
@@ -106,9 +107,11 @@ export function exhaust(scene) {
   let pending = 0,
     last = -1,
     live = -1;
-  function event(g, type) {
-    if (g.you || !g.p.gas) return;
-    if (type === "slash" && g.p.pass?.form) pending = Math.max(pending, 0.79);
+  function event(g, { type, data }) {
+    if (g.you) return;
+    // The last paid charge still fires if the tank just ran dry.
+    if (type === "slash" && data?.launch) pending = 1.29;
+    if (!g.p.gas) return;
     if (type === "sling" || type === "dash") pending = type === "sling" ? 1.23 : 1.1;
     if ((type === "jet" || type === "grapple" || type === "roof") && g.time - last > 0.4)
       pending = max(pending, 0.83);
@@ -120,20 +123,22 @@ export function exhaust(scene) {
     last = live = -1;
     pen.draw();
   }
-  function record(hero, p, t, amount) {
+  function record(hero, p, t, amount, burst) {
     if (
       track.length &&
       (t < track[0].t || t > track[0].t + 0.15 || p.pos.distanceToSquared(track[0].pos) > 100)
     )
       reset();
     if (track.length && t < track[0].t + 0.0038) return;
-    const k = pool.pop() || { pos: new V(), left: new V(), right: new V(), vel: new V() };
+    const k = pool.pop() || { pos: new V(), left: new V(), right: new V(), vel: new V(), belt: new V() };
     k.pos.copy(p.pos);
     k.vel.copy(p.vel);
     k.w = amount;
+    k.burst = burst;
     k.t = t;
     hero.sides[0].vent.getWorldPosition(k.left);
     hero.sides[1].vent.getWorldPosition(k.right);
+    k.belt.subVectors(k.right, k.left).normalize();
     track.unshift(k);
     if (amount > 0) live = t;
     while (track.length > 2 && track.at(-2).t < t - length) pool.push(track.pop());
@@ -158,20 +163,48 @@ export function exhaust(scene) {
       last = t;
     }
   }
+  // The two jets diverge along the actual reel axis. This very short
+  // high-pressure core stays attached to the vent even at low frame
+  // rates. The expelled vapor below keeps its own heading in the world.
+  function nozzle(k, s, key, eye, power, t) {
+    v.copy(k.vel)
+      .normalize()
+      .multiplyScalar(-1)
+      .addScaledVector(k.belt, s * 0.46);
+    v.y -= 0.22;
+    v.normalize();
+    view.subVectors(eye, k[key]);
+    edge.crossVectors(v, view).normalize();
+    for (let i = 0; i < jetSteps; i++) {
+      const u = i / (jetSteps - 1);
+      const phase = 10 * u - t * 51 + s * 1.76;
+      pt.copy(k[key]).addScaledVector(v, u * (0.24 + 1.54 * power));
+      pt.addScaledVector(edge, 0.045 * u * Math.sin(phase * 1.14));
+      const width = 0.043 + 0.22 * u * (1 + 0.21 * Math.cos(phase));
+      const clear = smooth((pt.distanceTo(eye) - 0.67) / 1.6) * visibility(eye, pt);
+      pen.add(pt, edge, width, phase, power * clear * (1 - smooth((u - 0.35) / 0.65)), 1, !i);
+    }
+  }
   function draw(g, cam, hero, reduced, sparks) {
     const { p, time: t } = g;
     if (!hero || g.you || g.down || g.swarm?.shift || g.swarm?.failure) return reset();
     const speed = p.vel.length();
-    const drive = p.gas && p.air && (p.cable || p.jet || p.boost || p.pass?.form) ? 1 : 0;
-    const power = drive * (p.jet || p.dash ? 1 : 0.29 + 0.71 * sat(speed / 25));
-    record(hero, p, t, power);
+    const a = p.flightState?.action;
+    const burst =
+      a?.launch && a.cancel == null && (p.pass || a.exit)
+        ? (1 - smooth((a.age - a.duration + 0.046) / 0.213)) * (reduced ? 0.47 : 1)
+        : 0;
+    const drive = p.gas && p.air && (p.cable || p.jet || p.boost) ? 1 : 0;
+    const power = max(burst, drive * (p.jet || p.dash ? 1 : 0.29 + 0.71 * sat(speed / 25)));
+    record(hero, p, t, power, burst);
     const eye = cam.position;
     sight.subVectors(p.pos, eye);
     sight.y += 0.94;
     if (t - live <= length && track.length > 1) {
       for (let s = -1; s <= 1; s += 2) {
         const key = s < 0 ? "left" : "right";
-        if (power) sparks.add(track[0][key], 0.19, 0.53, 0.84, 1.27, power * 0.74);
+        if (power) sparks.add(track[0][key], 0.19 + 0.17 * burst, 0.53, 0.84, 1.27, power * 0.74);
+        if (burst) nozzle(track[0], s, key, eye, burst, t);
         let j = 0;
         for (let i = 0; i < steps; i++) {
           const u = i / (steps - 1);
@@ -181,6 +214,7 @@ export function exhaust(scene) {
             b = track[j + 1],
             r = sat((a.t - at) / (a.t - b.t));
           const w = lerp(a.w, b.w, r);
+          const jet = lerp(a.burst, b.burst, r);
           through(pt, track, j, key, r);
           const age = min(t - track.at(-1).t, u * length);
           const phase = (t - age) * 19 + s * 2.8;
@@ -192,6 +226,11 @@ export function exhaust(scene) {
           side.crossVectors(v, view).normalize();
           const curl = u * (0.105 * sin(phase * 1.73) + 0.071 * cos(phase * 3.38));
           pt.addScaledVector(v, -age * (1.52 + w * 2.1)).addScaledVector(side, curl);
+          if (jet) {
+            radial.lerpVectors(a.belt, b.belt, r);
+            pt.addScaledVector(radial, s * jet * (1 - Math.exp(-9 * age)) * 1.13);
+            pt.y -= 1.7 * jet * age;
+          }
           pt.y += age * age * 2.45 + u * 0.075 * sin(phase * 2.1);
           const clear = smooth((view.length() - 0.84) / 2.38);
           const alpha =
@@ -201,8 +240,8 @@ export function exhaust(scene) {
             (1 - u) ** 1.39 *
             visibility(eye, pt) *
             (0.54 + 0.46 * smooth(u / 0.2));
-          const width = 0.043 + (0.32 + 0.18 * w) * u * (1 + 0.21 * sin(phase));
-          pen.add(pt, side, width, phase, alpha, 0, !i);
+          const width = 0.043 + (0.32 + 0.18 * w + 0.89 * jet) * u * (1 + 0.21 * sin(phase));
+          pen.add(pt, side, width, phase, alpha * (1 + 0.53 * jet), jet, !i);
         }
       }
     }
