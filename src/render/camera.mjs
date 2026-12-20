@@ -540,10 +540,13 @@ export function cameraRig(cam) {
     // then make room to spot the next cable. No change to the orbit
     // angle or aiming reticle, even if the player takes over mid-cut.
     const act = p.flightState?.action;
-    const approach = locked && p.cable === "titan" ? smooth((15 - p.dist) / 10) : 0;
+    // Keep the shoulder offset when the first aiming input takes the lens
+    // from the guide. Only the pilot's yaw and pitch should move the dot.
+    const lineUp = p.ready && p.cable === "titan";
+    const approach = (locked || lineUp) && p.cable === "titan" ? smooth((15 - p.dist) / 10) : 0;
     const exit = act?.exit ? 1 - smooth((act.age - act.duration - 0.25) / 0.39) : 0;
     const closeUp =
-      still || !e || p.lookHold || p.cable === "roof" || holdShot
+      still || !e || (p.lookHold && !lineUp) || p.cable === "roof" || holdShot
         ? 0
         : (1 - portrait * 0.89) * (1 - watch) * max(approach, p.pass && locked ? 1 : 0, exit);
     detail = settle(detail, closeUp, closeUp > detail ? 8.9 : 5.3, dt);
@@ -577,23 +580,39 @@ export function cameraRig(cam) {
     const tall = stretch === null ? 0 : flying * (1 - smooth((speed - 12) / 14));
     hang = settle(hang, tall, tall > hang ? 12.5 : 8, dt);
     const absorb = stretch !== null && p.land ? 1 - smooth((p.land / p.impactDuration - 0.37) / 0.6) : 0;
+    // Ease into the crossing on the blades' clock. The view opens again
+    // before a new line takes tension. Preserve the player's heading and
+    // the collision boom, particularly for low cuts against a roof.
+    const cut = act?.locked && act.move === "strike" && act.cancel == null;
+    const beat = cut ? act.age - act.duration : 0;
+    const accent = cut && !act.prone && !act.zone && (act.paired || act.form === "rake");
+    const punchIn =
+      !still && cut && !watch && !p.cable && !p.dash && (p.pass || act.exit)
+        ? smooth(act.age / 0.085) *
+          (1 - smooth((beat - (accent ? 0.19 : 0.06)) / (accent ? 0.49 : 0.31))) *
+          (1 - 0.86 * portrait)
+        : 0;
     fov = settle(
       fov,
-      58 -
-        8.6 * catchUp -
-        5.7 * chase -
-        4.3 * wire +
-        9 * absorb -
-        6.7 * detail -
-        6 * aerial +
-        watch * 7 -
-        13 * overlook * (1 - portrait) +
-        13 * motion +
-        near * 4 +
-        (p.dash ? 8 : 0) +
-        portrait * 9 +
-        coast * 3,
-      6.2,
+      max(
+        39,
+        58 -
+          (accent ? 26 : 16) * punchIn -
+          8.6 * catchUp -
+          5.7 * chase -
+          4.3 * wire +
+          9 * absorb -
+          6.7 * detail -
+          6 * aerial +
+          watch * 7 -
+          13 * overlook * (1 - portrait) +
+          13 * motion +
+          near * 4 +
+          (p.dash ? 8 : 0) +
+          portrait * 9 +
+          coast * 3,
+      ),
+      6.2 + 9 * punchIn,
       dt,
     );
     const wideShot =
@@ -724,7 +743,11 @@ export function cameraRig(cam) {
     cam.position.lerp(anchor, 0.39 * nearFloor);
     if (lookingUp) cam.position.y = max(cam.position.y, floor);
     cam.position.y = max(0.46, cam.position.y);
-    const lens = ((locked && holdShot) || finish.releasing) && !g.forest ? roofLens(g.district) : g.district;
+    // On a knee dive the camera crosses the last course of tiles before
+    // the boots leave the roof. Include the eaves throughout the approach.
+    const diving = p.divingSlash || (act?.diving && act.cancel == null && beat < 0.29);
+    const lens =
+      ((locked && holdShot) || finish.releasing || diving) && !g.forest ? roofLens(g.district) : g.district;
     probe.setScalar(0);
     if (lens !== g.district && !p.zone && !recovery && p.cable === "titan")
       neckAtEave(g.district, point, cam.position, surfaceHit, probe);
@@ -771,7 +794,7 @@ export function cameraRig(cam) {
     // for the trailing boot and the strike cue while the line is guiding.
     guideBias = settle(
       guideBias,
-      locked && !holdShot && !p.lookHold ? 0.037 * catchUp + 0.049 * detail : 0,
+      !holdShot && ((locked && !p.lookHold) || lineUp) ? 0.037 * catchUp + 0.049 * detail : 0,
       p.lookHold ? 24 : 14,
       dt,
     );
@@ -1091,6 +1114,18 @@ export function cameraRig(cam) {
     if (stretch !== null && cam.aspect > 0.96 && airborne > 0.001) {
       const ease = smooth(airborne / 0.1) * smooth((0.16 - p.pitch) / 0.16);
       frameBoots(cam.position, focus, anchor, fov + wide, ease * smooth((cam.aspect - 0.96) / 0.32));
+    }
+    // Compose the crossing around the belt and contact together. Let go
+    // as the body clears the blade, before the next grapple can take over.
+    // When a leg gives way, finish the blade arc in view before following
+    // the falling head up. Ease this handoff over the start of the tumble.
+    const followKnee = (act?.zone === 1 || act?.zone === 2) && e?.fall?.temporary;
+    if (punchIn && !p.ground && (!holdShot || followKnee)) {
+      const center = probe.copy(anchor);
+      if (!act.zone && e?.hp) center.lerp(e.nape, 0.38 * (1 - smooth((beat - 0.03) / 0.15)));
+      center.sub(cam.position).setLength(focus.distanceTo(cam.position)).add(cam.position);
+      const hold = followKnee ? 1 - smooth((beat - 0.11) / 0.19) : 1;
+      focus.lerp(center, 0.83 * punchIn * hold);
     }
     lastAnchor.copy(anchor);
     // A trunk during a rise or a fast knockback across the line of sight

@@ -28,14 +28,14 @@ test("Every playable Scout starts in free look with automatic targeting in comba
 
 test("An open line accepts an immediate cut or a late cut during focus, then the incoming kick wins", () => {
   for (const hz of [30, 60, 120]) {
-    for (const delay of [0, 1.9, 2.1]) {
+    for (const delay of [0, 1.32, 1.55]) {
       const g = Run.play({ start: 1, intro: true });
       const initial = g.e.hp;
       for (let i = 0; i < 4 * hz && !g.p.ready; i++)
         g.step(1 / hz, { hook: i >= Math.round((16 * hz) / 60) });
       assert.ok(g.p.ready && !g.p.zone);
       for (let i = 0; i < Math.round(delay * hz); i++) g.step(1 / hz, { hook: true });
-      const shouldHit = delay < 2;
+      const shouldHit = delay < 1.38;
       assert.equal(g.p.ready, shouldHit, hz + " Hz, " + delay + " s");
       g.step(1 / hz, { hook: true, strike: true });
       for (let i = 0; i < hz / 2; i++) g.step(1 / hz, { hook: true });
@@ -45,6 +45,45 @@ test("An open line accepts an immediate cut or a late cut during focus, then the
       assert.equal(hit?.data.quick ?? 0, delay === 0 ? 100 : 0);
       if (hit) assert.equal(bladeReward(hit).points, g.score);
     }
+  }
+});
+
+test("A single strike chooses the approach, keeps one contact and only damages a nape", () => {
+  for (const [start, leg, expected] of [
+    [5, false, ["cross"]],
+    [2, false, ["rake"]],
+    [3, false, ["cross", "rise", "dive", "dive"]],
+    [0, true, ["sweep"]],
+    [0, false, ["cross", "rise"]],
+  ]) {
+    const g = Run.play({ start, intro: true });
+    const { p, e } = g;
+    const forms = [];
+    let presses = 0,
+      hp = e.hp;
+    for (let i = 0; i < 540 && forms.length < expected.length; i++) {
+      const strike = p.ready;
+      if (strike) presses++;
+      g.step(dt, {
+        hook: i >= 16,
+        strike,
+        ...(leg ? { aimStamp: 1, hover: { unit: e, zone: 1, reachable: true } } : {}),
+      });
+      for (const hit of g.take()) {
+        const cut = hit.data?.cut;
+        if (!cut) continue;
+        if (!cut.zone) hp--;
+        assert.equal(e.hp, hp);
+        assert.equal(cut.form, p.flightState.action.form);
+        if (start === 5 || start === 2) {
+          assert.ok(p.flightState.action.exit.roll, e.id);
+          assert.equal(!!cut.second, start === 5);
+        }
+        forms.push(cut.form);
+      }
+    }
+    assert.deepEqual(forms, expected, e.id);
+    assert.equal(presses, expected.length);
   }
 });
 

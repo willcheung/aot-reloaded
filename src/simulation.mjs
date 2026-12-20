@@ -310,6 +310,7 @@ export class Run {
     // Once the yoke has failed the result is fixed. Finish simulating
     // the fall without accepting a late kill, supply, shift or repair.
     const input = this.swarm?.failure ? { ...neutral } : { ...neutral, ...keys };
+    input.aimed = input.strike && this.p?.ready && this.p.aligned ? this.e : null;
     // Use the blue cue the player saw, before targeting or substeps advance.
     // An early buffered slash may still connect, but earns no reaction bonus.
     input.quick =
@@ -325,7 +326,9 @@ export class Run {
       if (input.shift) startShift(this);
     }
     if (!this.you && !this.trial && !this.swarm?.failure) {
-      if (!this.down && !this.swarm?.shift) releaseGear(this.p, input);
+      // Release lift and immediate rehooking are pilot assists. Raw
+      // trajectories used by authored motion studies stay ballistic.
+      if ((this.assisted || this.trial) && !this.down && !this.swarm?.shift) releaseGear(this.p, input);
       fireHook(this, input);
       // Grapple assist affects the primary line only. A deliberate combat
       // move must still check for a Titan, even in precision mode.

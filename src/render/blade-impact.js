@@ -78,7 +78,7 @@ function streaks(parent, glow) {
     // Sweep toward the edge of the skin and taper off in the wrist's
     // plane. Adjacent quads share the same center, tangent and UV at
     // their join, so a pause never reveals a chain of individual dots.
-    sweep(cam, at, along, outward, across, span, width, power, fade, reverse, hard) {
+    sweep(cam, at, along, outward, across, span, width, power, fade, reverse, hard, rake = false) {
       if (fade <= 0.008 || n + segments * 12 > capacity * 4) return;
       bend
         .copy(outward)
@@ -96,8 +96,8 @@ function streaks(parent, glow) {
         if (i && side.dot(track[i - 1].side) < 0) side.negate();
       }
       const w = width * (0.66 + 0.34 * power) * (reverse ? 0.81 : 1);
-      band(hard ? ice : fire, fade * 0.82, w * 0.414 * fade);
-      band(hard ? steel : flare, fade * 1.23, w * 0.13);
+      band(hard ? ice : rake ? crimson : fire, fade * 0.82, w * 0.414 * fade);
+      band(hard ? steel : rake ? rose : flare, fade * 1.23, w * 0.13);
       band(white, fade * 1.35, w * 0.046);
     },
     line(cam, at, along, length, width, rgb, alpha) {
@@ -130,6 +130,8 @@ const ice = [0.14, 0.48, 1.15],
   steel = [1.67, 2.18, 2.95];
 const flare = [3.8, 1.56, 0.54],
   fire = [1.8, 0.238, 0.023],
+  crimson = [2.4, 0.019, 0.043],
+  rose = [4.2, 0.43, 0.25],
   white = [4, 3.85, 2.37];
 const fleck = [0.102, 0.003, 0.004],
   shadow = [0.029, 0.002, 0.003],
@@ -217,7 +219,8 @@ export function bladeImpact(scene) {
         active.splice(i, 1);
         continue;
       }
-      const tail = cut.move === "crosscut" ? 0.37 : cut.zone ? 0.182 : 0.125;
+      const accent = cut.form && !reduced;
+      const tail = cut.move === "crosscut" ? 0.37 : accent ? 0.216 : cut.zone ? 0.182 : 0.139;
       const fade = 1 - smooth(age / tail);
       if (fade > 0) {
         edge.copy(cut.edge).transformDirection(bone.matrixWorld);
@@ -230,9 +233,22 @@ export function bladeImpact(scene) {
         at.copy(crossing)
           .addScaledVector(across, cut.offset * cut.extent)
           .addScaledVector(edge, (u - 0.34) * width);
-        const span = width * (1.61 + 1.78 * u) * (cut.zone ? 0.79 : 0.87);
-        const opacity = amount * fade * (cut.zone || cut.move === "crosscut" ? 1 : 0.72);
-        hot.sweep(cam, at, edge, normal, across, span, width, cut.force, opacity, false, cut.hard);
+        const span = width * (1.61 + 1.78 * u) * (accent ? 1.21 : cut.zone ? 0.79 : 0.92);
+        const opacity = amount * fade * (accent || cut.zone || cut.move === "crosscut" ? 1 : 0.78);
+        hot.sweep(
+          cam,
+          at,
+          edge,
+          normal,
+          across,
+          span,
+          width,
+          cut.force,
+          opacity,
+          false,
+          cut.hard,
+          cut.form === "rake",
+        );
         if (cut.second) {
           other.copy(cut.second).transformDirection(bone.matrixWorld);
           fork.crossVectors(other, normal);
@@ -264,7 +280,7 @@ export function bladeImpact(scene) {
           crossing
             .addScaledVector(fork, cut.secondOffset * cut.extent)
             .addScaledVector(other, (travel - 0.45) * width * 0.73);
-          const acrossSpan = width * (1.14 + 1.91 * travel) * (cut.zone ? 0.83 : 0.84);
+          const acrossSpan = width * (1.14 + 1.91 * travel) * (accent ? 1.23 : 0.84);
           hot.sweep(
             cam,
             crossing,

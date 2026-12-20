@@ -108,6 +108,7 @@ export function exhaust(scene) {
     live = -1;
   function event(g, type) {
     if (g.you || !g.p.gas) return;
+    if (type === "slash" && g.p.pass?.form) pending = Math.max(pending, 0.79);
     if (type === "sling" || type === "dash") pending = type === "sling" ? 1.23 : 1.1;
     if ((type === "jet" || type === "grapple" || type === "roof") && g.time - last > 0.4)
       pending = max(pending, 0.83);
@@ -161,7 +162,7 @@ export function exhaust(scene) {
     const { p, time: t } = g;
     if (!hero || g.you || g.down || g.swarm?.shift || g.swarm?.failure) return reset();
     const speed = p.vel.length();
-    const drive = p.gas && p.air && (p.cable || p.jet || p.boost) ? 1 : 0;
+    const drive = p.gas && p.air && (p.cable || p.jet || p.boost || p.pass?.form) ? 1 : 0;
     const power = drive * (p.jet || p.dash ? 1 : 0.29 + 0.71 * sat(speed / 25));
     record(hero, p, t, power);
     const eye = cam.position;

@@ -189,6 +189,7 @@ export function lens(renderer, world) {
     clip: { value: new T.Vector2() },
     speed: { value: 0 },
     glint: { value: 0 },
+    concentration: { value: 0 },
     pain: { value: 0 },
     exposure: { value: 1 },
     time: { value: 0 },
@@ -213,7 +214,7 @@ export function lens(renderer, world) {
  uniform mat4 viewBasis;
  uniform vec2 spread;
  uniform sampler2D holes;
- uniform float speed,glint,pain,time,exposure,focusDistance;
+ uniform float speed,glint,concentration,pain,time,exposure,focusDistance;
  float eyeZ(vec2 p){
    float d=texture2D(depths,p).r;
    return clip.x*clip.y/(clip.y-d*(clip.y-clip.x));
@@ -323,6 +324,9 @@ export function lens(renderer, world) {
  float luma=dot(col,vec3(.2126,.7152,.0722));
  col=mix(vec3(luma),col,1.04);
  col=mix(col,col*vec3(.835,.963,1.13)+vec3(.003,.007,.014),1.-smoothstep(.04,.54,luma));
+ // Cool the periphery when the strike opens. The centre and HUD
+ // keep their contrast so the player can still pick a moving limb.
+ col=mix(col,vec3(.59,.84,1.16)*luma,concentration*(.25+.41*vig));
  col+=glint*vec3(.66,.49,.34)*(1.-vig)*(.39+1.58*smoothstep(.06,.71,luma));
  col=mix(col,vec3(.78,.022,.009),pain*vig);
  gl_FragColor=vec4(col,1.);
@@ -355,7 +359,7 @@ export function lens(renderer, world) {
         renderer.setRenderTarget(previous);
       }
     },
-    draw(scene, camera, time, velocity = 0, flash = 0, hurt = 0, focus = 0, rim = null) {
+    draw(scene, camera, time, velocity = 0, flash = 0, hurt = 0, focus = 0, rim = null, concentration = 0) {
       if (!on) {
         renderer.render(scene, camera);
         return;
@@ -378,6 +382,7 @@ export function lens(renderer, world) {
       uniforms.focusDistance.value = focus;
       uniforms.speed.value = clamp((velocity - 18) / 39, 0, 1);
       uniforms.glint.value = flash;
+      uniforms.concentration.value = concentration;
       uniforms.pain.value = hurt;
       uniforms.time.value = time;
       renderer.setRenderTarget(buffer);

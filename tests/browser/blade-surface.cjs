@@ -25,7 +25,8 @@ const assert = require("node:assert/strict");
     assert.equal(collar.samples, collar.cuts * 4);
     assert.ok(collar.maxError < 0.008, "skin error " + collar.maxError);
     assert.equal(shoulder.passes, 3);
-    assert.equal(shoulder.contacts, 3);
+    // Two single Armored approaches and both edges on the wide Beast cut.
+    assert.equal(shoulder.contacts, 4);
     assert.ok(shoulder.maxError < 0.08 && shoulder.minHand > 0.085);
     assert.equal(passes, (7 + 9) * 6 * 2);
     assert.equal(contacts, passes * 2 - 2); // Two low passes lead with a single blade.

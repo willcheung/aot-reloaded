@@ -1,6 +1,7 @@
 import { Ray, Vector3 } from "three";
 import { castLine, clearShot } from "../world/anchors.mjs";
 import { aimHook, titanReach } from "../game/grapple.mjs";
+import { guidedPoint } from "../game/zones.mjs";
 
 const gear = new Vector3();
 // Show one reachable aim point until the gold reticle takes over. Check
@@ -48,8 +49,19 @@ export function turnNeedle() {
   };
 }
 
+// Judge the projected contact in the same frame as the visible reticle.
+// An untouched assisted camera passing across the mark isn't a manual aim.
+const projected = new Vector3();
+export function bladeSight(p, e, cam) {
+  if (!p.ready || !e?.hp || !p.free || !(p.handSteered || p.lookHold)) return false;
+  const v = projected.copy(guidedPoint(p, e)).project(cam);
+  const radius = (p.aligned ? 0.096 : 0.072) * Math.max(1, 0.8 / cam.aspect);
+  return v.z > 0 && v.z < 1 && (v.x * cam.aspect) ** 2 + v.y ** 2 <= radius ** 2;
+}
+
 export function sightline(g, cam) {
   const { p } = g;
+  p.aligned = !g.you && !g.trial && bladeSight(p, g.e, cam);
   p.sight = p.preview = null;
   const ready = !(g.you || p.pin || g.down || p.stun || p.grip || !p.gas || p.cable || g.swarm?.shift);
   if (ready && (p.free || !p.grappleAssist)) {

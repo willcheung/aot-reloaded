@@ -27,7 +27,7 @@ import {
   takeOff,
   trimFlight,
 } from "./traversal.mjs";
-import { contactFrame, napeSurface } from "./blade.mjs";
+import { contactFrame, napeSurface, strikeForm } from "./blade.mjs";
 import { pinLine, reelPin, settleLines, swing } from "./swing.mjs";
 import { gateReel } from "./trial.mjs";
 import { livingLegs } from "../animation/stride-contact.mjs";
@@ -521,8 +521,15 @@ function cameraHeading(g, input, dt) {
   const x = lerp(e.pivot.x, point.x, blend) - p.pos.x;
   const z = lerp(e.pivot.z, point.z, blend) - p.pos.z;
   const y = lerp(e.pivot.y, point.y, blend) - p.pos.y - 1.5;
-  p.view += clamp(deltaAngle(p.view, atan2(x, -z)) * decay(14, dt), -6.5 * dt, 6.5 * dt);
-  p.pitch = lerp(p.pitch, clamp(atan2(y, Math.hypot(x, z)), -0.96, 1.06), decay(9, dt));
+  const yaw = atan2(x, -z);
+  const pitch = clamp(atan2(y, Math.hypot(x, z)), -0.96, 1.06);
+  if (p.ready) {
+    p.view += deltaAngle(p.view, yaw);
+    p.pitch = pitch;
+  } else {
+    p.view += clamp(deltaAngle(p.view, yaw) * decay(14, dt), -6.5 * dt, 6.5 * dt);
+    p.pitch = lerp(p.pitch, pitch, decay(9, dt));
+  }
 }
 function steer(g, input, dt) {
   const { p, e } = g,
@@ -786,7 +793,8 @@ function steer(g, input, dt) {
     p.reload = 0.37;
     g.emit("slash", pos);
     if (p.ready) {
-      const crit = p.precision;
+      const aimed = !!(input.strike && input.aimed === e);
+      const crit = p.precision || aimed;
       p.ready = false;
       p.focus = 0;
       p.grip = 0.84;
@@ -827,9 +835,11 @@ function steer(g, input, dt) {
         p.pass.reach = 0.16 * smooth((width - 0.85) / 0.68);
         // Raised shoulders and long, swinging arms can cross the off
         // hand's windup even on a narrow neck. Use the end of the blade.
-        if (e.normal && (!p.zone || p.zone >= 3)) p.pass.reach = 0.19;
+        if (e.normal && (!p.zone || p.zone >= 3)) p.pass.reach = p.zone === 3 || p.zone === 4 ? 0.24 : 0.19;
       }
-      p.pass.paired = crit && !(p.pass.direct ? p.pass.low : e.low);
+      p.pass.form = strikeForm(p.pass, e);
+      p.pass.wide = p.pass.form === "cross" && e.id === "beast";
+      p.pass.paired = p.pass.wide || (crit && !(p.pass.direct ? p.pass.low : e.low));
     } else if (p.zone && e.refractory?.[p.zone] > 0) g.emit("resist", p.zonePoint, p.zone);
     else if (p.dist < 8 && e.hp > 0 && (p.zone || !stopCut(g, e))) g.emit("guard");
   }

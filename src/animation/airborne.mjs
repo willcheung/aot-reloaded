@@ -3,6 +3,7 @@
 // The controller supplies signed, damped load so swapping sides never
 // exchanges the arms or feet in one render.
 import { aerial } from "./scout-aerial.mjs";
+import { splitRoll } from "./scout-crossing.mjs";
 import { corkPose, disarmPose } from "./corkscrew.mjs";
 import { motionTrack } from "./tracks.mjs";
 import { followTime } from "../game/flight.mjs";
@@ -314,6 +315,18 @@ export function readyBlade(m, f, air) {
       }
     }
   }
+  // Fold over the hip reels in focus, loading the inside knee first.
+  // The leading arm stays free for the blade solver as the cable releases.
+  const loadKnee = w * (f.focusLoad || 0) * (1 - flank) * (1 - low);
+  if (loadKnee > 0.001) {
+    const inside = m.sides[s > 0 ? 1 : 0];
+    const outside = m.sides[s > 0 ? 0 : 1];
+    joint(hips, 0.34 * loadKnee, 0.87 + 0.26 * low, 0.52 * s, -0.72 * s);
+    joint(spine, 0.41 * loadKnee, 0.24, 0.13 * s, -0.19 * s);
+    joint(head, 0.42 * loadKnee, -0.49, -0.39 * s, 0.29 * s);
+    legs(inside, 0.47 * loadKnee, 1.33, 2.07, 0.41, 0.48);
+    legs(outside, 0.48 * loadKnee, -0.37 + 0.72 * low, 0.59 + low, 0.22, 0.55);
+  }
   // As the hindquarters rise under the wire, open the free elbow and
   // tuck the trailing heel. The striking hand stays loaded.
   const guard = f.travel?.haunch?.value.y || 0;
@@ -395,6 +408,7 @@ const z = new V(0, 0, 1),
   y = new V(0, 1, 0);
 const roll = makeSpin(shape, 1, () => z, 1);
 const wheel = makeSpin(aerial, 1, () => z, 1);
+const split = makeSpin(splitRoll, 1, () => z, 1);
 const axis = new V(),
   q = new Quaternion();
 
@@ -416,8 +430,8 @@ export function followThrough(m, f, a, turn) {
     else corkPose(m, pivot, d, t, w, stop, braking / followTime.turn, true);
     return w * recover;
   }
-  const curve = full ? wheel : roll;
-  if (full) aerial(m, t, d, w * recover);
+  const curve = full ? (a.wide ? split : wheel) : roll;
+  if (full) (a.wide ? splitRoll : aerial)(m, t, d, w * recover);
   else shape(m, spin ? t : 0.71 * t + 0.16, d, w * recover * (spin ? 1 : 0.87), a);
   // Keep the axis in the outgoing world direction while the head and
   // pelvis turn independently. Never rotate the camera with the body.

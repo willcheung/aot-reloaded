@@ -23,7 +23,7 @@ export function releasePose(g, pass) {
   const topple = (pass.zone === 1 || pass.zone === 2) && !!g.e.fall?.temporary;
   const disarm = (pass.zone === 3 || pass.zone === 4) && g.e.refractory?.[pass.zone] > 0;
   const roll =
-    (pass.crit || topple || disarm) &&
+    (pass.crit || topple || disarm || pass.form === "rake" || (pass.form === "cross" && pass.paired)) &&
     !pass.low &&
     vel.y > 4 &&
     vel.length() > 16 &&

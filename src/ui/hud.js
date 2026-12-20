@@ -120,6 +120,7 @@ function mark(g, cam, needle, ready = g.p.ready, hints = false, defense = "") {
     target.style.transform =
       "translate(" + ((1 + point.x) * innerWidth) / 2 + "px," + ((1 - point.y) * innerHeight) / 2 + "px)";
     target.classList.toggle("open", ready);
+    target.classList.toggle("aligned", ready && p.aligned);
     if (ready)
       target.style.setProperty("--focus-arc", Math.round(360 * (1 - p.focus / focusSeconds)) + "deg");
     const guarded = !p.zone && (defense === "hand" || defense === "stance");
@@ -567,7 +568,8 @@ export function HUD() {
     if (!you) {
       const s = g.swarm;
       const sight = $("reticle");
-      sight.hidden = p.ready;
+      sight.hidden = !!p.pass || !!(p.grip && p.swing) || (p.ready && (p.aligned || keepDodge));
+      sight.classList.toggle("focus", p.ready);
       const shot = p.preview?.titan ? "titan" : p.preview?.anchor ? "surface" : "empty";
       if (sight.dataset.hook !== shot) sight.dataset.hook = shot;
       sight.classList.toggle("attach", !!p.sight && shot === "surface");
@@ -678,7 +680,7 @@ export function HUD() {
         cue =
           (touch ? "Strike" : pad ? "X" : "Click") +
           (touch && strike === "Strike" ? "" : "  ·  " + strike) +
-          (p.precision ? "  ✦" : "");
+          (p.precision || p.aligned ? "  ✦" : "");
       } else if (!p.gas) {
         cue = "Out of gas";
         color = "hot";

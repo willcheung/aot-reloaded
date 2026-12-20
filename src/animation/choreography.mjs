@@ -1,9 +1,11 @@
 import { motionTrack } from "./tracks.mjs";
 import { flyingCut } from "./scout-sabre.mjs";
+import { drawStrike } from "./scout-crossing.mjs";
 import { followThrough } from "./airborne.mjs";
 import { V, lerp, smooth } from "../shared.mjs";
 import { armPose, joint, legs, makeSpin, propPoint } from "./articulation.mjs";
 import { freeCut } from "./scout-fencing.mjs";
+import { bladeDrop } from "../game/blade.mjs";
 import { firstContact, strokeTime, strokeWeight } from "../game/flight.mjs";
 
 import { Quaternion } from "three";
@@ -462,6 +464,7 @@ function play(m, a, turn, air) {
     const dt = a.age - interval;
     const reverse = a.double ? ramp(dt, 0.104, interval * 2 - 0.116) : 0;
     if (reverse < 1) cut(m, a, dt, d, w, false);
+    if (a.form) drawStrike(m, a, dt, d, w);
     if (reverse > 0) cut(m, a, dt - interval * 2, -d, w * reverse, true);
   }
   return weight;
@@ -471,7 +474,7 @@ function play(m, a, turn, air) {
 // contact. The departing foot trails the blade through recovery.
 function divingSlash(m, f) {
   const a = f.action;
-  const timed = a?.diving;
+  const timed = a?.diving || a?.form === "dive";
   const weight = timed ? strokeWeight(a) : 0;
   const time = timed ? a.age - a.duration : 0;
   const draw = timed ? (1 - ramp(time, -0.131, -0.019)) * ramp(a.age, 0, 0.073) : 0;
@@ -512,7 +515,7 @@ export function choreograph(m, p, turn) {
   if (!f) return 0;
   const out = Math.max(play(m, f.outgoing, turn, f.weight), followThrough(m, f, f.outgoing, turn));
   const action = Math.max(play(m, f.action, turn, f.weight), followThrough(m, f, f.action, turn));
-  if (f.raisedBlade > 0.001 || f.action?.diving) divingSlash(m, f);
+  if (f.raisedBlade > 0.001 || f.action?.diving || f.action?.form === "dive") divingSlash(m, f);
   return out * (1 - action) + action;
 }
 
@@ -554,24 +557,31 @@ export function matchContact(m, p) {
   // Let the edge trail the hips a little longer and carry less
   // independent arm speed in the same direction at the hit.
   const single = a.prone || (a.collar && !a.paired);
-  const dt = strokeTime(a) - (a.double ? 0.01 : single ? 0 : 0.004);
+  const leadTime = a.double ? 0.01 : single ? 0 : 0.004;
+  const dt = strokeTime(a) - leadTime;
   // Give the return wrist another frame to meet the incoming shoulder
   // on a high double cut. Both peak times stay on the strike clock.
   const w = pulse(dt, a.double && !a.low ? -0.09 : -0.079, -0.008, 0.01, 0.085);
   if (!w) return;
   const back = a.double && a.age > a.duration * 0.5;
   const d = a.dir * (back ? -1 : 1);
-  traceBlade(m, p, a, d, dt, w, false);
-  if (a.paired) traceBlade(m, p, a, -d, dt, w, true);
+  traceBlade(m, p, a, d, dt, w, false, leadTime);
+  if (a.paired) traceBlade(m, p, a, -d, dt, w, true, leadTime);
 }
-function traceBlade(m, p, a, d, dt, w, trailing) {
+function traceBlade(m, p, a, d, dt, w, trailing, leadTime) {
   const side = m.sides[d === 1 ? 1 : 0],
     { arm } = side;
   const crawler = a.low && a.move === "crosscut";
-  const advance = sin(dt * (a.double ? 12 : 19));
+  const rate = a.double ? 12 : 19;
+  const advance = sin(dt * rate);
+  // The hand target leads the blade by four milliseconds. Pivot the new
+  // tangent about the calibrated contact, keeping the trailing wrist below it.
+  const drop = bladeDrop(a.form, a.low);
+  const lead = a.form ? sin(leadTime * rate) : 0;
+  const descent = drop * (advance + lead) - lead * (a.low ? 0.4 : 0.93);
   const depth = crawler ? 0.51 : a.move === "crosscut" ? 0.97 : (1.04 + a.reach) * Math.cos(a.slope || 0);
   goal
-    .set(-d * advance * 0.88, a.height - advance * (a.low ? 0.4 : 0.93), depth - 0.53 * advance * advance)
+    .set(-d * advance * 0.88, a.height - descent, depth - 0.53 * advance * advance)
     .applyAxisAngle(up, pi - a.heading)
     .add(p.pos);
   if (a.collar) goal.addScaledVector(a.collar, a.paired ? 0.65 : 1);

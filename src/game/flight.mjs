@@ -115,6 +115,7 @@ export function resetFlight(p) {
     weight: 0,
     run: 0,
     brace: 0,
+    focusLoad: 0,
     prep: 0,
     prepRate: 0,
     drawAge: 0,
@@ -162,6 +163,8 @@ function advanceStroke(f, p, e, dt) {
       dir: (pass?.dir ?? f.hand) * (pass?.second ? -1 : 1),
       double: !!pass?.double,
       paired: !!pass?.paired,
+      form: pass?.form,
+      wide: !!pass?.wide,
       diving: !!pass?.diving,
       zone: pass?.zone ?? p.zone ?? 0,
       speed: pass?.speed ?? p.vel.length(),
@@ -621,6 +624,7 @@ export function advanceFlight(p, e, dt, district, input) {
   f.foot = lerp(f.foot, f.reach, decay(10, dt));
   f.trailingFoot = lerp(f.trailingFoot, f.foot, decay(12, dt));
   const onLine = p.cable === "titan" && !p.pass;
+  f.focusLoad = lerp(f.focusLoad, onLine && p.ready ? 1 : 0, decay(p.pass ? 34 : 15, dt));
   f.brace = lerp(f.brace, onLine ? smooth((9 - p.dist) / 5) : 0, decay(12, dt));
   // Load the back shoulder before committing to the pass. Maintain
   // that side for the first frames after letting go of the cable.

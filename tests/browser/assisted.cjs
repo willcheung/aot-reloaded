@@ -270,6 +270,34 @@ async function practice(browser, device) {
   console.log("DRILLS · " + device + " 5/5, 4/4, " + seen.join(" → "));
 }
 
+async function aimedCut(browser) {
+  const { page, frame, click, done } = await play(browser, { width: 1366, height: 768, low: false });
+  await click("#hunt");
+  await click("#faces button:nth-child(2)");
+  await click("#start");
+  await frame(16);
+  await page.keyboard.down("Space");
+  await frame(122);
+  assert.ok(await page.isVisible("#track.open:not(.aligned)"));
+  assert.ok(await page.isVisible("#reticle"));
+  // A short correction with the mouse during blue. No special input.
+  for (let i = 0; i < 5; i++) {
+    await look(page, -3, -1);
+    await frame();
+  }
+  assert.ok(await page.isVisible("#track.open.aligned"));
+  assert.match(await page.textContent("#cue"), /✦/);
+  await page.mouse.down();
+  await page.mouse.up();
+  await frame(4);
+  assert.ok(await page.isHidden("#reticle"));
+  await frame(17);
+  const reward = await page.innerText("#toast");
+  assert.match(reward, /perfect cut/i);
+  assert.match(reward, /\+100 quick strike/i);
+  await done();
+}
+
 async function recast(browser) {
   const { page, frame, click, done } = await play(browser, { width: 1366, height: 768, low: false });
   await click("#hunt");
@@ -301,6 +329,7 @@ async function recast(browser) {
   const browser = await launch();
   try {
     await point(browser);
+    await aimedCut(browser);
     await recast(browser);
     await crowd(browser);
     for (const d of ["mouse", "touch", "pad"]) await practice(browser, d);

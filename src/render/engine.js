@@ -416,6 +416,7 @@ export function viewport(canvas, playSound) {
       inspection ? 0 : hurt,
       inspection?.range,
       rim,
+      still || inspection || you ? 0 : p.flightState?.focusLoad || 0,
     );
     edge.value = 0;
     rim?.setScalar(0);

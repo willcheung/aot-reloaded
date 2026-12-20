@@ -9,7 +9,7 @@
 ### Your first hunt
 
 1. Choose **Scout hunt → Elderwood** and leave Attack selected. Hold **Space** when the ring turns gold. Steer with **A** or **D**. Use the pointer to select a body part, or leave the mouse alone for automatic targeting.
-2. Swing past the shoulder. Click or press **J** on **blue**. A star marks the best scoring moment. A hand over the neck becomes the next target. Cut it on blue or press **Shift** to dodge the backhand.
+2. Swing past the shoulder. Click or press **J** on **blue**. The Scout performs the whole cut. A star marks a precision bonus. A hand over the neck becomes the next target. Cut it on blue or press **Shift** to dodge the backhand.
 3. Try a counter in **Scout hunt → Vesper Ward → Beast**. Stay on the starting roof. Wait for the boulder to leave his hand, then click or press **J** on **gold**. Break the stone for 150 points. Press **2** to follow with Crosscut.
 
 Gold also works against some frontal swipes. A red **Dodge** prompt means press **Shift**. Attacks such as Colossal’s steam cannot be parried. Each location and lighting choice has its own best score.
@@ -92,7 +92,9 @@ The game includes [*Bells of Vesper*](../assets/audio/bells-of-vesper.mp3). Its 
 
 ![A scout evading a Titan between the trees](images/forest.jpg)
 
-Choose **Scout hunt → Begin hunt**. Aim at a nearby Titan and hold **Space** until you swing behind the neck. Click or press **J** as soon as the blue ring appears. Its arc shows how much slow motion remains, up to about two seconds. You can still strike after the arc runs out if the cue stays blue. A guard, a wall or a moving target can close the opening earlier. The **✦** marks the best moment for a bonus.
+Choose **Scout hunt → Begin hunt**. Aim at a nearby Titan and hold **Space** until you swing behind the neck. Click or press **J** as soon as the blue ring appears. Its arc shows how much slow motion remains, up to **1.38 seconds**. You can still strike after the arc runs out if the cue stays blue. A guard, a wall or a moving target can close the opening earlier. The **✦** marks a precision bonus. You can earn it through timing or by steering the white dot onto the target until the ring turns red. You can still hit on blue.
+
+The Scout picks the move when you attack. Expect a crossing cut on a standing nape, a tight diagonal cut against Jaw or the face, a rising cut under a guarding arm, a sweep at a level knee and an overhead cut on a dive or a fallen neck. The Scout rolls away when there’s room. No extra keys are required.
 
 Keep holding the line for another pass. A disabled arm or leg only buys time. Cut the nape to finish the Titan, then release, aim and press again.
 

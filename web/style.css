@@ -745,7 +745,9 @@ h1 {
   border: 1px solid #162836b3;
   border-radius: 50%;
   background: #0920323d;
-  box-shadow: 0 0 0 4px #0a202ebd, 0 0 8px #13acb591;
+  box-shadow:
+    0 0 0 4px #0a202ebd,
+    0 0 8px #13acb591;
 }
 #track.open .point::before {
   content: "";
@@ -763,6 +765,28 @@ h1 {
     linear-gradient(white, white) center / 2px 100% no-repeat;
   box-shadow: none;
   filter: drop-shadow(0 1px 1px #16110a);
+}
+#track.open.aligned .point {
+  background: #741624b0;
+  border-color: #fff4ba;
+  box-shadow:
+    0 0 0 4px #400812cb,
+    0 0 16px 3px #ff363aab;
+  --cyan: #ff635a;
+}
+#track.open.aligned i {
+  width: 1.6em;
+  height: 1.6em;
+  filter: drop-shadow(0 0 3px #ffab56);
+}
+#track.open.aligned .point::after {
+  content: "";
+  position: absolute;
+  inset: -0.65em;
+  background:
+    linear-gradient(90deg, #fff4c9 14%, transparent 14% 86%, #fff4c9 86%) center / 100% 3px no-repeat,
+    linear-gradient(#fff4c9 14%, transparent 14% 86%, #fff4c9 86%) center / 3px 100% no-repeat;
+  filter: drop-shadow(0 1px 2px #380809);
 }
 #meters {
   position: absolute;
@@ -2393,6 +2417,13 @@ body.arrival #touch {
   border-radius: 50%;
   box-shadow: 0 0 4px #1a130b88;
 }
+#reticle.focus:after {
+  inset: -6px;
+  border: 2px solid white;
+  box-shadow:
+    0 1px 3px #0e111f,
+    inset 0 0 2px #0e111f;
+}
 #reticle[data-hook="titan"] {
   background: #ffe3a1;
   box-shadow: 0 0 3px 1px #582b0a;
@@ -3287,7 +3318,7 @@ body.racing #score {
 }
 /* Impact numbers live above the sight and below the incoming attack cue. */
 #hud #toast.reward {
-  top: 35%;
+  top: max(24%, 103px);
   left: 50%;
   z-index: 1;
   color: #ffe7ac;

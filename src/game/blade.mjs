@@ -6,21 +6,40 @@ import { V, clamp, pi, smooth } from "../shared.mjs";
 import { projectCollar } from "../characters/collar.mjs";
 import { sideOf } from "./zones.mjs";
 
+// Pick once at commitment. The neck may drop, or the Titan may
+// change its guard during the approach. Aim quality only affects scoring.
+export function strikeForm(pass, e) {
+  if (pass.diving || (pass.direct && !pass.zone)) return "dive";
+  if (pass.zone === 1 || pass.zone === 2) return "sweep";
+  if (pass.zone === 3 || pass.zone === 4) return "rise";
+  if (pass.zone === 5 || e.low) return "rake";
+  return "cross";
+}
+
+// Vertical travel of the cutting edge across the contact plane, in metres.
+// The hand target and the mark on the skin must use the same tangent.
+export function bladeDrop(form, low) {
+  if (form === "sweep") return 0.14;
+  if (form === "rise") return -0.67;
+  if (form === "rake") return 0.66;
+  return low ? 0.4 : 0.93;
+}
+
 export const maxCuts = 8;
 const up = new V(0, 1, 0);
 
 // Blue focus runs on the player's clock. Keep a quick strike at the normal
 // approach pace, then ease into slow motion and out again. Losing the opening
 // still stops the effect immediately. It never extends reach or forces a hit.
-export const focusSeconds = 1.97;
+export const focusSeconds = 1.38;
 export const quickStrikeSeconds = 0.35;
 export function focusStep(p, dt) {
   if (!p.ready || p.swing || p.focus >= focusSeconds) return dt;
   const t = p.focus + dt * 0.5;
   p.focus = Math.min(focusSeconds, p.focus + dt);
-  const hold = smooth((t - 0.32) / 0.26);
+  const hold = smooth((t - 0.32) / 0.2);
   const release = smooth((t - (focusSeconds - 0.2)) / 0.2);
-  return dt * (0.39 - 0.21 * hold + 0.82 * release);
+  return dt * (0.39 - 0.08 * hold + 0.69 * release);
 }
 
 // Keep the original hit-stop budget, but hold the pose for just one
@@ -87,7 +106,7 @@ export function registerCut(g, point, zone, speed, pass) {
   const heading = pass?.heading ?? pi - e.yaw;
   // Tangent of the wrist sweep in matchContact. Find the corresponding
   // diagonal on the exposed surface, even on a rolled or prone body.
-  const swing = new V(-0.88 * sign, pass?.low ? -0.4 : -0.93, 0).applyAxisAngle(up, pi - heading);
+  const swing = new V(-0.88 * sign, -bladeDrop(pass?.form, pass?.low), 0).applyAxisAngle(up, pi - heading);
   const local = swing.clone().transformDirection(inverse);
   const side = local.dot(along) < 0 ? -1 : 1;
   const slant = clamp(Math.abs(local.dot(axis)), 0.31, zone === 5 ? 0.46 : 0.78);
@@ -135,5 +154,6 @@ export function registerCut(g, point, zone, speed, pass) {
   if (cuts.length === maxCuts) cuts.shift();
   cuts.push(cut);
   if (pass?.diving) cut.diving = true;
+  if (pass?.form) cut.form = pass.form;
   return cut;
 }

@@ -433,14 +433,16 @@ export function effects(host, scoutSight) {
       const { cork, action: a } = p.flightState;
       const spinPhase = cork
         ? cork.age / cork.duration
-        : a?.exit?.cork || a?.exit?.sweep
+        : a?.exit?.cork || a?.exit?.sweep || (a?.form && a.exit?.roll)
           ? (a.age - a.duration - followTime.delay) / followTime.turn
           : 0;
       // A cold, narrow wake from the tips. Reserve the wide gold trail
       // and sparks for a real cut, even if it interrupts the roll.
       const airTrail = reduced
         ? 0
-        : 0.24 * smooth((spinPhase - 0.07) / 0.29) * (1 - smooth((spinPhase - 0.61) / 0.27));
+        : (a?.form ? 0.46 : 0.24) *
+          smooth((spinPhase - 0.07) / 0.29) *
+          (1 - smooth((spinPhase - 0.61) / 0.27));
       for (let i = 0; i < 2; i++) {
         const side = hero.sides[i];
         const move = a?.move;
@@ -454,7 +456,10 @@ export function effects(host, scoutSight) {
           a?.locked && move === "strike"
             ? 0.62 * smooth((time + 0.055) / 0.12) * (1 - smooth((time - 0.069) / 0.145))
             : 0;
-        const heat = max(spinHeat * 0.69, lead === side.s ? throughHit : max(throughHit * 0.31, secondary));
+        const heat = max(
+          spinHeat * 0.69,
+          lead === side.s || a?.paired ? throughHit : max(throughHit * 0.31, secondary),
+        );
         if (heat) {
           const pt = side.tip.getWorldPosition(position);
           const frost = move !== "crosscut";

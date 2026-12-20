@@ -11,9 +11,11 @@ export function bladeReward(hit) {
         ? "Titan down"
         : hit.data.cut?.diving
           ? "Diving slash"
-          : perfect
-            ? "Perfect cut"
-            : "Nape strike");
+          : hit.data.cut?.form === "cross" && hit.data.cut.second && !perfect
+            ? "Twin slash"
+            : perfect
+              ? "Perfect cut"
+              : "Nape strike");
   const extras = [];
   if (hit.data.quick) extras.push("+" + hit.data.quick + " Quick Strike");
   if (style) extras.push("+" + style.points + " style");
