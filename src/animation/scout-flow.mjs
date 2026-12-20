@@ -92,7 +92,7 @@ export function carryShoulder(m, p, shift) {
   m.bones.hips.position.addScaledVector(goal, 1 / m.root.scale.y);
 }
 
-export function stepTravel(f, p, dt) {
+export function stepTravel(f, p, dt, forward = 0) {
   const target = p.cable === "titan";
   const hooked = target || p.cable === "roof";
   const jump = p.ignition && !p.cable && f.age > f.jumpAge + 0.075 && f.jumpAge < 0.18 && !p.pass;
@@ -101,6 +101,7 @@ export function stepTravel(f, p, dt) {
   const entering = !f.travel;
   const a = (f.travel ??= {
     harness: spring3(6.4, 1),
+    rider: spring3(3.9, 1),
     thread: spring3(4.9, 1),
     legs: spring3(4.6, 0.94),
     heel: spring3(5.8, 1),
@@ -208,7 +209,7 @@ export function stepTravel(f, p, dt) {
   );
   const stride = smooth(a.takeoff || 0);
   if (a.takeoff) a.takeoff = max(0, a.takeoff - dt / 0.213);
-  const lean = clamp(
+  const extension = clamp(
     0.68 +
       0.196 * stride +
       0.46 * smooth((speed - 7) / 30) -
@@ -222,6 +223,29 @@ export function stepTravel(f, p, dt) {
     0.19,
     1.5,
   );
+  // The wire pulls at the belt. A high line lifts the hips before the
+  // heels, and the feet pass under them as the line pitches up. Hand
+  // control back to the existing draw, flip or landing before contact.
+  const clear =
+    (1 - smooth((a.guard - 0.44) / 0.51)) * (1 - a.dive) * (1 - a.edge.value.x) * (1 - f.preparation);
+  // A released wire no longer supports the hips. Preserve the tangent
+  // of a full-speed roof cast, including its independent elbow catch.
+  const press = p.braking ? 0 : smooth(forward);
+  const swing =
+    (hooked || p.braking) &&
+    airborne &&
+    !flip &&
+    !dodge &&
+    !p.dash &&
+    !p.pass &&
+    !p.jet &&
+    !p.plunge &&
+    !p.grip;
+  const suspend = swing ? clear * (target ? 1 : 1 - press) : 0;
+  const rider = stepSpring(a.rider, goal.set(suspend, suspend * press, p.braking ? suspend : 0), dt);
+  const seatPitch =
+    0.31 + 0.2 * fast - 0.32 * rise - 0.17 * seat - 0.12 * f.tension - 0.13 * f.incline - 0.18 * f.coil;
+  const lean = lerp(extension, seatPitch, rider.x) + 0.47 * rider.y - 0.87 * rider.z;
   // A reversing line first compresses the legs under the belt.
   // As the hips take the lateral pull, open the inside knee to
   // clear the other leg. Lag the reaching heel behind the knee.
@@ -276,6 +300,8 @@ export function swingPose(m, f, w) {
   const { x: lean, y: twist, z: bank } = a.harness.value;
   const k = a.legs.value,
     heel = a.heel.value;
+  const { x: ride, y: drive, z: slide } = a.rider.value;
+  const hang = max(0, ride - drive - slide);
   const tuck = a.tuck,
     line = 1 - tuck;
   const { x: brake, y: flare, z: seat } = a.brakePose.value;
@@ -301,7 +327,7 @@ export function swingPose(m, f, w) {
     (0.183 * a.open * line + 0.132 * stretch) * a.side +
     twist * line * (1 - 0.256 * cutback - 0.304 * arc);
   const check = 0.21 * seat * line;
-  const arch = lerp(-0.095 - 0.238 * a.skim + fold + 0.032 * f.recoil, 0.74, tuck);
+  const arch = lerp(-0.095 - 0.238 * a.skim + fold + 0.032 * f.recoil + 0.23 * slide, 0.74, tuck);
   // Rotate the belt on its own axis. A roll around the body instead
   // of around a fixed world axis keeps the feet trailing in a dive.
   q.setFromAxisAngle(up, swivel);
@@ -317,8 +343,20 @@ export function swingPose(m, f, w) {
     0.593 * wind + (-0.51 + 0.87 * a.guard) * swivel - 0.08 * k.y * line + 0.67 * check,
     -0.13 * roll,
   );
-  joint(neck, w, lerp(-0.39 * a.slope, 0.14, tuck), -0.04 * swivel - 0.37 * check, -0.18 * roll);
-  joint(head, w, lerp(-0.51 * a.slope, 0.21, tuck), 0.16 * f.look * line - 0.53 * check, -0.31 * roll);
+  joint(
+    neck,
+    w,
+    lerp(-0.39 * a.slope + 0.29 * slide, 0.14, tuck),
+    -0.04 * swivel - 0.37 * check,
+    -0.18 * roll,
+  );
+  joint(
+    head,
+    w,
+    lerp(-0.51 * a.slope + 0.36 * slide, 0.21, tuck),
+    0.16 * f.look * line - 0.53 * check,
+    -0.31 * roll,
+  );
   for (const b of m.sides) {
     const s = b.s;
     const near = 0.5 + 0.5 * s * k.y;
@@ -363,6 +401,28 @@ export function swingPose(m, f, w) {
       lerp(-0.051 - 0.039 * near + (0.28 * arc + 0.17 * cutback) * near, -0.005, tuck),
     );
 
+    // Through the bottom of a swing the inside knee leads. At speed
+    // the trailing heel lifts. A check extends one boot beyond the gear
+    // while the other knee stays ready to take the next step.
+    const pump = clamp(0.36 * f.incline + 0.32 * f.hang - 0.2 * f.coil, -0.22, 0.39);
+    legs(
+      b,
+      w * hang * 0.82,
+      0.04 + 1.28 * near + pump,
+      0.9 + 0.63 * behind - 0.31 * pump,
+      0.16 + 0.19 * near,
+      0.52 - 0.26 * near,
+    );
+    legs(
+      b,
+      w * drive * 0.84,
+      -0.14 + 1.49 * near,
+      0.44 + 0.89 * behind,
+      0.11 + 0.22 * near,
+      0.62 - 0.34 * near,
+    );
+    legs(b, w * slide, 1.34 - 0.48 * near, 1.54 - 1.31 * behind, 0.23 + 0.11 * near, 0.24 - 0.47 * near);
+
     const reel = s === 1 ? f.reels?.left : f.reels?.right;
     const working = max(reel?.load || 0, a.line * 0.74);
     const give = reel?.pulse || 0;
@@ -393,7 +453,8 @@ export function swingPose(m, f, w) {
       w,
       lerp(
         -0.78 +
-          0.43 * (lean - 0.85) +
+          0.43 * (lean - 0.85) -
+          0.38 * hang +
           arc * (0.094 * trail - 0.021) +
           0.21 * trail -
           0.22 * give -
@@ -457,6 +518,17 @@ export function swingPose(m, f, w) {
       lerp(1.33 - 0.4 * near - 0.62 * guardArm + 0.182 * arc * near - 0.492 * relax, 1.1, tuck),
       0.17 + 0.31 * retract + 0.18 * inside + 0.32 * guardArm,
       -0.29 + arc * (0.436 * near - 0.116 * trail),
+    );
+    armPose(
+      b,
+      w * slide * 0.91,
+      -0.58 + 0.34 * near,
+      1.24 - 0.22 * trail,
+      0.36 + 0.25 * near,
+      -0.06,
+      -0.14,
+      1.09,
+      -0.13,
     );
     turnBlades(b, w, a, near, trail, stretch);
   }

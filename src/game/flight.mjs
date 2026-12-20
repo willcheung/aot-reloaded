@@ -640,6 +640,6 @@ export function advanceFlight(p, e, dt, district, input) {
   // Keep speed continuous as the old guard unwinds through neutral.
   const winding = onLine && f.prep * p.dir < 0 && close > 0.08;
   response(f, "prep", "prepRate", close * p.dir, onLine ? (winding ? 16 : 27) : a?.locked ? 12 : 20, dt);
-  stepTravel(f, p, dt);
+  stepTravel(f, p, dt, input?.z || 0);
   stepExpression(f, dt, strokeWeight(f.action));
 }

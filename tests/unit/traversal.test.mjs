@@ -10,6 +10,47 @@ import { sightline } from "../../src/ui/sightline.mjs";
 import { releaseGear } from "../../src/game/traversal.mjs";
 
 const dt = 1 / 120;
+test("An open swing distinguishes a tap, a feet-first hold and a warning dodge", () => {
+  for (const hz of [30, 60, 120]) {
+    for (const kind of ["tap", "hold", "warning", "cancel"]) {
+      const g = Run.play({ intro: true });
+      const { p } = g;
+      const start = Math.round((38 * hz) / 60);
+      for (let i = 0; i < start; i++) g.step(1 / hz, { hook: i >= Math.round((16 * hz) / 60) });
+      assert.ok(p.cable && !p.ground);
+      if (kind === "warning") g.e.guard = { warned: true, age: 0, strikeAt: 0.3 };
+      g.step(1 / hz, { hook: true, dash: true, dashHeld: true });
+      assert.equal(p.dash > 0, kind === "warning");
+      if (kind === "warning") continue;
+      if (kind === "tap") {
+        g.step(1 / hz, { hook: true });
+        assert.ok(p.dash && !p.braking);
+        continue;
+      }
+      for (let i = 0; i < Math.round(hz * 0.29); i++)
+        g.step(1 / hz, { hook: true, dashHeld: true, strike: kind === "cancel" && i === 0 });
+      assert.equal(p.braking, kind === "hold");
+      assert.equal(p.cd, 0);
+      assert.equal(p.invuln, 0);
+      g.step(1 / hz, { hook: true });
+      assert.ok(!p.braking && !p.dash);
+      assert.equal(g.take().filter((e) => e.type === "dash").length, 0);
+    }
+  }
+});
+
+test("Sliding on a roof line carries through the first boot contact without a dash", () => {
+  const g = Run.play({ intro: true });
+  let slid = false;
+  for (let i = 0; i < 125; i++) {
+    g.step(1 / 60, { left: i >= 16 && i < 104, dash: i === 38, dashHeld: i >= 38 && i < 121 });
+    if (g.p.braking && g.p.ground && g.p.skate) slid = true;
+  }
+  assert.ok(slid);
+  assert.equal(g.p.braking, false);
+  assert.equal(g.p.cd, 0);
+});
+
 test("An intentional release trades speed for height once, preserving dives and high arcs", () => {
   for (const [height, held, input, lift] of [
     [9, 0.55, {}, true],

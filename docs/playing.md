@@ -22,6 +22,8 @@ In **Scout hunt** and **Swarm**, aim before you fire. With **Grapple assist** on
 
 Tap **C** to jump, then hold **E** for one right-hand swing or **Q** for one on the left. Let go early to coast, then press again to keep moving. Each hand gets one anchor per press. Passing the anchor, losing tension or breaking the roof releases the cable. Without another line, gravity brings you down.
 
+**Choose your posture.** Hold a grapple to swing upright from the hips. Hold **W** or push the stick forward to lean into a faster pass. Release forward to sit back into the swing. On an open swing, hold **Shift** (gamepad **B**, touch **Dash**) to slide feet first. Land with enough speed to skid across the roof. Release to recover. A tap still dashes, and a dodge warning takes priority.
+
 **Roll on a fast line.** Hold **Space**. Double-tap **A** or **D** as you lift off, or lean into the turn once you’re high and moving fast. The Scout skips the spin if a roof or tree is in the way. Release Space to glide. For a manual turn, steer hard sideways as you release a **Q** or **E** swing.
 
 **Chain grapples.** Release **Space** after a cut, aim for a roof or another Titan and press **Space** again. You can fire while the blades recover. Keep holding to reel back to the same living Titan. Let go near the top of a fast swing to trade some forward speed for extra airtime.

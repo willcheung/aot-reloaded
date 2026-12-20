@@ -17,20 +17,20 @@ import { placeCanister, refuel } from "./game/supply.mjs";
 import { cancelApproach } from "./game/skills.mjs";
 import { aimHook } from "./game/grapple.mjs";
 import { attachPin } from "./game/swing.mjs";
-import { breakLine, releaseGear } from "./game/traversal.mjs";
+import { breakLine, releaseGear, swingBrake } from "./game/traversal.mjs";
 import { selectPart } from "./game/zones.mjs";
 import { assistTarget } from "./game/targeting.mjs";
 import { makePractice, lessonContact, practiceFlight, practiceStep } from "./game/training.mjs";
 import { openHunt } from "./animation/stances.mjs";
 import { clamp } from "./shared.mjs";
 import { roster } from "./characters/blueprints.mjs";
-import { guardNape, stopCut } from "./game/nape.mjs";
+import { guardNape, stopCut, sweepTime } from "./game/nape.mjs";
 import { pilot, fly } from "./game/scout.mjs";
 import { knockDown, followFall } from "./game/knockdown.mjs";
 import { facing, giant, horizontal, poseGiant } from "./characters/giant.mjs";
 import { startFall, advanceFalls, pendingLanding } from "./animation/fall.mjs";
 import { District, spawns } from "./world/ward.mjs";
-import { oppose, cancel, guardStrike } from "./game/rival.mjs";
+import { oppose, cancel, guardStrike, releaseAt } from "./game/rival.mjs";
 import { setupClash, poseArrival, duel } from "./game/clash.mjs";
 import { useForge } from "./game/forge.mjs";
 import {
@@ -318,6 +318,14 @@ export class Run {
         ? this.e
         : null;
     if (input.tap) maneuver(this, input);
+    if (!this.you && !this.down && (input.dashHeld || this.p.brakeTime)) {
+      const threat = input.dash && fastestThreat(this);
+      const danger =
+        (threat?.wind && !threat.resolved && releaseAt(threat) - threat.attackTime < 0.5) ||
+        sweepTime(threat) < 0.5 ||
+        this.stones.some((s) => s.duration - s.age < 0.5);
+      swingBrake(this.p, input, dt, danger);
+    }
     if (input.refuel) refuel(this);
     if (input.sideStart) this.p.sideKeys &= ~input.sideStart;
     if (!this.down && input.look) this.toggleLook();
@@ -328,7 +336,7 @@ export class Run {
     if (!this.you && !this.trial && !this.swarm?.failure) {
       // Release lift and immediate rehooking are pilot assists. Raw
       // trajectories used by authored motion studies stay ballistic.
-      if ((this.assisted || this.trial) && !this.down && !this.swarm?.shift) releaseGear(this.p, input);
+      if (this.assisted && !this.down && !this.swarm?.shift) releaseGear(this.p, input);
       fireHook(this, input);
       // Grapple assist affects the primary line only. A deliberate combat
       // move must still check for a Titan, even in precision mode.

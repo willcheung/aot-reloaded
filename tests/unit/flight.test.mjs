@@ -65,6 +65,45 @@ function continuity(m, limits) {
     return peak;
   };
 }
+test("A hooked scout hangs upright, leans into forward drive and can swing both boots through", () => {
+  const sample = (forward, brake) => {
+    const g = Run.play({ intro: true });
+    const m = rider();
+    const measure = continuity(m, { hand: 0.19, foot: 0.21, head: 0.11 });
+    const point = (bone) => m.root.worldToLocal(world(bone)).sub(m.root.worldToLocal(world(m.bones.hips)));
+    let lean, speed;
+    for (let i = 0; i <= 112; i++) {
+      g.step(dt, {
+        hook: i >= 32,
+        z: forward && i >= 32 ? 1 : 0,
+        dash: brake && i === 76,
+        dashHeld: brake && i >= 76,
+      });
+      draw(m, g);
+      if (i >= 62) measure();
+      if (i === 76) {
+        const head = point(m.bones.head);
+        lean = Math.atan2(head.z, head.y);
+        speed = g.p.vel.length();
+      }
+    }
+    assert.equal(g.p.cable, "titan");
+    return { lean, speed, feet: m.sides.map((s) => point(s.foot).z), exit: g.p.vel.length() };
+  };
+  const swing = sample(false, false);
+  const drive = sample(true, false);
+  assert.ok(swing.lean > 0 && swing.lean < 0.45);
+  assert.ok(drive.lean > swing.lean + 0.3 && drive.speed > swing.speed);
+  for (const forward of [false, true]) {
+    const approach = forward ? drive : swing;
+    const slide = sample(forward, true);
+    assert.ok(approach.feet.every((z) => z < 0));
+    assert.ok(slide.feet.every((z) => z > 0.25));
+    assert.ok(Math.abs(slide.feet[1] - slide.feet[0]) > 0.08);
+    assert.ok(slide.exit < approach.exit);
+  }
+});
+
 test("Vault folds into a single turn and Cyclone varies the rate through two turns", () => {
   for (const [spin, turns] of [
     [vault, 1],

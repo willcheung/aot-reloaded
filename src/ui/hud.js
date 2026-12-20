@@ -271,7 +271,7 @@ export function HUD() {
       $("actionKeys").innerHTML = keys([
         [pad ? "RT" : "Space", "Hook"],
         [pad ? "X" : "J", "Boost"],
-        [pad ? "B" : "Shift", "Dash"],
+        [pad ? "B" : "Shift", "Dash / slide"],
         [pad ? "← →" : "R", "Reset"],
       ]);
     }
@@ -701,6 +701,8 @@ export function HUD() {
         // Forward motion will not close a vertical gap. Give this hint
         // even while climbing so the pilot can cut thrust in time.
         cue = touch ? "Dive into range" : (pad ? "R3" : "X") + "  ·  Dive into range";
+      } else if (p.braking && hints && !p.ground && !p.ready && !p.pass) {
+        cue = "Feet first";
       } else if (p.pin || p.jet || p.dash || p.plunge || p.skate || p.kick) {
         cue = "";
       } else if (!p.grip && !p.stun && e.hp > 0 && hints && !p.swing) {

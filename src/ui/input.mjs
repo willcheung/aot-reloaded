@@ -374,6 +374,7 @@ export function controller({
         dx,
         dy,
         ...pressed,
+        dashHeld: digital("dash"),
         aimStamp: aimLife > 0 ? aimStamp : undefined,
         jump: getGame()?.you ? digital("jump") : !!pressed.jump,
         rise: digital("jump"),

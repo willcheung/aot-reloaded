@@ -441,7 +441,7 @@ function collision(g, p, e, dt, cutting = false, forward = false) {
       speed < 29 &&
       vel.x * Math.sin(p.view) - vel.z * Math.cos(p.view) > 13 &&
       p.floor === p.surface;
-    const slide = impact && (p.plunge || carry) && startSlide(g, p, speed, new V(x, p.floor, z));
+    const slide = impact && (p.plunge || p.braking || carry) && startSlide(g, p, speed, new V(x, p.floor, z));
     if (slide && !p.plunge) p.rollOut = 0.34;
     if (impact && !slide) {
       const load = landingLoad(p, p.surface >= support && bearing.support, speed);

@@ -44,7 +44,8 @@ export function resetTraversal(p) {
   p.afterCut = false;
   p.rollOut = 0;
   p.edge = p.ignition = p.kick = p.climbing = p.diving = p.slide = p.skate = 0;
-  p.jet = p.plunge = p.crouch = p.pinDown = false;
+  p.jet = p.plunge = p.crouch = p.pinDown = p.braking = false;
+  p.brakeTime = 0;
   p.springSide = p.bankSide = 1;
   p.kickNormal = null;
   p.pin = p.sight = p.preview = p.aimRay = p.hooked = null;
@@ -68,6 +69,38 @@ function carry(p) {
   v.set(v.x * scale, up, v.z * scale);
 }
 
+// Distinguish a tap from a sustained feet-first check on an open arc.
+// Only defer an actual held button. A completed tap, scripted dash, dodge
+// warning or double-tap burst still takes effect on the input edge.
+export function swingBrake(p, input, dt, danger) {
+  const released = !input.dashHeld;
+  const busy =
+    p.stun ||
+    p.pass ||
+    p.queue ||
+    p.assist ||
+    p.swing ||
+    p.kick ||
+    input.strike ||
+    input.skill ||
+    input.jump ||
+    input.dive ||
+    input.rise ||
+    input.burst;
+  if (busy || released) {
+    if (!busy && p.brakeTime && !p.braking) input.dash = true;
+    p.brakeTime = 0;
+    p.braking = false;
+    return;
+  }
+  if (input.dash) {
+    if (danger || p.ready || p.ground || p.dash || !(p.cable || p.flightState.travel?.flight)) return;
+    input.dash = false;
+  } else if (!p.brakeTime) return;
+  p.brakeTime = min(0.12, (p.brakeTime || 0) + dt);
+  p.braking = p.brakeTime >= 0.12;
+}
+
 // A held line keeps its old recovery and target. Letting go after contact
 // frees the spools for a different shot without resetting blade cooldown.
 export function releaseGear(p, input) {
@@ -78,7 +111,7 @@ export function releaseGear(p, input) {
   if (input.hook || input.left || input.right || input.pin) return;
   if (!afterCut && (!p.cable || p.hookTime < 0.18)) return;
   if (p.ground || p.dash || p.pass || p.stun || p.assist || p.queue || !p.gas) return;
-  if (input.dive || input.rise || input.dash || input.skill || input.strike) return;
+  if (p.braking || input.dive || input.rise || input.dash || input.skill || input.strike) return;
   p.hookTime = 0;
   carry(p);
 }
@@ -181,7 +214,7 @@ export function takeOff(g, input, dt) {
     !input.jump
       ? Math.max(0, (p.rollOut || 0) - dt)
       : 0;
-  p.skate = (down || p.rollOut) && p.ground ? max(0, p.skate - dt) : 0;
+  p.skate = (down || p.rollOut || p.braking) && p.ground ? max(0, p.skate - dt) : 0;
   if (p.skate && hypot(p.vel.x, p.vel.z) < 3.1) p.skate = 0;
 }
 export function startSlide(g, p, drop, where) {
@@ -211,6 +244,13 @@ export function steerSlide(p, move, dt) {
   vel.z = cos(a) * remaining;
 }
 export function trimFlight(p, dt) {
+  // Present the boots to the slipstream. Bleed horizontal speed without
+  // cancelling the vertical arc, extending invulnerability or adding lift.
+  if (p.braking && !p.ground && !p.ready && !p.dash && !p.pass) {
+    const drag = Math.exp(-dt * (p.cable ? 1.65 : 0.78));
+    p.vel.x *= drag;
+    p.vel.z *= drag;
+  }
   if (p.jet) {
     // Ease into a powered hover at the ceiling. Cutting the jet here
     // would restart it every few ticks while the player holds climb.

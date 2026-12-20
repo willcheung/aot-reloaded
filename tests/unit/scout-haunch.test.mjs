@@ -78,6 +78,7 @@ test("a held line clears the rising hips from both shoulders without moving the 
 });
 
 test("the draw stays clear of the outer hip on a slower, wider reel", () => {
-  follow(false, -1, -1, 267, 330);
+  // The 1.38 s focus curve reaches the precision mark 66 ticks after blue.
+  follow(false, -1, -1, 267, 333);
   follow(false, 1, -1, 294, 322);
 });

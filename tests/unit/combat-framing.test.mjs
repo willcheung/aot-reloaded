@@ -298,17 +298,28 @@ test("The last Swarm fall clears the tiles until resupply or a switch to free lo
   }
 });
 
+// Wait for the actual precision window. Focus speed changes the approach,
+// while the recoil, turn and release intervals are all relative to the cut.
+function reachPrecision(g, render) {
+  for (let i = 0; i < 540 && !g.p.precision; i++) {
+    g.step(1 / 120, { hook: i >= 6 });
+    render();
+  }
+  assert.ok(g.p.ready && g.p.precision);
+}
+
 test("Rising or diving after the cut immediately returns pitch control to the player", () => {
   for (const action of ["rise", "dive"]) {
     const { g, render, cam } = launch(0);
     const { p } = g;
-    for (let i = 0; i < 505; i++) {
-      g.step(1 / 120, { hook: i >= 6 && i < 474, strike: i === 434 });
+    reachPrecision(g, render);
+    for (let i = 0; i < 71; i++) {
+      g.step(1 / 120, { hook: i < 40, strike: i === 0 });
       render();
     }
     assert.ok(p.guided && p.cutLook);
     const pitch = p.pitch;
-    for (let i = 505; i < 612; i++) {
+    for (let i = 0; i < 107; i++) {
       g.step(1 / 120, { [action]: true });
       render();
       assert.ok(!p.guided && !p.cutLook);
@@ -332,19 +343,20 @@ test("A guided aerial exit holds the wounded neck and the rolling scout until th
       const at = new V(),
         sizes = [];
       let separation = 0;
-      for (let i = 0; i < 613; i++) {
+      reachPrecision(g, render);
+      for (let i = 0; i < 179; i++) {
         const last = p.pos.clone(),
           before = g.time,
           bearing = p.view;
-        const steer = turn && i === 505;
-        g.step(1 / 120, { hook: i >= 6 && i < 474, strike: i === 434, dx: steer ? 0.24 : 0 });
+        const steer = turn && i === 71;
+        g.step(1 / 120, { hook: i < 40, strike: i === 0, dx: steer ? 0.24 : 0 });
         render();
         if (steer) {
           assert.ok(Math.abs(p.view - bearing - 0.24) < 1e-5);
           assert.ok(!p.cutLook && !p.guided);
           break;
         }
-        if (i < 454 || i > 560) continue;
+        if (i < 20 || i > 126) continue;
         assert.equal(p.cutLook?.zone, 0);
         // The Titan crouches on impact. A standing collision volume
         // can otherwise jump almost a metre on the first moving frame.

@@ -283,6 +283,55 @@ async function touchScreen(browser) {
   await done();
   console.log("TOUCH · held climb, dive and duel exclusion passed");
 }
+async function swingHold(browser, device) {
+  const touch = device === "touch";
+  const { ctx, page, click, box, frame, done } = await play(browser, {
+    width: touch ? 870 : 1366,
+    height: touch ? 399 : 768,
+    touch,
+    low: false,
+  });
+  const fingers = await fingersFor(ctx, page, box);
+  if (device === "controller")
+    await page.evaluate(() => {
+      const pad = {
+        mapping: "standard",
+        index: 0,
+        connected: true,
+        axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, () => ({ pressed: false })),
+      };
+      window.buttons = pad.buttons;
+      Object.defineProperty(navigator, "getGamepads", { value: () => [pad] });
+    });
+  const hold = (hook, down) => {
+    if (touch)
+      return down ? fingers.touch(hook ? 1 : 2, hook ? "#tHook" : "#tDash") : fingers.release(hook ? 1 : 2);
+    if (device === "controller")
+      return page.evaluate(
+        ([index, pressed]) => {
+          window.buttons[index].pressed = pressed;
+        },
+        [hook ? 7 : 1, down],
+      );
+    return page.keyboard[down ? "down" : "up"](hook ? "Space" : "Shift");
+  };
+  await click("#hunt");
+  await click("#start");
+  await frame(16);
+  await hold(true, true);
+  await frame(22);
+  await hold(false, true);
+  await frame(19);
+  assert.match(await page.innerText("#cue"), /feet first/i, device);
+  await hold(false, false);
+  await frame(3);
+  assert.doesNotMatch(await page.innerText("#cue"), /feet first/i);
+  await hold(true, false);
+  await done();
+  console.log("SWING", device, "hold and release passed");
+}
+
 async function spare(browser, device) {
   const touch = device === "touch";
   const { page, click, status, shot, frame, done } = await play(browser, {
@@ -411,7 +460,10 @@ async function dryTank(browser) {
     await desktop(browser);
     await touchScreen(browser);
     await dryTank(browser);
-    for (const device of ["keyboard", "touch", "controller"]) await spare(browser, device);
+    for (const device of ["keyboard", "touch", "controller"]) {
+      await swingHold(browser, device);
+      await spare(browser, device);
+    }
   } finally {
     await browser.close();
   }
