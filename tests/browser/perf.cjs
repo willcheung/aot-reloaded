@@ -181,6 +181,7 @@ async function profileOpenings(browser, edition) {
 }
 async function profileWar(browser) {
   const { page, click, status, done } = await play(browser, {
+    fullCast: true,
     width: 1920,
     height: 1080,
     low: false,

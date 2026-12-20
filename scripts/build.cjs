@@ -78,7 +78,8 @@ function comparisons() {
   fs.writeFileSync("offline/compare.html", withFonts(menu, false) + "\n<!--\n" + notices + "\n-->");
 }
 
-async function build() {
+async function build(testPage = false) {
+  if (testPage && (personal || web)) throw Error("A test fixture must be offline.");
   fs.mkdirSync(output, { recursive: true });
   if (process.argv.includes("--editions-only")) {
     if (web || personal) throw Error("The comparison menu is for the local archive.");
@@ -86,6 +87,8 @@ async function build() {
   }
   const result = await esbuild.build({
     entryPoints: ["src/main.js"],
+    // Compile the release roster into the menu. No live unlock flag.
+    define: { "import.meta.previewTitans": JSON.stringify(testPage ? [] : ["jaw", "war"]) },
     bundle: true,
     publicPath: web ? "/" : "",
     assetNames: "assets/[name]-[hash]",
@@ -134,6 +137,7 @@ async function build() {
       "\n-->";
   }
   if (/\/\*(CSS|JS)\*\//.test(html)) throw Error("Unfilled game shell");
+  if (testPage) return html;
   const file = path.join(output, personal ? "personal.html" : "index.html");
   fs.writeFileSync(file, html);
   if (web) {
@@ -153,7 +157,11 @@ async function build() {
   console.log("Attack on Titan Reloaded · " + file + " · " + (bytes / 1048576).toFixed(2) + " MiB");
 }
 
-build().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+// Forge control tests still exercise the complete cast without writing
+// a second playable edition into either of the two output directories.
+if (require.main === module)
+  build().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+else module.exports = () => build(true);

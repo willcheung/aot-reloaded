@@ -108,7 +108,7 @@ async function check(browser, width, height) {
   await click("#pauseGame");
   await click("#quit");
   // The Titan's name remains tappable beside a live timer.
-  for (const portrait of [5, 7]) {
+  for (const portrait of [4, 7]) {
     await click("#faces button:nth-child(" + portrait + ")");
     await click("#start");
     await frame();

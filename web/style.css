@@ -377,6 +377,25 @@ h1 {
 #faces button:hover canvas {
   filter: brightness(1.21) saturate(1.13);
 }
+#faces button.preview canvas {
+  filter: grayscale(1) brightness(0.61);
+}
+#faces button.preview:is(:hover, [aria-pressed="true"]) canvas {
+  filter: grayscale(1) brightness(0.88);
+}
+#faces .preview svg {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: max(15px, 37%);
+  height: auto;
+  aspect-ratio: 1;
+  padding: 2px;
+  background: #0b0e11e6;
+  color: #eee6d7;
+  stroke-width: 2.3;
+  pointer-events: none;
+}
 #faces button:focus-visible {
   outline: 2px solid white;
   outline-offset: 3px;
@@ -443,6 +462,16 @@ h1 {
   position: absolute;
   right: 1em;
   opacity: 0.82;
+}
+#start:disabled {
+  color: #d4d2ce;
+  background: #353739;
+  border-color: #777979;
+  box-shadow: inset 0 0 0 3px #242629;
+  cursor: not-allowed;
+}
+#start:disabled .enter {
+  display: none;
 }
 #menuFoot {
   font-size: 0.85em;
@@ -3367,6 +3396,13 @@ body.racing #score {
   line-height: 1.35;
   padding: 0.05em 1.2em;
   background: linear-gradient(90deg, transparent, #21160dcc 14%, #21160dcc 86%, transparent);
+}
+@media (max-aspect-ratio: 1/1) {
+  /* Portrait warnings begin a fifth of the way down. Leave room for
+     the warning bar, the top half of the receipt and its upward drift. */
+  #hud #toast.reward {
+    top: max(30%, calc(20% + 89px));
+  }
 }
 @media (max-height: 455px) and (min-aspect-ratio: 1/1) {
   /* Keep the battle warning above and the aiming point below the score. */

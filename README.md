@@ -30,7 +30,7 @@ Aim at a Titan until the ring turns gold. **Hold Space to grapple. Click on blue
 | --- | --- | --- |
 | [Swarm](docs/playing.md#defend-the-bell) | Survive three waves. The last brings nine street Titans and the boss you picked. | Build 12 charges with successful cuts. Press **V** near a group to shift into War Hammer once per defense. |
 | [Scout hunt](docs/playing.md#scout-hunt) | Clear all seven bosses in the city or forest. Nightfall adds one HP per boss and gives you 130 seconds. | Target one leg until the knee folds. A roof or tree can catch the falling Titan, so watch where the nape lands. |
-| [Titan clash](docs/playing.md#titan-clash) | Choose your Titan and opponent from 42 possible matchups. | Pick War Hammer, press **R** and draw a shape in the [Forge](docs/playing.md#make-a-custom-war-hammer-creation). Equip it and press **Space** to cast it. |
+| [Titan clash](docs/playing.md#titan-clash) | Choose from five playable Titans. Jaw and War Hammer are available in Inspect. | Close in as Female and use **Space** for a spinning kick. |
 | [Flight trial](docs/playing.md#flight-trial) | Fly through 20 gates. Beat your own ghost or go for gold in 18 seconds. | Hold **Space** and **W**, then tap **J** as a gate turns gold. Steer through the feathers for extra speed. |
 
 **Watch a perfect cut.** On the title screen, press **I**, **6**, then **8**. Choose **Leg** and turn on **Wide view** to see the knee fold on the second hit. Pause with **Space** and step with **,** and **.** to see the blades pass. For a rooftop collapse, open **Inspect** and press **5**. [Viewer controls](docs/playing.md#inspect-the-characters)
@@ -39,12 +39,12 @@ Aim at a Titan until the ring turns gold. **Hold Space to grapple. Click on blue
 
 | Input | Scout | Titan clash |
 | --- | --- | --- |
-| **W A S D** | Run or steer | Approach, retreat or circle |
+| **W A S D** | Run or steer. Hold W to lean into a swing. | Approach, retreat or circle |
 | **Space** | Hold to grapple a nearby Titan or swing to scenery | Use a skill |
 | **J** or left mouse | Strike on blue, parry on gold | Punch or chain a combo |
 | **Mouse** or arrows | Look around and aim | — |
-| **Q** / **E** | Q hooks left, E hooks right. Both catch roofs, walls and tall trees. | Cycle War Hammer creations |
-| **C** / **Shift** | Jump or climb / dash | Guard / dodge |
+| **Q** / **E** | Q hooks left, E hooks right. Both catch roofs, walls and tall trees. | — |
+| **C** / **Shift** | Jump or climb / tap to dash, hold to slide feet first in the air | Guard / dodge |
 | **P** or **Esc** | Pause and release the mouse | Pause |
 
 Scouts always use free look. In Hunt the wheel cycles body parts and **R** returns to the nape. In Swarm both switch Titans. Turn off **Grapple assist** in Pause for exact scenery shots. See [all controls](docs/playing.md#controls) for touch and gamepads.

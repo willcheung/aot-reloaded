@@ -10,7 +10,7 @@ async function test(b) {
     waitCue,
     status,
     done,
-  } = await play(b, { width: 1440, height: 900, low: false, reduce: true });
+  } = await play(b, { width: 1440, height: 900, low: false, reduce: true, fullCast: true });
   await p.evaluate(() => {
     Object.defineProperty(navigator, "getGamepads", { value: () => [null, window.controller, null, null] });
   });

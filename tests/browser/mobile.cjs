@@ -18,6 +18,8 @@ async function phone(browser, width, height) {
   await click("#clash");
   await click("#faces button:nth-child(5)");
   assert.match(await p.locator("#selection").textContent(), /War Hammer/);
+  assert.ok(await p.isDisabled("#start"));
+  await click("#faces button:nth-child(2)");
   await click("#nextRival");
   await click("#start");
   assert.equal((await status()).screen, "play");

@@ -8,6 +8,8 @@
 
 ### Your first hunt
 
+**Jaw and War Hammer** are preview only. Select either gray portrait and choose **Inspect** to view the Titan. Choose an unlocked portrait to start a match. Both Titans can still appear later in a hunt.
+
 1. Choose **Scout hunt → Elderwood** and leave Attack selected. Hold **Space** when the ring turns gold. Steer with **A** or **D**. Use the pointer to select a body part, or leave the mouse alone for automatic targeting.
 2. Swing past the shoulder. Click or press **J** on **blue**. The Scout performs the whole cut. A star marks a precision bonus. A hand over the neck becomes the next target. Cut it on blue or press **Shift** to dodge the backhand.
 3. Try a counter in **Scout hunt → Vesper Ward → Beast**. Stay on the starting roof. Wait for the boulder to leave his hand, then click or press **J** on **gold**. Break the stone for 150 points. Press **2** to follow with Crosscut.
@@ -61,14 +63,14 @@ On the next attempt, the violet scout flies your fastest route. The ghost fades 
 | W A S D | Run or steer in flight. Hold W while grappling to approach faster. A and D choose the side. | Approach, retreat, or circle the rival. |
 | Space | Hold to grapple. Release and press again for a new line. | Cast the current skill. K also works. |
 | J or left mouse | Strike on blue. Parry on gold. | Punch. Tap again to chain. |
-| Q / E | Q hooks left, E hooks right. One swing per press. | Cycle War Hammer creations |
+| Q / E | Q hooks left, E hooks right. One swing per press. | — |
 | G | Toggle grapple assist. Turn it off for exact scenery shots. | |
 | C | Jump, kick off a wall, or hold to rise | Hold to guard |
 | X | Dive or slide | |
-| Shift | Dodge in the direction you steer. Costs 0.5 gas. | Dodge |
-| 1 / 2 / 3 | Vault, Crosscut, Cyclone | War Hammer creation shortcuts |
+| Shift | Tap to dodge for 0.5 gas. Hold on an open swing to slide feet first. | Dodge |
+| 1 / 2 / 3 | Vault, Crosscut, Cyclone | — |
 | Mouse or arrows | Look around and aim. In Hunt the wheel cycles body parts. | |
-| R | Return to nape in Scout hunt. Switch Titans in Swarm with R or the wheel. | Open the Forge for War Hammer. |
+| R | Return to nape in Scout hunt. Switch Titans in Swarm with R or the wheel. | — |
 | V | Use the charged War Hammer shift in Swarm. | |
 | Esc or P | Pause or resume | Pause or resume |
 
@@ -203,6 +205,8 @@ Click a supply or press **1**, **2**, or **3**. You carry your remaining gas int
 | 2 · Tailwind | Reel in 25% faster and spend 25% less gas on a line. Take it twice for 50% of each. |
 | 3 · Aftershock | Perfect cuts stun other street Titans within 29 m for 2 seconds. A second rank doubles the duration. |
 
+**Nightfall tip.** Try Aftershock after wave one and Repair crew after wave two. When several Titans crowd the bell, wait for **✦** on a blue nape strike. The stun buys time to line up the next hook. Dodge on red.
+
 ### War Hammer shift
 
 Every successful cut adds one charge. A perfect cut adds two. At **12 charges**, pick a group, then press **V**, tap **Shift** on the touch controls, or press **D-pad up**. The number beside the prompt counts targets currently in the blue circle. They can still move during the transformation.
@@ -211,19 +215,21 @@ You briefly become War Hammer, cast your last equipped Forge drawing or **Starfa
 
 ## Titan clash
 
-Pick a portrait and an opponent. There are 42 matchups. Move or attack to skip the transformation. Approach with **W**, tap **J** for a three-hit combination, and mix in a special. A held guard reduces damage at the cost of stamina. A timed dodge avoids a hit entirely. Nightfall gives your rival more health and shorter attack delays.
+Pick a portrait and an opponent. Five Titans can enter the arena. Jaw and War Hammer are available in **Inspect**. Move or attack to skip the transformation. Approach with **W**, tap **J** for a three-hit combination, and mix in a special. A held guard reduces damage at the cost of stamina. A timed dodge avoids a hit entirely. Nightfall gives your rival more health and shorter attack delays.
 
 | Titan | Signature move | What to try |
 | --- | --- | --- |
 | Attack | Sweeping grab | Follow a close punch with a heavy sweep. |
 | Female | Spinning kick | Close the gap before the kick. Watch the knee chamber and extend in the viewer or a duel. |
-| Jaw | Pounce | Spring from a four-limbed crouch to the rival’s torso, then sidestep. |
+| Jaw (preview) | Pounce | In Inspect, watch the spring from a four-limbed crouch. |
 | Armored | Shoulder rush | Start the charge a few strides out. |
-| War Hammer | Forge | Choose or draw a creation. Use Rampart to buy time at close range. |
+| War Hammer (preview) | Forge | Inspect the four creation animations. |
 | Beast | Boulder throw | Dodge backward and throw. The throw leads a moving target and follows a fixed arc after release. |
 | Colossal | Steam blast | Wait for an opponent to close in, then cover all directions with steam. |
 
 ## Make a custom War Hammer creation
+
+**Preview only.** You can watch the Forge animations in **Inspect**. The controls below apply when War Hammer is playable again.
 
 Choose **Titan clash**, select **War Hammer** in the fifth portrait, and choose **Begin clash**. Press **R** or tap **Forge**. The fight pauses while you draw. Try a star, choose **Equip drawing**, and press **Space** or tap **Skill**. Your strokes grow into a crystal structure at the rival’s position. The rival can move clear before it forms.
 

@@ -40,7 +40,7 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
     pad || touch
       ? "Push forward to lean in. Flick twice to roll"
       : "Hold W to lean in. Tap A or D twice to roll";
-  const boost = pad || touch ? "Flick twice ↑ boost ↓ brake" : "W W boosts, S S brakes";
+  const boost = pad || touch ? "2× ↑ boost ↓ brake" : "W W boosts, S S brakes";
   if (race) {
     const drill = practice === "air";
     tip = drill
@@ -55,7 +55,7 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
     bind("Click / J", "X", "Boost", "Tap as the ring turns gold");
     bind("W A S D", "Left stick", "Move", steering);
     bind("C / X", "A / R3", "Jump / Dive", "Rise or dive off the line");
-    bind("Shift", "B", "Dash", "Tap to dash, hold to slide. " + boost);
+    bind("Shift", "B", "Dash", "Dash. Hold to slide. " + boost);
     bind("Q / E", "LB / RB", "Tree", "Grapple a tree to the side");
     bind(
       "R",
@@ -84,7 +84,7 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
     );
     bind("Click / J", "X", "Strike", "Strike on blue. Parry on gold");
     bind("W A S D", "Left stick", "Move", steering);
-    bind("Shift", "B", "Dash", "Tap to dodge, hold to slide. " + boost);
+    bind("Shift", "B", "Dash", "Dodge. Hold to slide. " + boost);
     bind("C", "A", "Jump", "Jump or wall kick. Hold to rise");
     bind("X", "R3", "Dive", "Dive and hold to slide on landing");
     bind("Q / E", "LB / RB", null, "Left hook / right hook, one swing per press");

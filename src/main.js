@@ -38,6 +38,14 @@ const mode = {
   practice,
   forest: false,
 };
+// This is a selection rule. Keep the full cast for Inspect and the
+// seven encounters in an existing hunt. Flight Plan has no Titan slot.
+const previewOnly = (index) => import.meta.previewTitans.includes(roster[index].id);
+function selectionLocked() {
+  return (
+    mode.mode !== "trial" && (previewOnly(mode.start) || (mode.mode === "clash" && previewOnly(mode.rival)))
+  );
+}
 const prefs = {
   quality: touch ? 1 : 0,
   reduced: matchMedia("(prefers-reduced-motion:reduce)").matches,
@@ -196,7 +204,7 @@ function toggleMute() {
 function rival(dir) {
   do {
     mode.rival = (mode.rival + dir + roster.length) % roster.length;
-  } while (mode.rival === mode.start);
+  } while (mode.rival === mode.start || previewOnly(mode.rival));
   displayMenu();
 }
 function displayMenu() {
@@ -204,9 +212,10 @@ function displayMenu() {
   const swarm = mode.mode === "swarm";
   const trial = mode.mode === "trial";
   const ent = roster[mode.start];
+  const locked = selectionLocked();
   $("padLegend").textContent = trial
     ? "LT / RT   Course   ·   LB / RB   Daylight   ·   Start   Play"
-    : "LB / RB   Titan   ·   X   Mode   ·   Y   Inspect   ·   Start   Play";
+    : "LB / RB   Titan   ·   X   Mode   ·   Y   Inspect" + (locked ? "" : "   ·   Start   Play");
   $("hunt").setAttribute("aria-pressed", mode.mode === "hunt");
   $("trial").setAttribute("aria-pressed", trial);
   $("locationName").textContent = trial ? "Elderwood" : "Vesper Ward";
@@ -303,6 +312,14 @@ function displayMenu() {
   }
   trainingMenu(mode);
   trainingSettings(mode, prefs);
+  $("start").disabled = locked;
+  $("start")
+    .querySelector("use")
+    .setAttribute("href", locked ? "#padlock" : "#play");
+  if (locked) {
+    $("launchLabel").textContent = "Preview only";
+    $("description").textContent = "Inspect this Titan or choose an unlocked portrait to play.";
+  }
   world.world.lighting(mode.practice ? false : mode.night);
   dirty = true;
 }
@@ -319,10 +336,14 @@ function initMenu() {
   const faces = $("faces");
   for (let [i, spec] of roster.entries()) {
     const item = document.createElement("button");
-    let label = spec.name + " Titan";
+    const label = spec.name + " Titan" + (previewOnly(i) ? " · Preview only" : "");
     item.setAttribute("aria-label", label);
     item.title = label + " · " + spec.move;
     item.append(portraitTile(cast[spec.id]));
+    if (previewOnly(i)) {
+      item.classList.add("preview");
+      item.insertAdjacentHTML("beforeend", '<svg aria-hidden="true"><use href="#padlock"/></svg>');
+    }
     item.addEventListener("click", () => {
       interaction();
       choose(i);
@@ -554,6 +575,11 @@ function home() {
   displayMenu();
 }
 function begin() {
+  // Enter, gamepad Start and leaderboard challenges invoke this directly.
+  if (selectionLocked()) {
+    if (state !== "menu") home();
+    return;
+  }
   listen();
   run = Run.play({
     ...mode,

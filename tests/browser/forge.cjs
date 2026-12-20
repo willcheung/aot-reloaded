@@ -11,7 +11,7 @@ async function check(b, width, height, touch) {
     status,
     done,
     ready,
-  } = await play(b, { width, height, touch, low: false, reduce: true });
+  } = await play(b, { width, height, touch, low: false, reduce: true, fullCast: true });
   const cdp = await ctx.newCDPSession(p);
   const key = p.keyboard;
   let tag = "forge" + width + "-";

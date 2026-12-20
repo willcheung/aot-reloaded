@@ -10,6 +10,19 @@ const url = pathToFileURL(
 ).href;
 const dir = process.env.SHOTS || path.join(os.tmpdir(), "aot-reloaded-qa");
 fs.mkdirSync(dir, { recursive: true });
+let castPage;
+async function castFixture() {
+  if (!castPage) {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "aot-cast-")), "index.html");
+    process.once("exit", () => {
+      fs.rmSync(file, { force: true });
+      fs.rmdirSync(path.dirname(file));
+    });
+    fs.writeFileSync(file, await require("../../scripts/build.cjs")());
+    castPage = pathToFileURL(file).href;
+  }
+  return castPage;
+}
 async function launch() {
   return chromium.launch({
     channel: process.env.CHROME_CHANNEL || "chrome",
@@ -51,6 +64,7 @@ async function play(
     record = false,
     edition = "current",
     localSite = null,
+    fullCast = false,
     assisted,
   } = {},
 ) {
@@ -121,7 +135,7 @@ async function play(
     await page.evaluate(() => document.fonts.ready);
   };
   await page.goto(
-    localSite ??
+    (fullCast ? await castFixture() : localSite) ??
       (edition === "current" ? url : pathToFileURL(path.resolve(offline, edition, "index.html")).href),
   );
   await ready();

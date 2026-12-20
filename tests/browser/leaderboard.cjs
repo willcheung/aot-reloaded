@@ -155,6 +155,13 @@ async function check(browser, localSite) {
     if (request.url().includes("/api/scores") && request.method() === "POST") tickets.push(request.url());
   };
   p.on("request", watch);
+  await a.click("#faces button:nth-child(3)");
+  await a.click("#scores");
+  await a.click("#playCourse");
+  assert.equal((await a.status()).screen, "menu");
+  assert.ok(await p.isDisabled("#start"));
+  assert.deepEqual(tickets, [], "a preview must not issue a leaderboard ticket");
+  await a.click("#faces button:first-child");
   await a.click("#trial");
   for (const drill of ["air", "blade"]) {
     await a.click("[data-course=" + drill + "]");
