@@ -1,4 +1,5 @@
 import { V, clamp, decay, lerp, smooth } from "../shared.mjs";
+import { roundhouseBody } from "./roundhouse.mjs";
 import { motionTrack } from "./tracks.mjs";
 
 // Wind-up runs from -1 to 0. Release runs from 0 to 1. These layers
@@ -97,33 +98,9 @@ function sweep(m, a, normal, t, low) {
   fold(arm, 0.73 * brake, 0.24, 0.13, 1.32, -0.1);
 }
 
-function kick(m, a, t, low, room) {
-  const { hips, spine, chest, neck, head } = m.bones;
-  const { draw, leg, hand, carry, brake } = a;
-  // Wind on the standing hip. Show the back of the shoulder when the
-  // leg whips through, then take the knee down before returning to guard.
-  hips.position.y -= 0.029 * draw + 0.064 * brake;
-  hips.position.x -= 0.053 * leg - 0.042 * carry;
-  hips.rotation.y += 0.16 * draw - 0.48 * leg - 0.24 * hand;
-  spine.rotation.x += 0.136 * draw - 0.138 * hand + 0.223 * carry;
-  chest.rotation.y += 0.17 * draw - 0.26 * hand - 0.21 * carry;
-  neck.rotation.y += 0.283 * hand - 0.183 * draw;
-  head.rotation.y += 0.41 * leg + 0.21 * hand + 0.14 * carry;
-  head.rotation.x -= 0.103 * draw - 0.12 * hand + 0.111 * carry;
-  // Transfer onto the standing leg while the heel is still folded.
-  // Fold under the returning knee before setting it down. Keep a
-  // higher guard for a mark that was already level with the head.
-  const chamber = 0.85 * low * smooth((t + 0.69) / 0.57) * (1 - smooth((t + 0.12) / 0.46));
-  const sweep = room * smooth((t - 0.39) / 0.214) * (1 - smooth((t - 0.62) / 0.327));
-  const catchWeight = room * smooth((t - 0.52) / 0.22) * (1 - smooth((t - 0.76) / 0.24));
-  hips.position.x -= 0.068 * chamber + 0.036 * catchWeight;
-  hips.position.y -= 0.037 * catchWeight;
-  hips.rotation.z += 0.083 * chamber + 0.114 * sweep;
-  hips.rotation.y += 0.12 * chamber - 0.11 * sweep;
-  spine.rotation.z += 0.13 * sweep - 0.07 * catchWeight;
-  chest.rotation.y -= 0.114 * sweep;
-  neck.rotation.z -= 0.17 * sweep;
-  head.rotation.y += 0.15 * sweep - 0.133 * chamber;
+function kick(m, a, t, height, distance) {
+  const { draw, leg, hand, carry } = a;
+  roundhouseBody(m, t, height, distance, draw);
   // Duel uses the shoulder-relative guard. The scout hunt solves the
   // wrists separately in figure space to cover a low or flying target.
   fold(m.sides[0], Math.max(draw, leg, hand, carry), 0.79, 0.18, 1.72, -0.33);
@@ -220,7 +197,7 @@ export function steerPounce(m, p) {
   }
 }
 
-function charge(m, a, t, low) {
+function charge(m, a, t, low, height) {
   const { hips, spine, chest, neck, head } = m.bones;
   const { draw, leg, hand, carry, brake } = a;
   // Gather over the back foot while the free arm cocks high. Torque
@@ -260,6 +237,26 @@ function charge(m, a, t, low) {
   chest.rotation.z -= 0.176 * drive - 0.063 * check;
   head.rotation.z += 0.114 * drive;
   neck.rotation.x -= 0.087 * drive - 0.067 * check;
+  // Drop between the knees with the chin up. Let the near shoulder
+  // pass the hip, then bring the hips under the ribs to catch the rush.
+  // A high, escaping opponent calls for a taller check. Commit to
+  // the lower line only as the rear foot drives off the floor.
+  const level = smooth((0.8 - height) / 0.213);
+  const enter = level * smooth((t - 0.04) / 0.173) * (1 - smooth((t - 0.213) / 0.205));
+  const driveThrough = level * smooth((t - 0.04) / 0.332) * (1 - smooth((t - 0.51) / 0.276));
+  const plant = level * smooth((t - 0.231) / 0.147) * (1 - smooth((t - 0.38) / 0.247));
+  const finish = level * smooth((t - 0.443) / 0.195) * (1 - smooth((t - 0.64) / 0.29));
+  hips.position.y -= 0.039 * enter + 0.092 * plant;
+  hips.position.z += 0.036 * driveThrough + 0.043 * finish;
+  hips.position.x -= 0.068 * driveThrough - 0.041 * finish;
+  hips.rotation.z -= 0.079 * enter - 0.061 * driveThrough;
+  hips.rotation.y -= 0.138 * driveThrough;
+  spine.rotation.x += 0.127 * driveThrough - 0.064 * finish;
+  spine.rotation.y += 0.153 * driveThrough;
+  chest.rotation.y += 0.133 * driveThrough - 0.158 * finish;
+  chest.rotation.z -= 0.09 * plant - 0.095 * finish;
+  neck.rotation.x -= 0.152 * enter + 0.093 * driveThrough;
+  head.rotation.x -= 0.09 * enter - 0.035 * finish;
   const ready = Math.max(draw, leg, hand, carry, 0.57 * brake);
   fold(m.sides[0], ready, 0.32 - 0.83 * hand, 0.12 + 0.18 * hand, 1.42 - 0.47 * hand, -0.17);
   fold(m.sides[1], ready, 0.32 + 0.063 * hand, 0.21, 1.88 - 0.25 * hand, -0.35);
@@ -466,9 +463,9 @@ export function signature(m, p) {
     case "jaw":
       return pounce(m, t);
     case "armored":
-      return charge(m, a, t, low);
+      return charge(m, a, t, low, level);
     case "female":
-      return kick(m, a, t, low, smooth((0.864 - level) / 0.213));
+      return kick(m, a, t, p.contact ? level : 0.84, distance);
     case "war":
       return forge(m, a);
     case "beast":

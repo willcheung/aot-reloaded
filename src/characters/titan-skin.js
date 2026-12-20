@@ -218,10 +218,11 @@ export function joinHip({ p, scale, side, hips, sockets, section, legs, paint, i
   const edge = Array.from({ length: 37 }, (_, i) => pelvis[(72 + s * i) % 72]).concat(seam);
   const rim = Array.from({ length: 48 }, (_, i) => edge[(54 + s * i) % 48]);
   const rings = [rim];
-  const end = Math.max(seat + 0.083 * (knee - hip), hip + 0.479 * (knee - hip));
+  const end = Math.max(seat + 0.17 * (knee - hip), hip + 0.7 * (knee - hip));
   const [positions] = buffers[0];
-  for (let row = 1; row <= 13; row++) {
-    const t = row / 13;
+  const rows = 17;
+  for (let row = 1; row <= rows; row++) {
+    const t = row / rows;
     const profile = section(legs, lerp(belt, end, t));
     const loop = [];
     for (let i = 0; i < 48; i++) {
@@ -232,14 +233,17 @@ export function joinHip({ p, scale, side, hips, sockets, section, legs, paint, i
       const outer = s * u;
       // Gluteus wraps around the trochanter. The inner fold stays
       // close to the pelvis until the femur has room to swing.
-      const fold = smooth((-outer - 0.32) / 0.64);
-      const rise = smooth((t - 0.055 * fold) / (0.741 + 0.138 * fold));
-      const bind =
-        rise >= 1
-          ? null
-          : rise < 0.53
-            ? [hips, hipFold, rise / 0.53]
-            : [hipFold, thigh, (rise - 0.53) / 0.47];
+      const inside = smooth((-outer - 0.23) / 0.71);
+      // The inner arcs start much closer to the knee. Carry their
+      // share of the turn more evenly down the adductors so a folded
+      // leg cannot concentrate the whole bend in a few short edges.
+      const wrap = smooth(t + curve * (0.1 + 0.032 * c + 0.014 * outer - 0.14 * inside));
+      const amount = lerp(wrap, t, lerp(0.31, 0.685, inside));
+      // Quadratic weights keep the surface tangent continuous when the
+      // fold swings through its halfway angle. Let the muscle layer
+      // share only the weight that has already reached the thigh.
+      const fold = (2 * amount) / (1 + amount);
+      const bind = row === rows ? null : [hips, hipFold, fold, thigh, amount ** 2];
       const v = paint(profile, u, c, bind);
       loop.push(v);
       const blend = t + 0.178 * curve;
@@ -254,7 +258,10 @@ export function joinHip({ p, scale, side, hips, sockets, section, legs, paint, i
       const crest = smooth((outer + 0.32) / 1.07);
       const flare = (p.map === "beast" ? 0.105 : 0.193) * crest * curve * (1.21 - 0.72 * t);
       positions[k] += scale * s * radius * (flare + 0.045 * curve);
-      positions[k + 1] -= scale * (end - belt) * (1 - blend) * t;
+      // The inside of the loop starts lower than the crest. Space
+      // every strip from its own rim vertex to the same thigh section.
+      const drop = t + 0.045 * curve * inside;
+      positions[k + 1] = lerp(positions[rim[i] * 3 + 1], scale * (p.bottom - end), drop);
       positions[k + 2] -= scale * radius * curve * (0.142 * rear + 0.023);
     }
     rings.push(loop);

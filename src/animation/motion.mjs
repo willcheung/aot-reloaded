@@ -50,21 +50,18 @@ export function titanPose(m, t, p = {}) {
   let load = smooth(wind) * (1 - smooth(smash * 2)),
     attack = sin(pi * smooth(smash));
   let crouch = beast ? 0.18 : armored ? 0.11 : 0.052;
-  let bend = 0.037 + 0.88 * emerge + breath * 0.022 + load * 0.07 + 0.25 * attack - 0.26 * hit;
-  let twist = 0.43 * load - 0.913 * attack;
+  // The roundhouse supplies its own axial turn and lean.
+  let bend = 0.037 + 0.88 * emerge + breath * 0.022 - 0.26 * hit;
+  if (!female) bend += load * 0.07 + 0.25 * attack;
+  let twist = female ? 0 : 0.43 * load - 0.913 * attack;
   let force = armored || id === "jaw";
   if (p.link === undefined) {
     twist -= punch * alternate * 0.91;
     bend += punch * 0.36 + 0.183 * guard;
   }
-  let heel = female ? smooth(smash / 0.37) * (1 - smooth((smash - 0.48) / 0.43)) : 0;
   if (crawl) {
     let howl = show * (0.23 + 0.21 * sin(t * 1.64)) + 0.32 * load + 0.63 * attack + 0.19 * punch;
     set(m.bones.mandible, 0.009 + 0.024 * (breath + 1) + Math.min(0.78, howl));
-  }
-  if (female) {
-    bend -= 0.64 * heel;
-    twist += 0.93 * heel;
   }
   if (force) {
     bend += load * 0.39;
@@ -85,13 +82,12 @@ export function titanPose(m, t, p = {}) {
     -0.017 -
     0.056 * walk * (Math.sqrt(0.0144 + step * step) - 0.0072) -
     0.022 * walk -
-    0.05 * load -
+    (female ? 0 : 0.05 * load) -
     0.24 * emerge;
   if (!crawl) hips.position.x -= 0.034 * walk * cos(phase);
   // Sit into each long reach so the elbows remain bent as the front
   // claws take weight. Pushing up here would take both paws off the ground.
   if (crawl) hips.position.y = 0.487 - f * f * 0.081 + 0.012 * breath - 0.112 * load + 0.168 * attack;
-  if (female) hips.position.x -= heel * 0.13;
   hips.position.x -= shoulder * tuck * (crawl ? 0.058 : 0.028);
   hips.position.y -= tuck * (crawl ? 0.035 : 0.053);
   set(
@@ -104,14 +100,9 @@ export function titanPose(m, t, p = {}) {
     spine,
     crawl ? 0.064 + bend * 0.34 : crouch + bend * 0.48,
     0.033 * f + twist * 0.36,
-    0.01 * breath + hit * 0.12 + 0.278 * heel,
+    0.01 * breath + hit * 0.12,
   );
-  set(
-    chest,
-    crawl ? 0.061 : 0.024 + bend * 0.5,
-    0.105 * f + twist * 0.37 + turn * 0.22,
-    -0.032 * f + 0.23 * heel,
-  );
+  set(chest, crawl ? 0.061 : 0.024 + bend * 0.5, 0.105 * f + twist * 0.37 + turn * 0.22, -0.032 * f);
   set(
     neck,
     (crawl ? -0.96 : aim * 0.43 - 0.076 + breath * 0.029) + 0.136 * tuck,
@@ -183,8 +174,7 @@ export function titanPose(m, t, p = {}) {
       set(hand, 0.23 + 0.34 * stride);
       continue;
     }
-    let kick = female && right ? attack : 0;
-    set(thigh, -0.102 - leg - 0.15 * load - 0.79 * emerge - kick * 1.81, -0.09 * s, s * (0.026 + load * 0.1));
+    set(thigh, -0.102 - leg - 0.15 * load - 0.79 * emerge, -0.09 * s, s * (0.026 + load * 0.1));
     set(shin, 0.145 + fold * 0.64 + 0.29 * load + 1.33 * emerge);
     set(foot, leg * 0.1);
     let raise = 0.18 + handSwing,

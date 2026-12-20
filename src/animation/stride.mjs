@@ -152,6 +152,12 @@ export function strideContacts(e, dt) {
 export function plantedHeading(root, p, bone, target, yaw, offset = 0) {
   const post = p.steps?.stamp;
   const lock = post?.name === bone.name ? post : p.steps?.[bone.name];
+  const heading = matchFoot(root, lock, target, yaw, offset, lock === post);
+  const brace = p.steps?.brace?.[bone.name];
+  return brace ? matchFoot(root, brace, target, heading, 0, true) : heading;
+}
+
+function matchFoot(root, lock, target, yaw, offset, wide) {
   if (!lock?.weight) return yaw;
   const direction = root.rotation.y + yaw;
   const angle = deltaAngle(direction, lock.angle);
@@ -163,7 +169,7 @@ export function plantedHeading(root, p, bone, target, yaw, offset = 0) {
   // out of reach. Yield smoothly rather than wrenching the leg sideways.
   // The support leg of a kick covers an entire lunge. Let it travel
   // a little farther behind the hip before giving up its footprint.
-  const span = lock === post ? 0.274 : 0.16;
+  const span = wide ? 0.274 : 0.16;
   const ease = Math.max(smooth((drift - span) / 0.28), smooth((Math.abs(angle) - 0.65) / 0.74));
   const w = lock.weight * (1 - ease);
   target.x += w * dx;

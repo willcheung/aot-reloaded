@@ -210,7 +210,7 @@ export const cast = {
 };
 export const roster = [
   { id: "attack", name: "Attack", hp: 3, move: "Sweeping grab", color: 0xedbb69, delay: 1.38 },
-  { id: "female", name: "Female", hp: 4, move: "Spinning kick", color: 0xf7ce96, delay: 1.25 },
+  { id: "female", name: "Female", hp: 4, move: "Roundhouse kick", color: 0xf7ce96, delay: 1.25 },
   { id: "jaw", name: "Jaw", hp: 3, move: "Pounce", color: 0xf3bc75, delay: 1.13 },
   { id: "armored", name: "Armored", hp: 5, move: "Shoulder rush", color: 0xf1c581, delay: 1.37 },
   { id: "war", name: "War Hammer", hp: 4, move: "Forge creations", color: 0xdde6ff, delay: 1.36 },

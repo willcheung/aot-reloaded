@@ -1,5 +1,5 @@
 import { Quaternion } from "three";
-import { V, clamp, smooth } from "../shared.mjs";
+import { V, clamp, deltaAngle, smooth } from "../shared.mjs";
 import { pawFloor } from "../characters/claw-shape.mjs";
 import { ballDistance, raisedHeel } from "../characters/foot-shape.mjs";
 import { setElbow, setKnees } from "./anatomy.mjs";
@@ -64,20 +64,38 @@ function plant(m, pad, t, force, weight) {
     pole.applyQuaternion(root.quaternion);
   } else {
     // Send the toes back first. Roll the heel down as the pad takes load.
-    const pitch = (lead ? 0.53 : 0.39) * force * arc;
+    const roll = pad.pivot === undefined ? 0 : pad.pitch * (1 - smooth(t / start));
+    const pitch = (lead ? 0.53 : 0.39) * force * arc + roll;
     const rest = (end.userData.ref.y + 0.001) * size;
     goal.y = rest + Math.max(lift, raisedHeel(m, pitch, heel).rise) * size;
-    goal.y += Math.max(0, from.y - rest) * (1 - (lead ? pass : smooth(t / 0.042)));
-    ankle.copy(root.quaternion).multiply(parent.setFromAxisAngle(up, s * (0.144 + 0.18 * arc)));
+    if (pad.pivot === undefined)
+      goal.y += Math.max(0, from.y - rest) * (1 - (lead ? pass : smooth(t / 0.042)));
+    const turnout = s * (0.144 + 0.18 * arc);
+    let heading = root.rotation.y + turnout;
+    if (pad.pivot !== undefined) {
+      // Unwind on the ball over the whole catch. A linear pole blend
+      // across opposed directions can reverse the knee in one frame.
+      const angle = deltaAngle(pad.pivot, heading);
+      heading = pad.pivot + angle * smooth(t / start);
+      const ball = ballDistance(m);
+      const oldRadius = ball - raisedHeel(m, pad.pitch, heel).forward;
+      const radius = ball - raisedHeel(m, roll, heel).forward;
+      goal.x += (1 - pass) * size * (oldRadius * Math.sin(pad.pivot) - radius * Math.sin(heading));
+      goal.z += (1 - pass) * size * (oldRadius * Math.cos(pad.pivot) - radius * Math.cos(heading));
+      ankle.setFromAxisAngle(up, heading);
+    } else ankle.copy(root.quaternion).multiply(parent.setFromAxisAngle(up, turnout));
     ankle.multiply(parent.setFromAxisAngle(xAxis, pitch));
-    world.slerp(ankle, weight * smooth(t / 0.057));
+    world.slerp(ankle, weight * (pad.pivot === undefined ? smooth(t / 0.057) : 1));
     if (t < 0.057) {
       // The interrupted stance can still pitch the ball below the new heel.
       local.copy(up).applyQuaternion(parent.copy(world).invert());
       const sole = end.userData.ref.y * local.y - Math.min(0, ballDistance(m) * local.z);
       goal.y = Math.max(goal.y, (sole + 0.001) * size);
     }
-    pole.set(s * 0.288, 0.08, 1).applyQuaternion(root.quaternion);
+    if (pad.pivot !== undefined) {
+      const bearing = heading + 0.137 * s;
+      pole.set(Math.sin(bearing), 0.08, Math.cos(bearing));
+    } else pole.set(s * 0.288, 0.08, 1).applyQuaternion(root.quaternion);
   }
   // Keep each pad on its side of the midline through a lateral hit.
   local.copy(goal).sub(root.position).applyQuaternion(parent.copy(root.quaternion).invert());
@@ -92,7 +110,7 @@ function plant(m, pad, t, force, weight) {
   }
   goal.copy(local).applyQuaternion(root.quaternion).add(root.position);
   limitReach(upper, lower, end, size);
-  if (t < 0.058) {
+  if (t < 0.058 && pad.pivot === undefined) {
     lower.getWorldPosition(local).sub(base).normalize();
     pole.lerp(local, 1 - smooth(t / 0.058));
   }

@@ -7,11 +7,16 @@ const axis = new V(),
 // Swing and axial rotation have different ranges. A thigh can turn
 // through half a revolution on a high kick. Halving its quaternion
 // would reverse the entire hip halfway through that turn.
-function rotateHip({ s, thigh, femur, hipFold }) {
+function rotateHip({ s, thigh, femur, hipFold }, radius) {
   const from = femur.axis;
   const q = thigh.quaternion;
   axis.copy(from).applyQuaternion(q);
   const raised = smooth((axis.y - from.y) / 1.87);
+  // As the thigh closes on the abdomen, the fold slides towards
+  // the advancing leg. Keep the back of the hip on the pelvis.
+  hipFold.position.copy(hipFold.userData.rest);
+  hipFold.position.x += radius * 0.29 * s * Math.max(0, s * (axis.x - from.x));
+  hipFold.position.z += radius * 0.38 * Math.max(0, axis.z - from.z);
   axis.lerp(from, 0.54);
   axis.x += s * 0.165 * raised;
   axis.z += 0.126 * raised;
@@ -94,9 +99,13 @@ export function flexTitan(m, t, p, fall) {
     pectoral.rotation.set(-0.056 * lift, -s * 0.082 * reach, s * 0.08 * lift);
     // A flexed, loaded knee shortens the front of the thigh. Rigid
     // plates glide with it but do not squash into the exposed joint.
-    rotateHip(side);
+    rotateHip(side, profile.leg[1] * scale);
     axis.copy(tibia.axis).applyQuaternion(shin.quaternion);
     const flex = smooth((1 - axis.dot(femur.axis)) / 1.46);
+    // A kneecap riding on the bisector preserves the front of a
+    // folded knee without inheriting the lower leg's axial twist.
+    axis.add(tibia.axis).normalize();
+    side.patella.quaternion.setFromUnitVectors(tibia.axis, axis);
     const amount = flex * mobility;
     quad.position.copy(quad.userData.rest);
     quad.position.y += profile.leg[1] * scale * 0.12 * amount;

@@ -97,8 +97,21 @@ export function sculptLeg(rig, side, y, u, c, skin, out) {
     strength *
       (front * (0.064 * kneeCap + 0.092 * shin - 0.138 * tendon) +
         back * (0.062 * ham - 0.182 * hollow + 0.082 * calf));
+  const cap = Math.abs(y - knee) / (p.leg[3] * 1.31);
+  if (cap < 1 && c > -0.49) {
+    skin[5] = side.patella;
+    skin[6] = 0.78 * smooth(1 - cap) * smooth((c + 0.49) / 1.077);
+  }
   if (v > 0.11 && v < 0.87) {
-    skin[3] = side.quad;
-    skin[4] = smooth((v - 0.11) / 0.238) * smooth((0.87 - v) / 0.272) * smooth((c + 0.48) / 0.85);
+    const tension = smooth((v - 0.11) / 0.238) * smooth((0.87 - v) / 0.272) * smooth((c + 0.48) / 0.85);
+    if (skin[3] === side.thigh) {
+      const share = skin[4];
+      skin[5] = side.quad;
+      skin[6] = tension * share;
+      skin[4] = ((1 - tension) * share) / (1 - skin[6]);
+    } else {
+      skin[3] = side.quad;
+      skin[4] = tension;
+    }
   }
 }

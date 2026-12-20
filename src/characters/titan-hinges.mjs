@@ -57,6 +57,7 @@ export function titanHinges({ id, bones, sides, profile, addDetail }) {
       const { s, thigh } = side;
       const x = profile.body[0] * 0.48 * s;
       const y = shoulder + (rib - shoulder) * 0.39;
+      side.patella = hinge("patella" + s, thigh, s * profile.leg[2], knee, 5);
       side.hipFold = hinge("hipFold" + s, bones.hips, s * profile.leg[0], hip, 0);
       side.radialis = hinge("radialis" + s, side.arm, s * arm[2], joints[7], 0);
       side.upperTwist = hinge("upperTwist" + s, bones.chest, s * arm[0], shoulder, 0);

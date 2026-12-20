@@ -81,7 +81,15 @@ function planStagger(e) {
     // reach as far through the chest as an upright fighter's front foot.
     const through = low && lead ? project(0.15) : null;
     const landing = project(low ? (lead ? 0.376 : 0.27) : lead ? 0.246 : 0.37);
-    contacts.push({ i, front, lead, from, through, landing, high, clearance });
+    const pad = { i, front, lead, from, through, landing, high, clearance };
+    if (high && !lead && m.id === "female" && e.smash) {
+      // The planted foot may be facing almost backwards on a high
+      // roundhouse. Save its heading before the release pose unwinds.
+      const axis = side.foot.matrixWorld.elements;
+      pad.pivot = Math.atan2(axis[8], axis[10]);
+      pad.pitch = Math.atan2(-axis[9], Math.hypot(axis[8], axis[10]));
+    }
+    contacts.push(pad);
   }
   for (const i of [0, 1]) {
     mark(i, false);

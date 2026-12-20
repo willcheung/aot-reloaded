@@ -38,6 +38,19 @@ function transfer(bone, q, frames, weight) {
   if (weight === 1) arc.mid = null;
 }
 
+// A rotation in the figure's frame moves the actual femur. The knee
+// only flexes around its anatomical axis. Match both bind-pose offsets.
+export function turnLeg(root, side, plane, flex, pitch, weight, frames) {
+  const { thigh, shin, foot, femur, tibia } = side;
+  thigh.parent.getWorldQuaternion(aim);
+  aim.invert().multiply(root.quaternion).multiply(plane).multiply(femur.undo);
+  transfer(thigh, aim, frames, weight);
+  aim.copy(femur.align).multiply(turn.setFromAxisAngle(x, flex)).multiply(tibia.undo);
+  transfer(shin, aim, frames, weight);
+  aim.copy(tibia.align).multiply(turn.setFromAxisAngle(x, pitch));
+  transfer(foot, aim, frames, weight);
+}
+
 // When the wrist passes across the opposite shoulder, a fixed elbow pole
 // can line up with the arm and then reverse. Carry the last bend plane
 // along the arm arc. A well-separated pole gradually resumes control.

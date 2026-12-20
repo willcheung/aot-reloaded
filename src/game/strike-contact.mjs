@@ -129,7 +129,7 @@ export function specialContact(a, b) {
     }
   }
   const side = m.sides[1];
-  const { arm, leg } = m.profile;
+  const { arm } = m.profile;
   if (a.id === "attack" || a.id === "armored") {
     if (a.id === "armored") {
       a0.setFromMatrixPosition(side.arm.matrixWorld);
@@ -141,10 +141,14 @@ export function specialContact(a, b) {
     trace(arm[5] * unit);
     trace(extremity(m, side, false, a0, a1));
   } else if (a.id === "female") {
-    a0.setFromMatrixPosition(side.shin.matrixWorld);
-    a1.setFromMatrixPosition(side.foot.matrixWorld);
-    trace(leg[5] * unit);
-    trace(extremity(m, side, true, a0, a1));
+    // The instep turns sideways with the knee. Use the same shin
+    // and foot as the body solver so the hit stays on the visible arc.
+    for (const part of contactHull(a)) {
+      if (!part.distal || !part.limb.leg || part.limb.s !== side.s) continue;
+      a0.copy(part.at);
+      a1.addVectors(part.at, part.line);
+      trace(part.r);
+    }
   } else if (a.low) {
     // The lower fangs pivot about (0, 201, 14) in the source atlas.
     // Match the pad at wrist + 79 and the individual curved claw tips.
