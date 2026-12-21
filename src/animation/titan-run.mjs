@@ -106,7 +106,11 @@ export function recoverHeel(id, p, out, edge, angle, travel, weight) {
   if (!weight) return;
   const push = angle + edge;
   const run = p.run;
-  const roll = run * 0.165 * smooth((push + 0.252) / 0.378) * (1 - smooth((push - 0.126) / 0.565));
+  // Keep turning over the toes as the heel clears a planted stride.
+  // An accelerating runner drives harder through the ankle at release.
+  const drive = Math.max(0, p.balance?.lean || 0);
+  const roll =
+    run * (0.165 + 0.35 * drive) * smooth((push + 0.252) / 0.378) * (1 - smooth((push - 0.126) / 0.565));
   out.roll = lerp(out.roll, roll, weight);
   if (Math.abs(angle) >= edge) return;
   const f = push / (2 * edge);

@@ -17,7 +17,7 @@ import {
   poseGiant,
   titanMass,
 } from "../characters/giant.mjs";
-import { startWind, act, cancel, throwStone, checkStones, releaseAt } from "./rival.mjs";
+import { startWind, act, cancel, throwStone, checkStones, releaseAt, pursuitPace } from "./rival.mjs";
 import { roster } from "../characters/blueprints.mjs";
 import { materialize } from "./forge.mjs";
 const { min, max, atan2 } = Math;
@@ -282,7 +282,14 @@ function drive(g, a, b, input, dt) {
     turnTo(a, yaw, 5.4, dt);
     let movement = f.clone().multiplyScalar(forward).addScaledVector(side, lateral).clampLength(0, 1);
     a.brace = (you ? input.jump : plan.guard) && a.stamina > 4;
-    a.vel.lerp(movement.clone().multiplyScalar(speed * (a.brace ? 0.36 : 1)), decay(7, dt));
+    // Colossal's ring walk is too short to cover an open lane. Carry the
+    // Hunt stride across a large separation, then shorten it before contact.
+    const run =
+      a.id === "colossal" && !a.brace
+        ? smooth((space - 0.28) / 0.32) * smooth((forward - 0.48) / 0.41) * (1 - brace)
+        : 0;
+    const pace = lerp(speed, pursuitPace.colossal * a.h, run);
+    a.vel.lerp(movement.clone().multiplyScalar(pace * (a.brace ? 0.36 : 1)), decay(7 - 3.5 * run, dt));
     if (you && input.dash && !a.dodge && a.stamina >= 16) {
       a.dodge = 1.21;
       a.sprint = 0.25;

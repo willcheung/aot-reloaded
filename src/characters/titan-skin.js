@@ -244,7 +244,12 @@ export function joinHip({ p, scale, side, hips, sockets, section, legs, paint, i
       const outside = smooth((outer + 0.61) / 0.98);
       const carry = side.hamstring ? outside * smooth((t - 0.12) / 0.54) : 0;
       const foldWeight = lerp(wrap, t, lerp(0.31, 0.685, inside));
-      const amount = lerp(foldWeight, 1, (0.62 - 0.1 * c) * carry);
+      // Let the front sweep follow the femur up to the hip crease.
+      // Delaying that rotation leaves a ridge halfway up a raised thigh.
+      // Keep this extra rotation away from the inner adductor fold.
+      const front = side.hamstring ? smooth(c) * smooth(1 + outer / 0.6) : 0;
+      const sweep = (0.48 - 0.17 * t) * smooth((t + 0.1) / 0.49);
+      const amount = lerp(foldWeight, 1, (0.62 - 0.1 * c) * carry + front * sweep);
       // Quadratic weights keep the surface tangent continuous when the
       // fold swings through its halfway angle. Let the muscle layer
       // share only the weight that has already reached the thigh.

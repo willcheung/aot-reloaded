@@ -8,7 +8,7 @@ import { stonePosition, traceStone, strikeStone } from "../world/strikes.mjs";
 import { trackDefender, advanceThrow } from "./stone-contact.mjs";
 import { skirtFalls } from "../world/traffic.mjs";
 import { footprint, treeClearance, waypoint } from "../world/streets.mjs";
-import { pi, clamp, sat, lerp, decay, deltaAngle } from "../shared.mjs";
+import { pi, clamp, sat, lerp, decay, deltaAngle, smooth } from "../shared.mjs";
 import { advanceGiant, horizontal, turnTo, facing, cancel } from "../characters/giant.mjs";
 import { breakLine } from "./traversal.mjs";
 import { cancelApproach } from "./skills.mjs";
@@ -356,6 +356,28 @@ function followScout(e, yaw, rate, dt, passing) {
   } else turnTo(e, yaw, rate, dt);
 }
 
+// Top speed in standing heights per second. Jaw travels on four feet
+// and Beast walks into throwing range. Neither uses the upright run.
+export const pursuitPace = { attack: 0.59, female: 0.68, armored: 0.55, war: 0.56, colossal: 0.47 };
+const gatherTime = 0.78;
+const chargeRange = 18;
+
+// Give a crossing or incoming Scout room to pass the shoulder. Start
+// accelerating once there is space to take a full step and brake again.
+function pursue(g, e, d, dt) {
+  const { p } = g;
+  if (p.hooked === e || (g.e === e && (p.cable === "titan" || p.pass || p.ready))) return 0;
+  if (e.pose.rise || e.openTime || p.stun || p.grip) return 0;
+  const reach = e.id === "war" || e.id === "armored" ? chargeRange : attackRadius(e);
+  const committed = e.chase > gatherTime;
+  if (d <= reach + (committed ? 0 : e.h * 0.41)) return 0;
+  const { x, z } = p.vel;
+  const leaving = ((p.pos.x - e.pos.x) * x + (p.pos.z - e.pos.z) * z) / d;
+  if (!committed && !p.ground && !p.cable) return 0;
+  if (leaving < 0.52 * Math.hypot(x, z) - 0.85 && d + 2 * leaving < 3 * e.h) return 0;
+  return (e.chase || 0) + dt;
+}
+
 export function oppose(g, dt, e = g.e) {
   const passing = g.e === e && g.p.pass && !g.p.pass.move && !g.p.pass.direct;
   const { p, time } = g;
@@ -374,6 +396,8 @@ export function oppose(g, dt, e = g.e) {
   advanceGuard(g, e, dt);
   let canMove = !e.stun && !e.attackTime && !e.guard && e.dropSpeed == null;
   if (canMove && !e.timeout && beginIntercept(g, e, target)) canMove = false;
+  const pace = pursuitPace[id];
+  if (pace) e.chase = canMove ? pursue(g, e, d, dt) : 0;
   if (canMove) {
     const pressure = 1 - e.hp / e.maxHp;
     let speed = (id === "colossal" ? 2.21 : e.low ? 7.2 : 4.1) * (1 + 0.27 * pressure);
@@ -390,14 +414,34 @@ export function oppose(g, dt, e = g.e) {
         : (e.low && !cutting ? 1.6 : 0.89) * (1 + pressure * 0.38);
     if (g.e === e && p.ready) rate = 0;
     followScout(e, yaw, rate, dt, passing);
-    let dash = id === "armored" || e.low;
-    let ranged = id === "war" || id === "beast";
-    let reach = ranged ? 76 : dash ? 18 : id === "colossal" ? 30 : attackRadius(e) + 0.4;
-    let enter = id === "colossal" ? 14 : e.low ? 7.8 : 9.8;
-    let forward = facing(e.yaw);
-    let intent = clamp((d - enter) * 0.2, 0, 1) * clamp(1.65 - abs(deltaAngle(e.yaw, yaw)), 0, 1);
+    const dash = id === "armored" || e.low;
+    const ranged = id === "war" || id === "beast";
+    // Steam is centered on the planted body. Lead an incoming aerial
+    // pass, but get inside the actual radius before venting at a runner.
+    const lead = id === "colossal" ? (p.ground ? 0 : 1) : 0.4;
+    let reach = ranged ? 76 : dash ? chargeRange : attackRadius(e) + lead;
+    const enter = id === "colossal" ? 14 : e.low ? 7.8 : 9.8;
+    const forward = facing(e.yaw);
+    const turn = abs(deltaAngle(e.yaw, yaw));
+    if (e.chase) {
+      // Close before the first ranged cast, but don't chase a fleeing
+      // Scout indefinitely when a shot is already available.
+      if (id === "war" && !e.sequence && e.age < 2.32) reach = chargeRange;
+      // Plant short of an elevated opponent. The last few metres are
+      // a measured step into guard, leaving room to strike over the ledge.
+      const high = id === "attack" || id === "female" ? smooth(((p.pos.y - pos.y) / h - 0.38) / 0.24) : 0;
+      const corner = destination === target ? 1 : smooth(horizontal(pos, destination) / (h * 0.24));
+      const gap = (d - reach) / h;
+      const room = smooth((gap - 0.175 * high) / 0.34);
+      const drive = smooth((e.chase - gatherTime) / 0.64) * (1 - smooth((turn - 0.32) / 0.89));
+      const approach = lerp(speed, 1.35, high * smooth(gap / 0.12));
+      speed = lerp(speed, lerp(approach, h * pace * (1 + 0.09 * pressure), room), drive * corner);
+      // A shortened step carries less momentum into the windup.
+      reach -= 0.2 * high * drive;
+    }
+    const intent = clamp((d - enter) * 0.2, 0, 1) * clamp(1.65 - turn, 0, 1);
     e.vel.lerp(forward.multiplyScalar(speed * intent * chaseRate(e)), decay(4, dt));
-    if (!e.timeout && d < reach && (!e.low || destination === target) && abs(deltaAngle(e.yaw, yaw)) < 1.5) {
+    if (!e.timeout && d < reach && (!e.low || destination === target) && turn < 1.5) {
       startWind(g, e, target, e.delay * (g.night ? 0.84 : 1) * (1 - 0.21 * pressure));
     }
   } else if (e.attackTime) {

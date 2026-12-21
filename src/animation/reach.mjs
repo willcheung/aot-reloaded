@@ -297,6 +297,30 @@ const running = {};
 const passing = {};
 const support = {};
 const step = {};
+// A foot planted at walking speed can end up farther behind the hips
+// than the new running stride expects. Rock onto the ball before the
+// leg locks. Use the actual ankle target, including the old footprint.
+function rollThrough(m, side, target, yaw, pitch, weight) {
+  const { thigh, shin, foot } = side;
+  const { root } = m;
+  const scale = root.scale.y;
+  const length = shin.position.length() + foot.position.length();
+  thigh.getWorldPosition(b);
+  const excess = b.distanceTo(target) / scale - length * 0.986;
+  if (excess <= 0) return 0;
+  // Ease into the limit over the final one percent of leg length.
+  const edge = length * 0.012;
+  const rise = excess < edge ? (excess * excess) / (2 * edge) : excess - edge * 0.5;
+  const { forward, rise: start, pivot } = raisedHeel(m, pitch, support);
+  const roll = weight * Math.min(0.36, rise / pivot);
+  raisedHeel(m, pitch + roll, support);
+  const advance = (support.forward - forward) * scale;
+  target.x += advance * Math.sin(yaw);
+  target.z += advance * Math.cos(yaw);
+  target.y += (support.rise - start) * scale;
+  return roll;
+}
+
 function plant(m, p) {
   const { root } = m,
     { phase = 0, walk = 0, stepX = 0, stepZ = 1, arc = 0 } = p;
@@ -309,7 +333,8 @@ function plant(m, p) {
   m.bones.hips.position.y -= cut * 0.026;
   // The body unfolds from the crouch over two loaded feet. Blending
   // the ankle lock here lets the steep shin drive the toes underground.
-  for (const { s, thigh, shin, foot } of m.sides) {
+  for (const side of m.sides) {
+    const { s, thigh, shin, foot } = side;
     const rest = foot.userData.ref;
     const phaseStep = phase + (s === 1 ? 0 : pi);
     const swing = Math.max(0, Math.cos(phaseStep));
@@ -336,7 +361,7 @@ function plant(m, p) {
     attackStep(m, p, s, step);
     const mobile = 1 - step.stamp;
     const push = running.roll * mobile;
-    const pitch =
+    let pitch =
       0.35 * recoil +
       mobile * (walking * (0.186 - 0.5 * sweep) * clamp(stepZ, -1, 1) + running.pitch + passing.pitch) +
       step.pitch +
@@ -390,6 +415,10 @@ function plant(m, p) {
     // The forward pad extends a quarter of the ball lever past the pivot.
     const span = 1.25 * ballDistance(m) * root.scale.y;
     const tilt = stepOnto(root, p, foot, a, rest.y * root.scale.y, yaw, span);
+    if (open && sweep < 0 && lock?.weight && !step.turn && !step.stamp) {
+      const drive = smooth((p.run || 0) / 0.45) * smooth(lock.weight / 0.36);
+      pitch += rollThrough(m, side, a, yaw + root.rotation.y, pitch, open * drive);
+    }
     // A long pivot can take the heel beyond the available standing
     // height. Settle onto the ball before solving either leg.
     const pivoting = m.id === "female" && s < 0 && step.turn && !p.punch;

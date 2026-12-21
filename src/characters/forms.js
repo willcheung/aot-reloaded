@@ -776,8 +776,8 @@ export function makeFigure(id, slot = 0) {
           const sweep = bump(y, s * u, hip + gap * 0.46, 0.41, gap * 0.35, 1.51);
           const inner = bump(y, s * u, hip + gap * 0.77, -0.79, gap * 0.173, 0.72);
           const factor = id === "attack" ? 1 : 0.42;
-          w *= 1 + factor * (0.21 * sweep + 0.17 * inner);
-          d *= 1 + factor * ((0.13 - 0.087 * smooth(-c)) * sweep + 0.07 * inner);
+          w *= 1 + factor * (0.132 * sweep + 0.127 * inner);
+          d *= 1 + factor * ((0.058 - 0.015 * smooth(-c)) * sweep + 0.045 * inner);
         }
         const inside = id === "female" ? 21 : 7;
         if (y > seat && y < knee && tx * s < inside) tx = inside * s;
