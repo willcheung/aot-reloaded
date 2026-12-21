@@ -7,7 +7,7 @@ import { returnTarget } from "../game/follow-cut.mjs";
 import { timeLeft } from "../game/openings.mjs";
 import { canRefuel } from "../game/supply.mjs";
 import { sat } from "../shared.mjs";
-import { roster } from "../characters/blueprints.mjs";
+import { huntOrder } from "../characters/blueprints.mjs";
 import { releaseAt, counterWindow, clearedSwipe } from "../game/rival.mjs";
 import { parts, guidedPoint, integrity, strength, downed, priorityPart } from "../game/zones.mjs";
 import { braced, napeDefense } from "../game/vulnerability.mjs";
@@ -376,7 +376,7 @@ export function HUD() {
           (g.forest ? "Elderwood  " : "Hunt  ") +
             String(g.defeated + 1).padStart(2, "0") +
             " / " +
-            String(roster.length).padStart(2, "0"),
+            String(huntOrder.length).padStart(2, "0"),
         );
         $("segments").replaceChildren(...Array.from({ length: e.maxHp }, () => document.createElement("i")));
       } else {

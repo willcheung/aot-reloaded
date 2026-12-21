@@ -25,9 +25,42 @@ async function castFixture() {
 }
 async function launch() {
   return chromium.launch({
+    headless: true,
     channel: process.env.CHROME_CHANNEL || "chrome",
     args: ["--enable-unsafe-swiftshader"],
   });
+}
+// Install before navigation, including reloads. Simulate ownership in this
+// document only. Neither the first request nor retries reach the OS cursor.
+async function isolatedContext(browser, options) {
+  const ctx = await browser.newContext(options);
+  await ctx.addInitScript(() => {
+    let owner = null;
+    Object.defineProperty(document, "pointerLockElement", { get: () => owner });
+    const change = (next) => {
+      if (owner === next) return;
+      owner = next;
+      queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange")));
+    };
+    Element.prototype.requestPointerLock = async function () {
+      change(this);
+    };
+    document.exitPointerLock = () => change(null);
+    // Locked mouse presses reach the canvas even over a HUD button.
+    for (const type of ["mousedown", "mouseup", "click"]) {
+      window.addEventListener(
+        type,
+        (event) => {
+          if (!owner || event.target === owner || event.pointerType === "touch") return;
+          event.stopImmediatePropagation();
+          event.preventDefault();
+          owner.dispatchEvent(new MouseEvent(type, event));
+        },
+        true,
+      );
+    }
+  });
+  return ctx;
 }
 // Control animation time only. All actions go through the game's public buttons,
 // mouse, keyboard or touch inputs, and observations come from the visible HUD.
@@ -87,7 +120,7 @@ async function play(
     "swarm-before": "swarmdemo",
   }[edition];
   assert(storage, "unknown build");
-  let ctx = await browser.newContext({
+  let ctx = await isolatedContext(browser, {
     viewport: { width, height },
     hasTouch: touch,
     isMobile: touch,
@@ -329,4 +362,4 @@ async function fingersFor(ctx, p, box) {
   }
   return { touch, release, move, look };
 }
-module.exports = { fingersFor, pressMouse, launch, play, dir, url, clock };
+module.exports = { fingersFor, pressMouse, launch, isolatedContext, play, dir, url, clock };

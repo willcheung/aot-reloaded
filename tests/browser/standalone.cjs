@@ -1,11 +1,11 @@
-const { launch, clock } = require("../helpers/chrome.cjs");
+const { isolatedContext, launch, clock } = require("../helpers/chrome.cjs");
 const { pathToFileURL } = require("node:url");
 const { mkdtempSync, copyFileSync, unlinkSync, rmdirSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
 const assert = require("node:assert/strict");
 async function check(browser, file) {
-  const ctx = await browser.newContext({ offline: true, viewport: { width: 1024, height: 640 } });
+  const ctx = await isolatedContext(browser, { offline: true, viewport: { width: 1024, height: 640 } });
   const p = await ctx.newPage();
   const network = [],
     errors = [];

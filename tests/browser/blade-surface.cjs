@@ -1,7 +1,7 @@
 // Build the same skinned figures from the local texture atlases as the
 // release. Nothing in this browser-only check ships to players.
 const { buildSync } = require("esbuild");
-const { launch } = require("../helpers/chrome.cjs");
+const { isolatedContext, launch } = require("../helpers/chrome.cjs");
 const assert = require("node:assert/strict");
 
 (async () => {
@@ -14,7 +14,8 @@ const assert = require("node:assert/strict");
   }).outputFiles[0].text;
   const browser = await launch();
   try {
-    const page = await browser.newPage({ offline: true });
+    const ctx = await isolatedContext(browser, { offline: true });
+    const page = await ctx.newPage();
     await page.addScriptTag({ content: code });
     const { passes, contacts, maxError, minHand, timing, night, collar, shoulder, driven, guard } =
       await page.evaluate(() => surfaceStudy.run());

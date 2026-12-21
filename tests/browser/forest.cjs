@@ -66,11 +66,11 @@ async function hunt(browser) {
     "both fortified napes require a leg break",
   );
   assert.ok(
-    evaded && strikes === 36,
+    evaded && strikes === 27,
     "night warnings and nape openings " + strikes + " " + JSON.stringify(result),
   );
   assert.equal(result.heading, "Victory", JSON.stringify(result));
-  assert.match(result.result, /7 \/ 7 Titans defeated/);
+  assert.match(result.result, /5 \/ 5 Titans defeated/);
   assert.equal(result.health, "100");
   await click("#quit");
   await click("#ward");

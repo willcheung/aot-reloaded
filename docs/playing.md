@@ -4,13 +4,13 @@
 
 ## First flight
 
-**Aim at the Titan and click once.** A check mark means the Scout will grapple and cut when the path opens. You can let go right away. Pull back with **S** before the draw to cancel. On touch, tap **Strike**. On a controller, press **X**. Each new attack needs a fresh press.
+**Aim at the Titan and click once.** The Scout grapples and cuts when the path opens. You can let go right away. Pull back with **S** before the draw to cancel. On touch, tap **Strike**. On a controller, press **X**. Each new attack needs a fresh press.
 
 ### Your first hunt
 
-**Jaw and War Hammer** are preview only. Select either gray portrait and choose **Inspect** to view the Titan. Choose an unlocked portrait to start a match. Both Titans can still appear later in a hunt.
+**Jaw and War Hammer** are preview only. Select either gray portrait and choose **Inspect** to view the Titan. Choose an unlocked portrait to start a match.
 
-1. Choose **Scout hunt → Female**. On the starting roof, leave movement centred and click once when you see **Dive**. The Scout launches high and turns headfirst over the shoulder. Try **Elderwood** for the longer dive.
+1. Open the **[rooftop dive](https://aot-reloaded.vibecodingdad.com/#dive)**. Hold **Space** and click once before the ring turns blue. You can release both right away. The Scout launches high and turns headfirst over the shoulder. Try **Elderwood** for the longer dive.
 2. Click again when the guard comes up to cut the arm. You can also hold **Space** for a manual grapple and click when the ring turns blue. A star marks a precision bonus. Press **Shift** to dodge a backhand.
 3. Try a counter in **Scout hunt → Vesper Ward → Beast**. Stay on the starting roof. Wait for the boulder to leave his hand, then click on **gold**. Break the stone for 150 points. Press **2** to follow with Crosscut.
 
@@ -104,16 +104,16 @@ Choose **Scout hunt → Begin hunt**. Aim at a nearby Titan and hold **Space**. 
 
 The ring drains as the game returns to full speed. On a Titan line this takes up to **1.08 seconds** against a boss or **0.70 seconds** against a street Titan. You can still strike with an empty ring if the cue stays blue. A guard, a wall or a moving target can close the opening earlier. The **✦** marks a precision bonus. Earn it through timing or by steering the white dot onto the target until the ring turns red.
 
-**Try six approaches from the starting roof.** Choose Vesper Ward in daylight with Grapple assist on. For each row, select the target, set up the approach and **click once**. The cue shows what the current approach sets up. Steering, the Titan's movement or a guard can change the cut before the draw.
+**Try six approaches from the starting roof.** Choose Vesper Ward in daylight with Grapple assist on. For each row, select the target, set up the approach and **click once**. All five bosses support these attacks. The examples give you a starting angle. Steering, the Titan's movement or a guard can change the cut before the draw.
 
-| Move | First target | How to set it up |
+| Move | Example target | How to set it up |
 | --- | --- | --- |
-| Split-leg dive | Female | Leave the movement keys alone. Swing high over the nape. |
+| Split-leg dive | Female | Hold **Space** and click before blue, even while holding **W**. A click from rest also works. |
 | Tuck to long dive | Colossal | Click immediately, before the steam blast. You can also try the longer line to Female in **Elderwood**. |
 | Headfirst draw | Beast | Scroll up once to aim at the face. |
-| One-knee cross draw | Attack | Hold **W** as you click. |
+| One-knee cross draw | Attack | Hold **W** and click without Space. |
 | Wraparound leg cut | Attack | Scroll down once to select the left leg. |
-| Low rolling pass | Attack | Select the same leg and hold **D** as you click. |
+| Low rolling pass | Attack | Select the same leg and hold **A** or **D** as you click. |
 
 A click during a manual reel also queues a cut. To keep swinging without attacking, hold **Space** alone. You can still hold **Space + Shift** together for one automatic pass. Release **Shift** before the draw to cancel that hold, or release and hold it again after the draw for another pass. A tap of **Shift** dodges.
 
@@ -133,12 +133,12 @@ Keep holding the line for another pass. A disabled arm or leg only buys time. Cu
 
 A warning bar shows when a Titan is about to attack. Dash just before it fills. Release your grapple to use the side hooks. Hold **Q** to hook scenery on the left or **E** on the right. Hold both to pull between two anchors.
 
-**Daylight** gives you unlimited time to remove 29 HP across the seven bosses. **Nightfall** gives you 2 minutes 10 seconds and adds one HP per boss, for a total of 36. Choose any portrait to change the starting Titan. Score depends on speed, accuracy, chain length, health and remaining time.
+**Daylight** gives you unlimited time to remove 22 HP across the five bosses. **Nightfall** gives you 2 minutes 10 seconds and adds one HP per boss, for a total of 27. Choose any unlocked portrait to change the starting Titan. Score depends on speed, accuracy, chain length, health and remaining time.
 
-| Titan | Attack | Female | Jaw | Armored | War Hammer | Beast | Colossal |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Daylight HP | 3 | 4 | 3 | 5 | 4 | 4 | 6 |
-| Nightfall HP | 4 | 5 | 4 | 6 | 5 | 5 | 7 |
+| Titan | Attack | Female | Armored | Beast | Colossal |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Daylight HP | 3 | 4 | 5 | 4 | 6 |
+| Nightfall HP | 4 | 5 | 6 | 5 | 7 |
 
 ### Target a body part
 
@@ -159,9 +159,9 @@ In Scout hunt you can also cycle with the wheel or return to the nape with **R**
 
 An injured hand can slip instead of catching a fall. A Titan with a healthy hand can brace, shield its head or push itself back up. Disable both arms and it must rise from its knees. Look for a falling shoulder to take a chunk out of a nearby roof.
 
-In Hunt, disabling the left arm prevents Attack’s swipe, Beast’s throw or War Hammer’s weapon attack. Watch for kicks, charges, pounces and steam from the other bosses.
+In Hunt, disabling the left arm prevents Attack’s swipe or Beast’s throw. Watch for kicks, charges and steam from the other bosses.
 
-**Moving or tucked.** Wounded bosses can pull the neck out of reach during a sprint or windup. Steer close behind the spine or wait for the attack to pass. A quick Jaw pounce closes the opening earlier than Beast’s throw.
+**Moving or tucked.** Wounded bosses can pull the neck out of reach during a sprint or windup. Steer close behind the spine or wait for the attack to pass.
 
 **Sealed.** In Hunt, Armored and Colossal protect their last HP until you knock them down once. Cut the highlighted leg once to break the stance. Crosscut saves its gas and cooldown while the nape is sealed. An earlier knockdown still counts after the Titan stands up.
 

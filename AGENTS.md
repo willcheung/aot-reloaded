@@ -1,5 +1,11 @@
 # AOT Reloaded development
 
+## Run QA in the background
+
+- Keep QA, replays and captures in the background. Never take desktop focus, move or capture the user's mouse, or send system-wide clicks or keystrokes. Use an isolated headless browser with page-scoped input.
+- Disable or mock Pointer Lock in the test harness before the page loads, including retries. Headless mode alone is insufficient. Preserve normal mouse controls in the playable build.
+- If a check needs real mouse capture or foreground interaction, use an isolated virtual desktop or ask for explicit permission first. Continue other checks in the background.
+
 ## Movement comes first
 
 - For changes to characters, movement, combat, physics or the camera, read the [movement notes](docs/design/movement.md). When `local/motion-review.md` is present, follow its private comparison workflow for every such change.

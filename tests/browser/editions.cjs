@@ -1,11 +1,11 @@
-const { launch, dir, url } = require("../helpers/chrome.cjs");
+const { isolatedContext, launch, dir, url } = require("../helpers/chrome.cjs");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
 // Exercise the actual relative links, including browser Back from the
 // single-file games. A moved folder should need neither a server nor a login.
 async function editions(browser) {
-  const ctx = await browser.newContext({ offline: true, reducedMotion: "reduce" });
+  const ctx = await isolatedContext(browser, { offline: true, reducedMotion: "reduce" });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 200)));

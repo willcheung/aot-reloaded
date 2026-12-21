@@ -2,17 +2,14 @@ const assert = require("node:assert/strict");
 const { once } = require("node:events");
 const { join } = require("node:path");
 const { readdirSync } = require("node:fs");
-const { launch, dir } = require("../helpers/chrome.cjs");
+const { isolatedContext, launch, dir } = require("../helpers/chrome.cjs");
 const server = require("../../scripts/serve.cjs");
 
 async function check(browser, base, mobile) {
-  const ctx = await browser.newContext({
+  const ctx = await isolatedContext(browser, {
     viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
     isMobile: mobile,
     hasTouch: mobile,
-  });
-  await ctx.addInitScript(() => {
-    Object.defineProperty(Element.prototype, "requestPointerLock", { value: undefined });
   });
   const page = await ctx.newPage();
   const failures = [];

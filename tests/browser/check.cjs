@@ -143,12 +143,15 @@ async function hunt(browser, night) {
   const result = await status();
   console.log(night ? "NIGHT" : "DAY", result.heading, count, targets.size, result.score);
   assert.equal(result.heading, "Victory", JSON.stringify(result));
-  assert.equal(count, night ? 36 : 29);
+  assert.equal(count, night ? 27 : 22);
   assert.ok(
     knees.has("Armored Titan") && knees.has("Colossal Titan"),
     "both fortified napes require a leg break",
   );
-  assert.equal(targets.size, 7);
+  assert.deepEqual(
+    [...targets].sort(),
+    ["Armored", "Attack", "Beast", "Colossal", "Female"].map((name) => name + " Titan"),
+  );
   assert.match(result.result, /personal best/i);
   await click("#resume");
   assert.equal((await status()).score, 0);

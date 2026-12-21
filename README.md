@@ -2,19 +2,19 @@
 
 [Play in your browser](https://aot-reloaded.vibecodingdad.com/) · [Gameplay preview](https://vibecodingdad.com/static/images/projects/aot-reloaded.mp4) · [Field guide](docs/playing.md) · [Run locally](#run-locally)
 
-Play as Mikasa Ackerman. Defend the bell in Vesper Ward, hunt seven Titans or race through the trees of Elderwood. This single-player Three.js fan game works with a mouse and keyboard, touch controls or a gamepad.
+Play as Mikasa Ackerman. Defend the bell in Vesper Ward, hunt five Titans or race through the trees of Elderwood. This single-player Three.js fan game works with a mouse and keyboard, touch controls or a gamepad.
 
 [![Mikasa faces the Attack Titan above the rooftops of Vesper Ward](web/rooftop.webp)](https://aot-reloaded.vibecodingdad.com/)
 
 ## Your first flight
 
-Aim until the ring turns gold, then **click once**. The Scout grapples, lines up the opening and cuts. A check mark confirms the order. To pick a body part, aim at a face, arm or leg before clicking. On touch, tap **Strike**. On a controller, press **X**.
+Aim until the ring turns gold, then **click once**. The Scout grapples, lines up the opening and cuts. To pick a body part, aim at a face, arm or leg before clicking. On touch, tap **Strike**. On a controller, press **X**.
 
 **WASD** steers. Hold **S** to brake on a line. **Shift** dodges a red warning. Try the optional moves when you want a different approach. **1** vaults behind a Titan, **2** cuts twice and **3** breaks a guard.
 
 **Train first.** Open **Flight trial → Air drills** for five flying moves, then **Blade drills** to take down Armored. Both drills are unranked. Choose **Race** to return to the timed course.
 
-**Try a dive.** Choose **Scout hunt → Female**. From the starting roof, click once without steering. The Scout climbs above the shoulder, rolls over the belt and dives. For a longer approach, try **Elderwood**. Hold **W** as you click to go straight in instead. Pull back with **S** before the draw to cancel.
+**[Try a dive](https://aot-reloaded.vibecodingdad.com/#dive).** From the starting roof, hold **Space** and click once before the ring turns blue. You can also click once without steering or grappling first. The Scout climbs above the shoulder, rolls over the belt and dives. For a longer approach, try **Elderwood**. For a cross cut, hold **W** and click without Space. Pull back with **S** before the draw to cancel.
 
 **Hit harder.** A regular grapple cut takes half a point off a standing boss. Hold **Space** to reel in manually. Press **Shift + click** as blue appears for a full point at a cost of 2 gas. Release Shift between hits.
 
@@ -33,7 +33,7 @@ Aim until the ring turns gold, then **click once**. The Scout grapples, lines up
 | Mode | Goal | Something to try |
 | --- | --- | --- |
 | [Swarm](docs/playing.md#defend-the-bell) | Survive three waves. The last brings nine street Titans and the boss you picked. | Build 12 charges with successful cuts. Press **V** near a group to shift into War Hammer once per defense. |
-| [Scout hunt](docs/playing.md#scout-hunt) | Clear all seven bosses in the city or forest. Nightfall adds one HP per boss and gives you 130 seconds. | Target one leg until the knee folds. A roof or tree can catch the falling Titan, so watch where the nape lands. |
+| [Scout hunt](docs/playing.md#scout-hunt) | Clear all five bosses in the city or forest. Nightfall adds one HP per boss and gives you 130 seconds. | Target one leg until the knee folds. A roof or tree can catch the falling Titan, so watch where the nape lands. |
 | [Titan clash](docs/playing.md#titan-clash) | Choose from five playable Titans. Jaw and War Hammer are available in Inspect. | Close in as Female and use **Space** for a roundhouse kick. |
 | [Flight trial](docs/playing.md#flight-trial) | Fly through 20 gates. Beat your own ghost or go for gold in 18 seconds. | Hold **Space** and **W**, then click as a gate turns gold. Steer through the feathers for extra speed. |
 

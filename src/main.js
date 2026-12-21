@@ -1,5 +1,5 @@
 import { loadTextures, portraitTile } from "./render/assets.js";
-import { roster, cast } from "./characters/blueprints.mjs";
+import { roster, cast, huntOrder, previewOnly } from "./characters/blueprints.mjs";
 import { viewport } from "./render/engine.js";
 import { controller } from "./ui/input.mjs";
 import { menuNavigation } from "./ui/padmenu.js";
@@ -39,9 +39,6 @@ const mode = {
   practice,
   forest: false,
 };
-// This is a selection rule. Keep the full cast for Inspect and the
-// seven encounters in an existing hunt. Flight Plan has no Titan slot.
-const previewOnly = (index) => import.meta.previewTitans.includes(roster[index].id);
 function selectionLocked() {
   return (
     mode.mode !== "trial" && (previewOnly(mode.start) || (mode.mode === "clash" && previewOnly(mode.rival)))
@@ -263,8 +260,8 @@ function displayMenu() {
         ? "Protect the bell against three faster waves. The boss has one more HP at night."
         : "Defend the bell for three waves. " + firstCut
       : mode.night
-        ? "Defeat all seven before the clock runs out. Each Titan has one more HP at night."
-        : "Hunt all seven Titans. " + firstCut;
+        ? `Defeat all ${huntOrder.length} before the clock runs out. Each Titan needs an extra strike at night.`
+        : `Hunt all ${huntOrder.length} Titans. ` + firstCut;
   $("dayTime").querySelector("span").textContent = mode.night ? "Nightfall" : "Daylight";
   $("dayTime")
     .querySelector("use")
@@ -274,10 +271,10 @@ function displayMenu() {
   $("launchLabel").textContent = clash ? "Begin clash" : swarm ? "Defend the bell" : "Begin hunt";
   if (inGlade())
     $("description").textContent = mode.night
-      ? "Hunt seven Titans by moonlight. Use the trees for cover and finish before time runs out."
+      ? `Hunt ${huntOrder.length} Titans by moonlight. Use the trees for cover and finish before time runs out.`
       : prefs.grappleAssist
         ? `${attack} for a long dive from the trees.`
-        : "Hunt seven Titans in the forest. " + firstCut;
+        : `Hunt ${huntOrder.length} Titans in the forest. ` + firstCut;
   if (mode.mode === "hunt" && (ent.id === "armored" || ent.id === "colossal")) {
     const manual = guardBreak && ent.id === "armored" && !mode.forest && !mode.night;
     const start = manual ? `Hold ${grapple} and ${strike} on each blue cue.` : `${attack} for each cut.`;
@@ -795,7 +792,7 @@ function page(next) {
           run.hits + (run.hits === 1 ? " hit" : " hits") + "  ·  " + run.bestCombo + " best chain",
         ]
       : [
-          run.defeated + " / " + (run.swarm ? quota : roster.length) + " Titans defeated",
+          run.defeated + " / " + (run.swarm ? quota : huntOrder.length) + " Titans defeated",
           run.precise +
             " perfect " +
             (run.precise === 1 ? "cut" : "cuts") +

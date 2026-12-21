@@ -113,8 +113,8 @@ async function phone(browser, width, height) {
     await release(0);
     const complete = await status();
     assert.equal(complete.heading, "Victory", JSON.stringify(complete));
-    assert.equal(targets.size, 7);
-    assert.equal(cuts, night ? 36 : 29);
+    assert.equal(targets.size, 5);
+    assert.equal(cuts, night ? 27 : 22);
     assert.ok(knees >= 2 && arms >= 1, "assisted leg and arm openings");
     await shot("touch-" + width + "-result");
     await click("#quit");
