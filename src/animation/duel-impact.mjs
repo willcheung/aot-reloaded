@@ -1,5 +1,6 @@
 // A hit has a direction, a height and a contact time. Capture those in
 // the defender's stance at contact. Turning later must not reverse a hit.
+import { brokenGuard } from "./imported-motion.mjs";
 import { V, clamp, smooth } from "../shared.mjs";
 import { pawFloor } from "../characters/claw-shape.mjs";
 import { motionTrack } from "./tracks.mjs";
@@ -126,6 +127,7 @@ export function receiveBlow(target, attacker, site, heavy, blocked) {
     low,
     high,
     blocked,
+    exhausted: !!(blocked && !target.ward && target.brace && target.stamina <= 4),
     heavy,
     stagger: heavy && !blocked ? planStagger(target) : null,
     age: 0,
@@ -169,6 +171,7 @@ export function recoilBody(m, p) {
     const { snap, ribs, catch: catchStep, recover } = a.phase;
     const { side, twist, tilt, push, high, low } = a;
     const busy = Math.max(occupied(p), p.punch ? Math.sin(Math.PI * p.punch) : 0);
+    brokenGuard(m, a, busy);
     const k = a.strength * (1 - 0.58 * busy) * (m.id === "jaw" ? 0.6 : 1);
     const body = 1 - high - low;
     const fold = (0.19 * body + 0.14 * low) * ribs + 0.11 * recover;

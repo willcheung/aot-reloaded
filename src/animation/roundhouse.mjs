@@ -168,7 +168,9 @@ export function roundhouseBody(m, t, height, distance, draw, contact) {
   head.rotation.x += open * (0.18 * lean - 0.132 * load);
   head.rotation.y -= open * (0.52 * ribs);
   head.rotation.z -= open * (0.37 * sideBend);
-  liftHip(m, t, height, distance, kickTurn(m, contact, t));
+  const yaw = kickTurn(m, contact, t);
+  const reach = contact ? smooth((distance - 0.34) / 0.09) * (1 - smooth((Math.abs(yaw) - 0.14) / 0.2)) : 0;
+  liftHip(m, t, height, distance, yaw, reach);
 }
 
 // Lift the striking hip around the supporting side. The shin solver
@@ -177,9 +179,10 @@ export function roundhouseBody(m, t, height, distance, draw, contact) {
 // tilt as the knee rolls out of the forward chamber.
 const cant = new Quaternion(),
   tiltAxis = new V(),
+  pivotHip = new V(),
   standingHip = new V();
 
-function liftHip(m, t, height, distance, yaw) {
+function liftHip(m, t, height, distance, yaw, reach) {
   const chamber = smooth((t + 0.47) / 0.3) * (1 - smooth((t + 0.09) / 0.29));
   const extend = smooth((t + 0.11) / 0.43) * (1 - smooth((t - 0.49) / 0.35));
   const hold = smooth((t + 0.4) / 0.36) * (1 - smooth((t - 0.52) / 0.34));
@@ -193,11 +196,19 @@ function liftHip(m, t, height, distance, yaw) {
   tiltAxis.set(-Math.sin(angle), 0, Math.cos(angle));
   cant.setFromAxisAngle(tiltAxis, tilt);
   const support = m.sides[0].thigh.position;
-  standingHip.copy(support).applyQuaternion(cant).sub(support).applyQuaternion(hips.quaternion);
-  hips.position.addScaledVector(standingHip, -0.9);
+  // Keep the upper body over the chamber for a long reach. On a
+  // short or crossing kick, transfer the pivot to the standing hip as the heel
+  // turns. That makes room for the bent knee beside the rib cage.
+  const pivot = turn * (1 - reach);
+  pivotHip
+    .copy(support)
+    .multiplyScalar(0.9 * pivot)
+    .addScaledVector(spine.position, 1 - pivot);
+  standingHip.copy(pivotHip).applyQuaternion(cant).sub(pivotHip).applyQuaternion(hips.quaternion);
+  hips.position.sub(standingHip);
   hips.quaternion.multiply(cant);
-  spine.quaternion.premultiply(cant.setFromAxisAngle(tiltAxis, -0.78 * tilt));
-  neck.quaternion.premultiply(cant.setFromAxisAngle(tiltAxis, -0.09 * tilt));
+  spine.quaternion.premultiply(cant.setFromAxisAngle(tiltAxis, -(1 - 0.22 * pivot) * tilt));
+  neck.quaternion.premultiply(cant.setFromAxisAngle(tiltAxis, -0.09 * pivot * tilt));
   hips.position.z -= 0.093 * smooth((0.34 - distance) / 0.16) * top * extend;
   if (yaw) {
     // Circle around the braced hip. Create space to pass the shin

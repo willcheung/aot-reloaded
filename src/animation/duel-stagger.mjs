@@ -1,4 +1,4 @@
-import { staggerChest } from "./imported-motion.mjs";
+import { staggerHeavy } from "./imported-motion.mjs";
 import { Quaternion } from "three";
 import { V, clamp, deltaAngle, smooth } from "../shared.mjs";
 import { pawFloor } from "../characters/claw-shape.mjs";
@@ -134,7 +134,7 @@ export function stagger(m, p) {
   const fade = blow.strength === undefined ? 1 : blow.strength / blow.force;
   const weight = fade * (1 - smooth((t - 0.307) / 0.128));
   if (!weight) return;
-  staggerChest(m, t, weight * force);
+  staggerHeavy(m, t, weight * force, side);
   const hips = m.bones.hips;
   const shift = smooth((t - 0.062) / 0.132);
   const sink = smooth(t / 0.086) * (1 - smooth((t - 0.205) / 0.155));

@@ -1,3 +1,4 @@
+import { strideRibs } from "./imported-motion.mjs";
 import { lerp, smooth, tau } from "../shared.mjs";
 import { curve, motionTrack } from "./tracks.mjs";
 
@@ -308,6 +309,7 @@ export function runBody(m, p, edge, free) {
   head.rotation.z = lerp(head.rotation.z, 0.022 * across + 0.083 * bank, available);
   const pump = available * freeArms(p);
   if (!pump) return;
+  strideRibs(m, phase - edge, run, pump);
   // The upper arm swings mostly behind the torso. The elbow folds
   // through the forward pass rather than reaching out like a punch.
   for (const { s, arm, fore, hand } of m.sides) {

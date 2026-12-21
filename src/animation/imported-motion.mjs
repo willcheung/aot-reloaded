@@ -145,6 +145,70 @@ export function riseChest(m, u, side) {
   if (u > 0.56) stand(m, 0.5 + (0.5 * (u - 0.56)) / 0.44, 0.28 * smooth((u - 0.56) / 0.14), side < 0);
 }
 
+// A shield break supplies the shoulder roll only after the last block
+// empties a guard. A ward has its own response and never spends stamina.
+const openGuard = rotationLayer(bank.break);
+const shoulder = rotationLayer(bank.charge);
+const headHit = rotationLayer(bank.face);
+const knockback = rotationLayer(bank.knock);
+const waiting = rotationLayer(bank.idle);
+
+export function brokenGuard(m, blow, busy) {
+  if (!blow.exhausted || m.id === "jaw") return;
+  const u = blow.age / (0.4 * blow.tempo);
+  if (u >= 1) return;
+  const weight = (blow.strength / blow.force) * (1 - smooth(busy / 0.64));
+  openGuard(m, u, 0.31 * weight * smooth(u / 0.21) * (1 - smooth((u - 0.55) / 0.45)), blow.side < 0);
+}
+
+export function staggerHead(m, t, strength, side) {
+  if (t >= bank.face.duration || m.id === "jaw") return;
+  const u = t / bank.face.duration;
+  headHit(m, u, 0.33 * strength * smooth(t / 0.077) * (1 - smooth((u - 0.55) / 0.45)), side < 0);
+}
+
+// Use just the recorded weight shift before the source falls. The
+// simulation has already chosen the catch foot and its landing point.
+export function staggerHeavy(m, t, strength, side) {
+  if (m.id === "jaw" || t >= 0.42) return;
+  const soften = m.id === "war" ? 0.32 : m.id === "colossal" ? 0.65 : 1;
+  const weight = smooth(t / 0.064) * (1 - smooth((t - 0.175) / 0.21));
+  knockback(m, smooth(t / 0.18), 0.29 * strength * soften * weight, side < 0);
+}
+
+export function startCharge(m, p) {
+  if (!p.wind || p.rise || p.tuck || p.bracedPull) return;
+  const t = p.smash || 0;
+  if (p.wind <= 0.54 || t >= 0.36) return;
+  // Bring the leading plate forward after the feet gather. The
+  // planted shoulder takes over before impact, even on a low check.
+  const load = smooth((p.wind - 0.54) / 0.39);
+  const weight = load * (1 - smooth((t - 0.09) / 0.27)) * (1 - smooth((p.hit || 0) / 0.36));
+  const { chest, neck } = m.bones;
+  basis.copy(chest.quaternion);
+  shoulder(m, 0.7 * smooth((p.wind - 0.51) / 0.49) + 0.3 * smooth(t / 0.21), 0.34 * weight, true);
+  correction.copy(basis).invert().multiply(chest.quaternion);
+  correction.set(0, correction.y, 0, correction.w).normalize();
+  chest.quaternion.copy(basis).multiply(correction);
+  neck.quaternion.premultiply(correction.invert());
+}
+
+export function runnerIdle(m, p, time) {
+  if (m.id !== "slender" || !p.normal || p.rise || p.tuck || p.portrait) return;
+  const active = Math.max(
+    (p.walk || 0) / 0.37,
+    (p.wind || 0) / 0.21,
+    (p.hit || 0) / 0.24,
+    (p.smash || 0) / 0.18,
+  );
+  if (active >= 1) return;
+  // Offset each runner in a group. The first and last rotations match,
+  // so entering walk or rewinding the crowd needs no new playback state.
+  const { slot } = m.profile;
+  const phase = (time * (0.86 + 0.05 * slot)) / bank.idle.duration + slot / 3;
+  waiting(m, phase - Math.floor(phase), 0.94 * (1 - smooth(active)), slot === 1);
+}
+
 const reach = rotationLayer(bank.reach);
 const brace = rotationLayer(bank.brace);
 // The quick gaits load late. Give the heavier ones more time to gather.
@@ -211,4 +275,31 @@ export function throwing(m, p) {
     const u = (t - 0.66) / 0.34;
     pitch(m, 0.6 + 0.4 * u, 0.13 * smooth(u / 0.5) * (1 - smooth((u - 0.65) / 0.35)), true);
   }
+}
+
+// In the recorded loops the +X foot takes weight at frame zero.
+// Sample the same footfall the leg solver used, even during a pivot,
+// a variable-speed pursuit or a rewind. Keep the gaze on the mark.
+const sprintCycle = rotationLayer(bank.sprint);
+const jogCycle = rotationLayer(bank.jog);
+const loadedCycle = rotationLayer(bank.haul);
+const walkCycle = rotationLayer(bank.walk);
+const strides = {
+  attack: { layer: jogCycle, turn: 0.106 },
+  female: { layer: sprintCycle, turn: 0.152 },
+  armored: { layer: jogCycle, turn: 0.074 },
+  colossal: { layer: loadedCycle, turn: 0.48 },
+};
+
+export function strideRibs(m, phase, run, strength) {
+  const style = strides[m.id];
+  if (!style || !strength) return;
+  const { chest, neck } = m.bones;
+  const cycle = phase / tau - Math.floor(phase / tau);
+  const pace = style.layer === loadedCycle ? 1 : smooth((run - 0.1) / 0.77);
+  basis.copy(chest.quaternion);
+  if (pace < 1) walkCycle(m, cycle, 0.48 * strength * (1 - pace));
+  if (pace > 0) style.layer(m, cycle, style.turn * strength * pace);
+  correction.copy(chest.quaternion).invert().multiply(basis);
+  neck.quaternion.premultiply(correction);
 }

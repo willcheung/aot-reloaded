@@ -1,4 +1,4 @@
-import { combo, grabAndGuard, running, throwing } from "./imported-motion.mjs";
+import { combo, grabAndGuard, runnerIdle, running, startCharge, throwing } from "./imported-motion.mjs";
 import { coilIntercept, reachIntercept } from "./intercept.mjs";
 import { signature, steerPounce, watchScout } from "./titan-specials.mjs";
 import { braceGuard, braceArm } from "./nape-cover.mjs";
@@ -237,8 +237,10 @@ export function titanPose(m, t, p = {}) {
   combo(m, p);
   throwing(m, p);
   grabAndGuard(m, p);
+  if (p.normal) runnerIdle(m, p, t);
   transferWeight(m, p);
   signature(m, p);
+  if (armored) startCharge(m, p);
   if (p.intercept) coilIntercept(m, p.intercept);
   absorb(m, p);
   braceGuard(m, p);

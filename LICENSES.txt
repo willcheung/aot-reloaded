@@ -341,3 +341,13 @@ and Universal Animation Library 2, Standard editions (CC0 1.0).
 https://quaternius.com/packs/universalanimationlibrary.html
 https://quaternius.com/packs/universalanimationlibrary2.html
 https://creativecommons.org/publicdomain/zero/1.0/
+
+Roundhouse movement reference
+Open Motion Project by ACCAD / The Ohio State University (CC BY 3.0).
+The game uses an independently authored kick based on a study of the hip turn,
+foot pivot and recovery. No capture files or joint tracks from this study are
+included in the game.
+https://accad.ohio-state.edu/research/motion-lab/mocap-system-and-data
+https://kinemiq.app/animations/kick-roundhouse-left/
+https://kinemiq.app/animations/kick-roundhouse-right-2/
+https://creativecommons.org/licenses/by/3.0/

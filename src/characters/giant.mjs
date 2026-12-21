@@ -200,7 +200,7 @@ export function advanceGiant(e, t, dt, world) {
   e.interval = dt;
   // If a line is already taut, brace against it through the release.
   // Choose during the first step, before the shoulders begin to turn.
-  if (e.wind <= 0.32 && (e.id === "attack" || e.id === "beast"))
+  if (e.wind <= 0.32 && (e.id === "attack" || e.id === "beast" || e.id === "armored"))
     e.pose.bracedPull = !!e.wind && world?.p?.hooked === e;
   // A fading windup can outlast the swipe clock. Don't wind up again
   // when smash resets during recovery.
