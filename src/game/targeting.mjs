@@ -100,6 +100,15 @@ export function assistTarget(g, input, dt) {
     a.zone = p.zone;
     a.source = "auto";
   }
+  // A fast pan across a crowd often brushes a runner's knee before
+  // the next line catches. Keep the nape on that first hook unless
+  // the pilot already aimed a part or pointed with the trigger.
+  const panning = g.swarm && e.normal && p.lookHold > 0 && !p.zone && !input.attackShot;
+  if (panning && input.acquired && !input.dx && !input.dy) {
+    a.stamp = stamp;
+    a.candidate = null;
+    return use(g, 0, "approach");
+  }
   const hover = input.hover;
   // Preview the far side of the selected body while approaching.
   // Swapping opponents and firing the hook each check actual reach.
@@ -124,8 +133,9 @@ export function assistTarget(g, input, dt) {
       a.dwell = 0;
     }
     a.dwell += clamp(dt, 0, 0.05);
-    // No delay on first acquisition or the actual trigger. Brush past a
-    // second limb without bouncing the camera between both of them.
+    if (!linked && panning && hover.zone > 0 && (!hover.reachable || a.dwell < 0.1)) return;
+    // A deliberate change on a live wire should be immediately visible
+    // without bouncing the camera between two passing limbs.
     if (!linked || input.acquired || hover.zone === p.zone || a.dwell >= (p.ready ? 0.12 : 0.05)) {
       a.over = true;
       a.reachable = hover.reachable;

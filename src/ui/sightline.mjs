@@ -57,12 +57,11 @@ export function showBearing(g, cam, projected) {
   const { p } = g;
   return !!(
     g.assisted &&
-    !g.swarm &&
     p.grappleAssist &&
     p.aimRay &&
     !p.ground &&
     p.dist > titanReach &&
-    p.dist < targetRange &&
+    (g.swarm || p.dist < targetRange) &&
     Math.abs(projected.x) * cam.aspect > 0.5
   );
 }

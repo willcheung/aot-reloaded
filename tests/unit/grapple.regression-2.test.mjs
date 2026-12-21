@@ -131,6 +131,28 @@ test("The aiming hint clears on gold, in precision mode, without gas and out of 
   assert.equal(aimGuide(g), null);
 });
 
+test("A distant Swarm target keeps its bearing during an escape without granting a hook", () => {
+  const g = setup({ assisted: true, mode: "swarm" });
+  const { p } = g;
+  const cam = new PerspectiveCamera(58, 1.6, 0.065, 800);
+  place(g, 0, 18, 25);
+  for (const unit of g.swarm.units) unit.hp = unit === g.e ? 1 : 0;
+  for (const z of [-22, -46]) {
+    enemy(g, 0, z);
+    p.dist = p.pos.distanceTo(g.e.nape);
+    cam.position.copy(p.pos);
+    cam.lookAt(cam.position.clone().add(new V(-0.53, 0, -1)));
+    cam.updateMatrixWorld();
+    sightline(g, cam);
+    const at = g.e.nape.clone().project(cam);
+    assert.ok(Math.abs(at.x) < 0.93 && Math.abs(at.y) < 0.84);
+    assert.ok(showBearing(g, cam, at));
+    assert.equal(aimGuide(g), null);
+    assert.ok(!p.preview?.titan && !p.cable);
+    assert.equal(showBearing(g, cam, { x: 0 }), false);
+  }
+});
+
 test("A flying approach can show a bearing before the line reaches, without steering or authorizing a hook", () => {
   const g = setup({ assisted: true });
   const { p } = g;

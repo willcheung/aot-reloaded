@@ -192,6 +192,30 @@ test("A Swarm limb drifting under an idle reticle needs fresh aim, including aft
   assert.equal(g.p.zone, 1);
 });
 
+test("A Swarm flick past a knee keeps the nape on the next hook, but a settled aim or strike picks the knee", () => {
+  for (const mode of ["brush", "hold", "click", "steer"]) {
+    const g = Run.play({ mode: "swarm", intro: true });
+    const { p, e } = g;
+    const pick = { hover: { unit: e, zone: 1, reachable: true }, aimStamp: 2 };
+    p.lookHold = 0.4;
+    assistTarget(g, pick, dt);
+    assert.equal(p.zone, 0);
+    if (mode === "hold") {
+      for (let i = 0; i < 7; i++) assistTarget(g, pick, dt);
+      assert.equal(p.zone, 1);
+    }
+    p.hooked = e;
+    const trigger = { ...pick, hook: true, acquired: true };
+    if (mode === "click") trigger.attackShot = { titan: e };
+    if (mode === "steer") trigger.dx = 0.1;
+    assistTarget(g, trigger, dt);
+    const expected = mode === "brush" ? 0 : 1;
+    assert.equal(p.zone, expected, mode);
+    for (let i = 0; i < 9; i++) assistTarget(g, { ...pick, hook: true }, dt);
+    assert.equal(p.zone, expected, "no second order from the same flick");
+  }
+});
+
 test("Hover is a suggestion, never a hit or a change mid-swing", () => {
   const g = new Run({ assisted: true });
   const { p, e } = g;
