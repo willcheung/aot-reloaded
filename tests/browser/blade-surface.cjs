@@ -16,7 +16,7 @@ const assert = require("node:assert/strict");
   try {
     const page = await browser.newPage({ offline: true });
     await page.addScriptTag({ content: code });
-    const { passes, contacts, maxError, minHand, timing, night, collar, shoulder, driven } =
+    const { passes, contacts, maxError, minHand, timing, night, collar, shoulder, driven, guard } =
       await page.evaluate(() => surfaceStudy.run());
     // One War Hammer approach is denied by her guard at night.
     assert.equal(night.passes, 11);
@@ -27,6 +27,10 @@ const assert = require("node:assert/strict");
     assert.equal(driven.passes, 18);
     // Thirteen paired approaches, five single-edge variations.
     assert.equal(driven.contacts, 31);
+    // Paired nape and guard, single knee and exposed nape.
+    assert.equal(guard.passes, 4);
+    assert.equal(guard.contacts, 6);
+    assert.ok(guard.minHand > 0.08 && guard.maxError < 0.16);
     // Two single Armored approaches and both edges on the wide Beast cut.
     assert.equal(shoulder.contacts, 4);
     assert.ok(shoulder.maxError < 0.08 && shoulder.minHand > 0.085);
@@ -59,7 +63,9 @@ const assert = require("node:assert/strict");
       driven.passes,
       "driven passes,",
       driven.contacts,
-      "blade contacts",
+      "blade contacts,",
+      guard.contacts,
+      "edges on the four-cut return",
     );
   } finally {
     await browser.close();

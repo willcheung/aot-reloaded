@@ -407,11 +407,15 @@ function cut(m, a, dt, d, w, backhand) {
         0.11 - 0.16 * wrist,
       );
     } else {
+      // Draw the spare blade back as the cutting shoulder crosses a
+      // fallen neck. Keep both hands forward for a paired stroke.
+      const trail = a.drive && !a.paired ? overBack : 0;
       armPose(
         limb,
         w,
         0.75 -
-          1.69 * shoulder +
+          1.69 * shoulder -
+          0.41 * trail +
           0.28 * carry -
           0.61 * guard +
           0.54 * sweepIn +
@@ -629,7 +633,9 @@ function traceBlade(m, p, a, d, dt, w, trailing, leadTime) {
   // on a single frame as the blade crosses the contact plane.
   // Reaching across an inverted shoulder needs a little more rotation
   // when the collar ducks under the wrist. Keep the arm length fixed.
-  const range = a.drive?.overhead ? 0.49 : 0.27;
+  // The lower blade also has to reach across a closing guard, even
+  // when the forearm turns edge-on during a short return.
+  const range = a.drive?.overhead || (trailing && a.drive?.guardArc != null) ? 0.49 : 0.27;
   const correction = angle > 0.29 ? 0.29 + range * Math.tanh((angle - 0.29) / range) : angle;
   arm.quaternion.slerp(inverse, (w * correction) / Math.max(1e-5, angle));
 }

@@ -40,6 +40,32 @@ test("A loaded finish steers around a rolling shoulder without extending blade r
   assert.equal(wall.heading, start, "never turn through a building to reach the nape");
 });
 
+test("A retreating neck can roll past the short opening without pulling the blade through the shoulder", () => {
+  const shoulder = { at: new V(0, 1.1, 1.1), r: 1 };
+  const e = {
+    nape: new V(),
+    fall: { contacts: [shoulder] },
+    model: { bones: { neck: { matrixWorld: new Matrix4().makeRotationX(Math.PI / 2) } } },
+  };
+  for (const side of [-1, 1]) {
+    const district = { surface: (x) => (x * side < 0 ? 2 : -2) };
+    const pass = {
+      heading: 0,
+      axis: new V(0, 0, 1),
+      drive: { name: "finish", rollLead: new V(side, 0, -1) },
+    };
+    for (let i = 0; i < 32; i++) {
+      const before = pass.heading;
+      followNape(e, pass, district, 1 / 120);
+      assert.ok(Math.abs(pass.heading - before) <= 7 / 120 + 1e-9);
+      assert.ok(pass.axis.x * side >= 0);
+    }
+    const at = pass.axis.clone().multiplyScalar(1.04);
+    assert.ok(Math.abs(at.length() - 1.04) < 1e-9);
+    assert.ok(at.setY(1.1).distanceTo(shoulder.at) >= shoulder.r + 0.33);
+  }
+});
+
 function pass({ hz = 120, start = 0, wait = 0, reserve, observe, strikes } = {}) {
   const g = Run.play({ intro: true, start, strikes }),
     { p } = g;
@@ -310,7 +336,7 @@ test("A high click automatically folds, opens on the wire and sweeps down throug
 });
 
 test("A diving return outside the eave can open the knee after a two-blade sweep", () => {
-  for (const hz of [30, 60, 120, 144]) {
+  for (const hz of [30, 48, 60, 75, 120, 144]) {
     const g = Run.play({ start: 3, intro: true });
     const { p, e } = g;
     const contacts = [];

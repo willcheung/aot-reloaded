@@ -399,7 +399,13 @@ export function strikeArc(g, pass, point, dt) {
       // A forearm or shin can turn across the intended tangent. Keep
       // the belt outside its cutting plane while threading both wrists.
       const arc = (smooth(t / 0.76) * remaining ** 2) / (remaining ** 2 + 0.079 ** 2);
-      target.addScaledVector(axis, (pass.zone >= 3 ? 1.24 : 0.72) * arc);
+      target.addScaledVector(axis, (pass.zone >= 3 || pass.drive.elbow ? 1.24 : 0.72) * arc);
+      if (pass.drive.elbow) {
+        // The arm crosses in the first quarter of the drop. Release the
+        // bank well before the steel reaches the shin.
+        const slip = 4 * t * (u / 0.75) ** 3;
+        target.addScaledVector(pass.drive.elbow, slip * slip);
+      }
       // The outside return must go around the upper arm before the
       // hands close on the wrist. Fade to the same point and tangent.
       if (pass.drive.guardArc) {

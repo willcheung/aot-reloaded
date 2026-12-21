@@ -192,6 +192,17 @@ test("A Swarm limb drifting under an idle reticle needs fresh aim, including aft
   assert.equal(g.p.zone, 1);
 });
 
+test("A settled Swarm aim can preview a face outside grapple range without firing a line", () => {
+  const g = Run.play({ mode: "swarm", intro: true });
+  const { p, e } = g;
+  p.lookHold = 0.4;
+  const pick = { hover: { unit: e, zone: 5, reachable: false }, aimStamp: 1 };
+  for (let i = 0; i < 9; i++) assistTarget(g, pick, dt);
+  assert.equal(p.zone, 5);
+  assert.equal(p.aim.reachable, false);
+  assert.ok(!p.hooked && !p.cable);
+});
+
 test("A Swarm flick past a knee keeps the nape on the next hook, but a settled aim or strike picks the knee", () => {
   for (const mode of ["brush", "hold", "click", "steer"]) {
     const g = Run.play({ mode: "swarm", intro: true });

@@ -133,7 +133,9 @@ export function assistTarget(g, input, dt) {
       a.dwell = 0;
     }
     a.dwell += clamp(dt, 0, 0.05);
-    if (!linked && panning && hover.zone > 0 && (!hover.reachable || a.dwell < 0.1)) return;
+    // A settled reticle still previews a part beyond cable range.
+    // Range is checked separately on acquisition, even after a long aim.
+    if (!linked && panning && hover.zone > 0 && a.dwell < 0.1) return;
     // A deliberate change on a live wire should be immediately visible
     // without bouncing the camera between two passing limbs.
     if (!linked || input.acquired || hover.zone === p.zone || a.dwell >= (p.ready ? 0.12 : 0.05)) {

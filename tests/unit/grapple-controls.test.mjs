@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Run } from "../../src/simulation.mjs";
+import { strikeCue } from "../../src/ui/strike-cue.mjs";
 import { powerGas, strikeGas, powerWindow } from "../../src/game/strike-drive.mjs";
 
 function opening(hz = 60, start = 1) {
@@ -52,6 +53,26 @@ test("A single strike from the roof chooses a line, draws once and scores only o
       assert.equal(e.hp, e.maxHp - (part ? 0 : 0.5), why);
       assert.equal(p.order, null);
     }
+  }
+});
+
+test("A roof dive stays available while the player reads the cue and the nape closes inside 20 m", () => {
+  for (const hz of [30, 60, 120, 144]) {
+    const g = Run.play({ start: 1, intro: true });
+    const { p, e } = g;
+    for (let i = 0; i < Math.round(hz * 2.42); i++) g.step(1 / hz);
+    assert.ok(p.ground && p.dist > 15 && p.dist < 20);
+    assert.equal(strikeCue(g, false, false).title, "Dive");
+    assert.equal(strikeCue(g, true, false).title, "Air cut");
+    assert.equal(strikeCue(g, false, true, { z: 1 }).title, "Cross draw");
+    g.step(1 / hz, { strike: true });
+    assert.ok(p.order?.high);
+    for (let i = 0; !p.pass && i < 2 * hz; i++) g.step(1 / hz);
+    assert.ok(p.pass?.drive.high && p.dist > 16 && p.pos.y > e.nape.y + 10);
+    assert.equal(p.pass.drive.style, "split");
+    for (let i = 0; i < 2 * hz; i++) g.step(1 / hz);
+    assert.equal(g.hits, 1);
+    assert.equal(e.hp, e.maxHp - 0.5);
   }
 });
 

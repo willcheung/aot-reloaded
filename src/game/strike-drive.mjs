@@ -1,6 +1,7 @@
 import { V, clamp, smooth } from "../shared.mjs";
 import { blocksWith, downed, guidedPoint } from "./zones.mjs";
 import { quickStrikeSeconds } from "./blade.mjs";
+import { disabledArm } from "./vulnerability.mjs";
 
 // One short valve opening on a live Titan line. The choice belongs to
 // this pass, so a second Scout, a retarget or a delayed render cannot
@@ -155,8 +156,12 @@ export function returningFromCut(g) {
 
 // Use the same entry rules for the prompt and the first turn on the wire.
 export function highEntry(g, distance, x, z) {
+  // Near a rooftop the nape may reach the Scout while the player is
+  // reading the cue. A belt already above the neck needs less run-up.
+  // Reserve the extra turning room in a crowd and on a low approach.
+  const level = !g.swarm && g.p.pos.y + 0.92 >= g.e.nape.y;
   return (
-    distance >= 20 &&
+    distance >= (level ? 15 : 20) &&
     Math.abs(x) <= 0.35 &&
     z <= 0.35 &&
     !g.e.low &&
@@ -251,7 +256,11 @@ export function planStrike(g, pass, input, point) {
   const close = smooth((6.4 - p.dist) / 4.5);
   // Keep the final edge quick even on the longest wire. Shorten the
   // gather for a return down the same line and for tight street corners.
-  const minimum = style === "roll" ? 0.66 : cut.min - close * (combo ? 0.115 : 0.066);
+  // A turn around a broken guard needs room to pitch down, even
+  // when a roof gives way and shortens the line to the knee.
+  const dropping =
+    name === "dive" && (pass.zone === 1 || pass.zone === 2) && disabledArm(e, pass.zone === 1 ? 1 : -1);
+  const minimum = style === "roll" ? 0.66 : dropping ? 0.54 : cut.min - close * (combo ? 0.115 : 0.066);
   const travel = 0.255 + p.dist / 30 + Math.max(0, 2.2 - Math.abs(p.angle)) * (pass.direct ? 0 : 0.058);
   // Take an exposed rolling neck before its far shoulder lands.
   // The short return stays close to the cable and skips the full climb.
@@ -285,6 +294,24 @@ export function planStrike(g, pass, input, point) {
     recovery: overhead ? 0.29 : combo ? 0.38 : 0.46,
     rearm: combo ? 0.395 : 0.465,
   };
+  // When the neck is rolling away, the near shoulder can rise into
+  // the short line. Lead its sideways motion and part of the retreat
+  // through the bank. The wrists still aim at the live nape.
+  if (rolling) {
+    const velocity = e.fall.neck.v;
+    const away = -velocity.dot(pass.axis);
+    const chase = smooth((away - 5.2) / 2.4);
+    if (chase) {
+      pass.level += 0.23 * chase;
+      pass.drive.rollLead = velocity
+        .clone()
+        .setY(0)
+        .addScaledVector(pass.axis, 0.4 * away)
+        .multiplyScalar(duration)
+        .clampLength(0, 2.6)
+        .multiplyScalar(chase);
+    }
+  }
   // A guarding wrist sits above the shoulder. Drop over it, then turn
   // the hands up into the cut. A free forearm is approached from below.
   if (name === "shear" && e.pose.cover > 0.35) {
@@ -301,6 +328,18 @@ export function planStrike(g, pass, input, point) {
       const room = smooth((radius - 1.08) / 0.47) * smooth(outside / 2.7);
       pass.drive.guardArc = side * room * (0.55 + 2.65 * smooth((0.87 - e.pose.cover) / 0.32));
     }
+  }
+  // A disarmed forearm can drop through a steep line to the same
+  // knee. Measure the elbow at the draw and dive around its outside.
+  if (dropping) {
+    const side = pass.zone === 1 ? 1 : -1;
+    pass.reach = (pass.reach || 0) + 0.11;
+    const m = e.model;
+    const elbow = new V().setFromMatrixPosition(m.sides[side > 0 ? 1 : 0].fore.matrixWorld);
+    const radius = m.profile.arm[5] * m.scale * m.root.scale.x;
+    const close = smooth((radius + 2.6 - p.pos.distanceTo(elbow)) / 1.25);
+    const angle = e.yaw + side * 0.32;
+    pass.drive.elbow = elbow.set(Math.sin(angle), -0.94, Math.cos(angle)).multiplyScalar(1.16 * close);
   }
   // At the end of a short return the line has already lifted the belt
   // to cutting height. A second full climb would stop it in midair.
@@ -343,6 +382,7 @@ export function driveBend(g, pass, aim, axis) {
     }
   } else side.addScaledVector(across, 0.32);
   const bend = side.multiplyScalar(bank);
+  if (pass.drive.rollLead) bend.add(pass.drive.rollLead);
   bend.y += lift;
   const sample = new V();
   for (const t of [0.22, 0.42, 0.62, 0.82]) {

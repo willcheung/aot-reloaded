@@ -67,7 +67,9 @@ export function clearLane(district, from, to, radius = 0.08) {
 export function kneeOpening(p, district) {
   const { zoneAxis: axis, zonePoint: point } = p;
   const angle = Math.atan2(axis.x, axis.z);
-  for (const turn of [0, 0.45, -0.45, 0.87, -0.87, 1.2, -1.2]) {
+  // Near an eave, a few centimetres of knee travel can block a
+  // shallow turn. Try the next tangent before crossing the leg.
+  for (const turn of [0, 0.45, -0.45, 0.87, -0.87, 0.96, -0.96, 1.2, -1.2]) {
     const x = Math.sin(angle + turn),
       z = Math.cos(angle + turn);
     if (
@@ -143,8 +145,12 @@ export function proneOpening(p, e, district, travel) {
 // On a rolling shoulder the short swing can slip half a step sideways.
 // The longer approach can round the shoulder by a full step. Keep the
 // same turn rate and cutting radius, and reject lanes behind the neck.
-const closeOffsets = [0.12, -0.12, 0.24, -0.24, 0.36, -0.36, 0.48, -0.48];
-const lineOffsets = [...closeOffsets, 0.6, -0.6, 0.72, -0.72, 0.84, -0.84, 0.96, -0.96];
+const bothSides = (...angles) => angles.flatMap((angle) => [angle, -angle]);
+const closeOffsets = bothSides(0.12, 0.24, 0.36, 0.48);
+const lineOffsets = [...closeOffsets, ...bothSides(0.6, 0.72, 0.84, 0.96)];
+// A receding shoulder can roll a quarter turn before contact.
+// Search farther only on that bank, with the same angular speed.
+const rollOffsets = [...lineOffsets, ...bothSides(1.08, 1.2, 1.32, 1.44, 1.56, 1.68)];
 export function followNape(e, pass, district, dt, nape = e.nape) {
   const { fall } = e;
   const y = nape.y + (pass.level ?? 0.51);
@@ -153,7 +159,8 @@ export function followNape(e, pass, district, dt, nape = e.nape) {
   if (district.surface(x, z, 0.45) <= y - 0.64 && gearFits(fall, x, y, z, 0.33)) return;
   const start = (pass.approach ??= pass.heading);
   tmp.set(0, 0, -1).transformDirection(e.model.bones.neck.matrixWorld);
-  for (const offset of pass.drive ? lineOffsets : closeOffsets) {
+  const offsets = pass.drive?.rollLead ? rollOffsets : pass.drive ? lineOffsets : closeOffsets;
+  for (const offset of offsets) {
     const a = start + offset;
     const dx = -Math.sin(a),
       dz = Math.cos(a);
@@ -345,6 +352,14 @@ export function reelPart(g, p, e, input, dt) {
   vel.x = lerp(vel.x, wish.x, k);
   vel.z = lerp(vel.z, wish.z, k);
   let height = target.y - 0.79 + (prone ? 0.98 : 0);
+  // From above and behind, the elbow rises through the incoming line
+  // before the wrist settles. Carry the Scout over it, then feed the
+  // cable back down to the wrist. Keep frontal and low attacks direct.
+  if (g.assisted && e.id === "armored" && blocksWith(e, p.zone)) {
+    const rear = smooth((-Math.cos(p.angle) - 0.05) / 0.55);
+    const above = smooth((pos.y + 0.92 - e.heart.y) / 2.2);
+    height += 0.2 * e.h * rear * above * smooth((0.78 - (e.pose.cover || 0)) / 0.38);
+  }
   if (g.forest) g.district.skirt(pos, vel, dir);
   else {
     // Don't reserve altitude for a roof beyond a close, stationary goal.
@@ -377,6 +392,13 @@ export function reelPart(g, p, e, input, dt) {
 // if the wrist is already swinging towards us.
 export function strikeAxis(p, e) {
   const axis = p.zoneAxis.clone();
+  if (p.driveWindow && e.id === "armored" && blocksWith(e, p.zone)) {
+    // The raised forearm folds flat across the shoulder before contact.
+    // Cut the exposed back of the plate instead of following the initial
+    // wrist normal into the upper arm.
+    const rear = tmp.set(-Math.sin(e.yaw), 0, -Math.cos(e.yaw));
+    return axis.lerp(rear, smooth(((e.pose.cover || 0) - 0.22) / 0.32)).normalize();
+  }
   if (!e.normal || (p.zone !== 3 && p.zone !== 4)) return axis;
   const side = sideOf(p.zone);
   const { arm, hand } = e.model.sides[side > 0 ? 1 : 0];
@@ -390,7 +412,10 @@ export function strikeAxis(p, e) {
 // the next house. Find a clear tangent for the release, with room for
 // the camera behind it. This sets momentum only, never a new position.
 export function partExit(g, pass, pos, vel) {
-  const height = pass.zone && pass.zone <= 2 ? 12.2 : 10.3;
+  // Rise out of a rolling nape like a shin cut. A level release
+  // drags the trailing boot across the shoulder as it turns over.
+  const rolling = pass.drive && pass.low && !pass.zone && g.e.fall?.temporary;
+  const height = rolling || (pass.zone && pass.zone <= 2) ? 12.2 : 10.3;
   const speed = pass.zone ? 17.9 : 19.4;
   let best = -1,
     heading = -pass.heading;
@@ -416,7 +441,12 @@ export function partExit(g, pass, pos, vel) {
   const preferred = pass.exit || (blocksWith(g.e, pass.zone) && pass.entry);
   const keeping = pass.drive && preferred;
   const side = keeping && pass.dir * (pass.axis.z * preferred.x - pass.axis.x * preferred.z) < 0 ? -1 : 1;
-  for (const offset of [1.11 * side, -1.11 * side, 0.64 * side, -0.64 * side, 0.13]) {
+  // A broken guard falls across the next reel. Take the shallower
+  // tangent out of the knee so the boots clear the falling shoulder.
+  const around = pass.drive?.elbow;
+  const sweep = around ? 0.54 : 1.11;
+  const bank = around ? 1.11 : 0.64;
+  for (const offset of [sweep * side, -sweep * side, bank * side, -bank * side, 0.13]) {
     const angle = -pass.heading + offset * pass.dir * (offset > 0 ? turn : 1);
     const dx = Math.sin(angle),
       dz = Math.cos(angle);

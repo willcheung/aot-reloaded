@@ -230,6 +230,23 @@ function drivenPasses(scout) {
   return stats;
 }
 
+// Follow each transfer as well as the hit. The elbow crosses the reel
+// before the second draw and the shoulder falls into the last approach.
+function guardedReturn(scout) {
+  const stats = { shoulder: true, passes: 0, contacts: 0, maxError: 0, minHand: Infinity };
+  const game = Run.play({ start: roster.findIndex((s) => s.id === "armored"), intro: true });
+  const actor = createActor(game.e.id);
+  const clicks = new Set([178, 422, 564, 720]);
+  for (let i = 0; i < 800; i++) {
+    game.step(1 / 120, { hook: i >= 32 && i < 790, strike: clicks.has(i) });
+    const hit = game.take().find((event) => event.data?.cut);
+    if (i < 280) continue;
+    pose(game, actor, scout);
+    probe(actor.mesh, scout, hit, "guard return at " + i, stats, false, !hit);
+  }
+  return stats;
+}
+
 export async function run() {
   await loadTextures();
   const scout = createActor("rider").poseAt(0, { menu: true });
@@ -300,5 +317,13 @@ export async function run() {
         }
       }
   }
-  return { ...stats, timing, night, collar, shoulder: shoulderPasses(scout), driven: drivenPasses(scout) };
+  return {
+    ...stats,
+    timing,
+    night,
+    collar,
+    shoulder: shoulderPasses(scout),
+    driven: drivenPasses(scout),
+    guard: guardedReturn(scout),
+  };
 }
