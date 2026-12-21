@@ -103,11 +103,14 @@ export function diveFrame() {
     const pass = smooth((0.19 - left) / 0.215);
     const x =
       a.dir *
-      (lerp(a.drive.high ? 0.44 : 0.54, 0.43, fall) + 0.088 * tuck - 0.32 * pass - 0.082 * reach) *
+      (lerp(a.drive.high ? 0.44 : 0.54, 0.43, fall) +
+        (0.088 - 0.081 * long) * tuck -
+        0.32 * pass -
+        0.082 * reach) *
       (1 - portrait * 0.72);
     // The long dive extends both feet below the belt and reaches
     // down with the trailing blade. Leave room under that diagonal.
-    const low = 0.135 * long;
+    const low = (0.135 + 0.068 * tuck) * long;
     const y =
       0.22 + 0.16 * high + 0.16 * tuck - 0.168 * open - 0.18 * pass - low - (a.drive.high ? 0.1 * tuck : 0);
     eye

@@ -324,10 +324,26 @@ async function checkBlades(browser) {
   await click("#hunt");
   await click("#start");
   await frame(2);
+  // A click aimed at the Titan now opens a dive. Look into empty air
+  // for the miss, then turn back for the manual cable and contact.
+  const turn = async (movementX) => {
+    await page.evaluate((movementX) => {
+      document
+        .getElementById("game")
+        .dispatchEvent(new MouseEvent("mousemove", { bubbles: true, movementX }));
+    }, movementX);
+    await frame(2);
+  };
+  await turn(510);
+  assert.notEqual(await page.getAttribute("#reticle", "data-hook"), "titan");
   await pressMouse(page);
   await frame(16, 33);
   assert.equal((await status()).score, 0);
   assert.deepEqual(await meter(), [0], "a missed swing should only play air");
+  await turn(-510);
+  for (let i = 0; i < 10 && (await page.getAttribute("#reticle", "data-hook")) !== "titan"; i++)
+    await frame(1, 33);
+  assert.equal(await page.getAttribute("#reticle", "data-hook"), "titan");
   await key.down("Space");
   assert.equal(await waitCue("Strike", 100, 33), true);
   assert.deepEqual(await meter(), [0, 1], "only the steel ready cue should play before a hit");

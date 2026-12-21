@@ -196,7 +196,7 @@ function sweepDive(m, f, a, turn, t) {
   const around = smooth((t + 0.133) / 0.08);
   if (around < 1) m.bones.hips.quaternion.premultiply(roll.setFromAxisAngle(axis, sweep * (1 - around)));
   if (around > 0) turn.premultiply(roll.setFromAxisAngle(axis, sweep * around));
-  legs(front, w, -0.32 + 1.25 * point, 0.34 + 1.18 * point, 0.42, 0.58);
+  legs(front, w, -0.78 + 1.68 * point, 0.65 + 1.1 * point, 0.32, 0.58);
   legs(
     back,
     w,

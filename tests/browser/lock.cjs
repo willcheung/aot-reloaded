@@ -187,10 +187,17 @@ async function test(browser) {
   assert.equal(await waitCue("Strike", 160, 50), true);
   await p.mouse.down();
   await p.mouse.up();
+  // The manual click can open a high dive. Keep pointer capture through
+  // the long draw and check the half bar only after the blade arrives.
   await frame(4, 50);
-  assert.equal(await p.locator("#segments .live").count(), 3, "the draw cannot deal damage");
-  await frame(10, 50);
-  assert.equal(await p.locator("#segments .live").count(), 2);
+  assert.match(await p.textContent("#cue"), /Split dive/);
+  await frame(24, 50);
+  await captured(p, true);
+  assert.equal((await status()).score, 0, "the draw cannot deal damage");
+  assert.match(await p.textContent("#targetDistance"), /3 \/ 3 HP/);
+  await frame(4, 50);
+  assert.equal(await p.locator("#segments .half").count(), 1);
+  assert.match(await p.textContent("#targetDistance"), /2\.5 \/ 3 HP/);
   for (let i = 0; i < 8 && (await p.locator("#segments .live").count()); i++) {
     const cue = await waitOpening(50);
     if (cue === "dodge") await key.press("Shift");
@@ -199,7 +206,10 @@ async function test(browser) {
       await p.mouse.down();
       await p.mouse.up();
     }
+    // Let the finishing stroke resolve before looking for another
+    // opening. Holding Space through a kill must leave the next target free.
     await frame(9, 50);
+    if ((await p.textContent("#cue")).includes("Finish")) await frame(6, 50);
     await captured(p, true);
   }
   await frame(55, 50);

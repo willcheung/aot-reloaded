@@ -306,7 +306,13 @@ export function planStrike(g, pass, input, point) {
   // to cutting height. A second full climb would stop it in midair.
   if (pass.zone && pass.drive.lift > 0) pass.drive.lift *= 0.1 + 0.9 * smooth((p.dist - 4.5) / 3.8);
   if (powered && !pass.direct && !e.low) pass.launch = pass.wide ? "split" : clear ? cut.exit : "drive";
-  if (name === "cross" || name === "shear" || (name === "finish" && !pass.low)) pass.paired = true;
+  // The inverted pass brings the trailing blade under the lead wrist.
+  // Give the tucked boots space above the crown and the roll's leading
+  // glove enough clearance to swing past the knee.
+  if (overhead) pass.extension = pass.reach = (pass.reach || 0) + 0.265;
+  if (style === "roll") pass.reach = (pass.reach || 0) + 0.08;
+  if (overhead || name === "cross" || name === "shear" || (name === "finish" && !pass.low))
+    pass.paired = true;
   if (name === "rise") pass.form = "rise";
   if (name === "dive" && !e.low && p.zone !== 5) pass.form = "dive";
 }

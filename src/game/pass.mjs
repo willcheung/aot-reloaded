@@ -3,6 +3,7 @@
 // along a clear lane. Collision still resolves each step of the curve.
 import { aerialCut, driveBend } from "./strike-drive.mjs";
 import { V, decay, deltaAngle, pi, smooth, tau } from "../shared.mjs";
+import { projectCollar } from "../characters/collar.mjs";
 import { facing } from "../characters/giant.mjs";
 import { neckLead } from "./pounce.mjs";
 import { followNape, partExit } from "./zones.mjs";
@@ -12,14 +13,16 @@ import { clearArc } from "../animation/corkscrew.mjs";
 function leave(g, pass, at, out) {
   if (pass.direct) return partExit(g, pass, at, out);
   const bank = pass.bankOut || 0;
-  // Exit across the stance. Following a spinning shoulder here would
-  // turn the descending Scout back into the Titan or the nearest roof.
+  // A defender can twist through a quarter turn while the Scout is
+  // inverted. Cut across the live collar. A deep fold needs a flatter
+  // exit to clear the moving upper back.
   if (pass.drive?.overhead) {
-    const across = g.e.yaw - 1.8 * pass.dir;
+    const fold = pass.fold || 0;
+    const across = (pass.heading == null ? g.e.yaw : pi - pass.heading) - (2.17 + 0.34 * fold) * pass.dir;
     // A high entry has room to level through the cut. Carry its speed
     // across the shoulder instead of driving the boots into the street.
     if (pass.drive.high) return out.set(24 * Math.sin(across), -2.5 + 8.4 * bank, 24 * Math.cos(across));
-    return out.set(19 * Math.sin(across), -15.3 + 14 * bank, 19 * Math.cos(across));
+    return out.set(19 * Math.sin(across), -12 + 16 * fold + 5 * bank, 19 * Math.cos(across));
   }
   // A turning shoulder is already off the foot axis. Follow its actual
   // bearing on release so the blade clears the moving upper back.
@@ -33,6 +36,27 @@ function leave(g, pass, at, out) {
   const lift = returning ? (pass.quick ? 4.5 : 2.9) * (1 - bank) : 0;
   out.set(23.2 * Math.sin(angle), 10.3 + 19 * bank + lift, 23.2 * Math.cos(angle));
   return bank ? out.setLength(Math.hypot(10.3, 23.2)) : out;
+}
+
+// A low cut from above can skim a roof before dropping to the knee.
+// Take the open side of a nearby eave as the belt descends. The
+// strike still has to clear the wall and reach the same blade contact.
+const edge = { support: null };
+function roundEave(district, target, aim, t) {
+  const height = district.surface(target.x, target.z, 0.82, edge);
+  const roof = edge.support;
+  if (!roof || roof.fixture || roof.rubble || height <= aim.y || target.y >= height + 3) return;
+  const dx = Math.abs(aim.x - roof.x) - roof.w / 2;
+  const dz = Math.abs(aim.z - roof.z) - roof.d / 2;
+  const gap = Math.max(dx, dz);
+  if (gap < 0.44) return;
+  const along = dx > dz ? "x" : "z";
+  const sign = Math.sign(aim[along] - roof[along]);
+  const room = gap + sign * (target[along] - aim[along]);
+  const clearance = Math.min(gap - 0.06, 0.75);
+  if (room >= clearance) return;
+  const press = smooth(t / 0.42) * smooth((height + 3 - target.y) / 3) * smooth((room + 1.8) / 1.2);
+  target[along] += sign * (clearance - room) * press;
 }
 
 // A clean strike with room to recover earns a full roll. Check the
@@ -164,11 +188,28 @@ function slopedNape(e, pass) {
   return axis;
 }
 
+// A folded collar can sit well outside the neck joint. Keep the belt
+// on the exposed side and use the outer part of both blades. Measure
+// from the original reach each tick so shoulder motion cannot accumulate.
+function diveLane(e, pass, axis) {
+  const rear = new V().setFromMatrixColumn(e.model.bones.chest.matrixWorld, 2).normalize().negate();
+  const pitch = smooth((rear.y - 0.1) / 0.43) * (1 - smooth((axis.y - 0.01) / 0.39));
+  axis.lerp(rear, 0.62 * pitch).normalize();
+  const surface = projectCollar(e.model, e.nape, new V()).sub(e.nape);
+  const depth = surface.length();
+  axis.lerp(surface.clone().normalize(), 0.44 * smooth((depth - 0.2) / 0.49)).normalize();
+  pass.fold = smooth((depth - 0.224) / 0.254);
+  pass.slope = Math.asin(axis.y);
+  pass.heading = Math.atan2(-axis.x, axis.z);
+  pass.reach = pass.extension + 0.83 * Math.max(0, surface.dot(axis));
+}
+
 export function strikeArc(g, pass, point, dt) {
   const { p, e } = g;
   const prone = pass.direct && !pass.zone && e.fall && !g.forest;
   if (prone) followNape(e, pass, g.district, dt, point);
   let axis = pass.direct ? pass.axis : slopedNape(e, pass);
+  if (pass.drive?.overhead && e.model.profile.collar) diveLane(e, pass, axis);
   // A rising target can already have turned away from its fall axis.
   if (pass.direct && !pass.zone && !pass.low && e.model.profile.collar) {
     const rear = new V(0, 0, -1).transformDirection(e.model.bones.chest.matrixWorld);
@@ -236,7 +277,7 @@ export function strikeArc(g, pass, point, dt) {
       .sub(pass.previous)
       .multiplyScalar(1 / dt)
       .clampLength(0, 26);
-    const rate = pass.drive?.overhead ? 125 : pass.pounce ? 19 : pass.drive ? 13 : 49;
+    const rate = pass.drive?.overhead ? 68 : pass.pounce ? 19 : pass.drive ? 13 : 49;
     pass.drift.lerp(drift, decay(rate, dt));
   }
   pass.previous = projected;
@@ -249,7 +290,7 @@ export function strikeArc(g, pass, point, dt) {
   // The velocity measured between two positions belongs to the
   // middle of their interval. Aim for the release tangent half a
   // tick early, without advancing the swing clock or the hit.
-  const lead = turning ? dt * 0.5 : 0;
+  const lead = turning || pass.drive?.overhead ? dt * 0.5 : 0;
   const duration = pass.duration - lead;
   const t = pass.age >= duration - 1e-8 ? 1 : pass.age / duration;
   // Quintic Hermite interpolation with zero endpoint acceleration.
@@ -263,7 +304,7 @@ export function strikeArc(g, pass, point, dt) {
     // A long quintic inherits too much of the two end velocities and
     // doubles back in the middle. Localise each tangent to its own end.
     entry = t * u ** 6 * (1 + 6 * t) * duration;
-    const power = pass.drive.overhead ? 10 : 5;
+    const power = pass.drive.overhead ? 15 : 5;
     leaveBy = u * t ** power * (1 + power * u) * duration;
   } else if (pass.reverse || (pass.pounce && duration > 0.21)) {
     // On a long dive the quintic would hit the speed limit halfway, then
@@ -278,22 +319,26 @@ export function strikeArc(g, pass, point, dt) {
   }
   const remaining = t === 1 ? 0 : u * duration + lead;
   leaveBy += blend * Math.min(lead, remaining);
-  const horizon = pass.pounce ? 0.043 : pass.drive && !pass.drive.overhead ? 0.052 : 0;
+  const horizon = pass.pounce ? 0.043 : pass.drive ? 0.052 : 0;
   const contact = projected
     .clone()
     .addScaledVector(pass.drift, horizon ? horizon * Math.tanh(remaining / horizon) : remaining);
   // Follow the large movement of a shoulder, not each small correction
   // of the surface normal. The wrists still aim at the live skin. Close
-  // any remaining tracking error progressively over the last 90 ms.
+  // the remaining error progressively through the draw.
   if (pass.drive?.overhead) {
     // A counter can swing the neck and reverse its normal in the
     // middle of the dive. Track the skin progressively, keeping the
     // initial outside lane until the edge itself comes through.
     const chase = smooth((pass.guide.distanceTo(aim) - 0.85) / 1.67);
-    pass.guide.lerp(aim, decay(1.42 + 18 * chase, dt));
-    const home = smooth(1 - remaining / 0.101);
+    pass.guide.lerp(aim, decay(6 + 12 * chase, dt));
+    const home = smooth(1 - remaining / 0.16);
     contact.lerpVectors(pass.guide, contact, home);
-    axis = pass.approach;
+    // Unwind the bank into the live shoulder plane over the last arc.
+    axis = pass.approach
+      .clone()
+      .lerp(axis, smooth(1 - remaining / 0.32))
+      .normalize();
   } else if (pass.drive && !pass.pounce) {
     pass.plan ??= contact.clone();
     pass.plan.addScaledVector(pass.drift, dt * smooth(remaining / 0.088));
@@ -340,11 +385,13 @@ export function strikeArc(g, pass, point, dt) {
       // The reel starts alongside the ear. A direct chord to the
       // cutting plane clips the outer shoulder as the feet trail.
       // Round that shoulder before dropping to blade height.
-      const corner = smooth(t / 0.68) * (pass.drive.overhead ? 0.36 : 1);
-      const arc = (corner * remaining ** 2) / (remaining ** 2 + 0.092 ** 2);
+      const corner = smooth(t / 0.68) * (pass.drive.overhead ? 0.31 + 0.64 * smooth((t - 0.52) / 0.28) : 1);
+      const arc = (corner * remaining ** 2) / (remaining ** 2 + (pass.drive.overhead ? 0.12 : 0.092) ** 2);
       const breadth = 0.82 + 1.13 * smooth(((pass.slope || 0) - 0.1) / 0.48);
-      const sweep = (pass.dir * breadth * corner * remaining ** 2) / (remaining ** 2 + 0.067 ** 2);
-      target.addScaledVector(axis, 1.92 * arc);
+      const sweep =
+        (pass.dir * breadth * corner * remaining ** 2) /
+        (remaining ** 2 + (pass.drive.overhead ? 0.096 : 0.067) ** 2);
+      target.addScaledVector(axis, (pass.drive.overhead ? 3.65 : 1.92) * arc);
       target.x -= axis.z * sweep;
       target.z += axis.x * sweep;
       target.y += 1.09 * arc;
@@ -375,7 +422,7 @@ export function strikeArc(g, pass, point, dt) {
       (pass.roundBack || 0) * 0.22 +
       (pass.sideClear || 0) * 0.42 +
       (high ? 0.142 : 0.092) +
-      (pass.reach || 0) * 1.77;
+      (pass.drive?.overhead ? pass.extension : pass.reach || 0) * 1.77;
     // On a broad neck the leading glove sweeps past the trapezius
     // before the paired edges land. Hold the extra room a few ms
     // longer without moving the point or the exit tangent.
@@ -385,12 +432,14 @@ export function strikeArc(g, pass, point, dt) {
         Math.max(0.039 * Math.max(pass.roundBack || 0, pass.sideClear || 0), 0.035 * (pass.bankOut || 0)) -
         (pass.direct ? 0 : (pass.reach || 0) * 0.045);
     const release = pass.drive
-      ? clearanceEase(remaining / 0.128)
+      ? clearanceEase(remaining / (pass.drive.overhead ? 0.19 : 0.128))
       : aerialCut(pass)
         ? clearanceEase(remaining / 0.072)
         : clearanceEase((remaining - 0.005) / taper);
     target.addScaledVector(axis, room * clearanceEase(t / 0.6) * release);
   }
+  if (pass.drive && pass.zone && pass.zone <= 2 && pass.start.y > aim.y + 2.5 && !g.forest)
+    roundEave(g.district, target, aim, t);
   if (turning && t < 1 && !pass.drive) {
     pass.bank ??= bankOffset(pass, aim);
     // Vanish with zero slope and curvature at both ends.

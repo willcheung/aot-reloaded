@@ -309,6 +309,35 @@ test("A high click automatically folds, opens on the wire and sweeps down throug
   assert.deepEqual(beats, ["draw", "propel", "slash", "hit"]);
 });
 
+test("A diving return outside the eave can open the knee after a two-blade sweep", () => {
+  for (const hz of [30, 60, 120, 144]) {
+    const g = Run.play({ start: 3, intro: true });
+    const { p, e } = g;
+    const contacts = [];
+    let presses = 0;
+    for (let i = 0; i < 8 * hz && contacts.length < 4; i++) {
+      const strike = p.ready;
+      if (strike) presses++;
+      g.step(1 / hz, { hook: i >= Math.round((32 * hz) / 120), strike });
+      if (p.pass?.zone === 1) {
+        assert.ok(!p.ground && p.vel.length() < 55, "roof blocked descent at " + hz);
+      }
+      for (const event of g.take()) {
+        const cut = event.data?.cut;
+        if (!cut) continue;
+        if (!contacts.length) {
+          assert.ok(p.flightState.action.drive.overhead && cut.second);
+          assert.equal(event.data.damage, 0.5);
+        }
+        contacts.push(cut.zone);
+      }
+    }
+    assert.equal(presses, 4, "one press per contact at " + hz);
+    assert.deepEqual(contacts, [0, 3, 1, 0]);
+    assert.equal(e.hp, 3.5);
+  }
+});
+
 test("The hips continue through a turning, sloped collar without a one-tick reversal", () => {
   const g = Run.play({ start: 3, intro: true, assisted: true });
   const m = rig("rider");
