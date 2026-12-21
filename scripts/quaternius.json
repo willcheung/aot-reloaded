@@ -113,5 +113,23 @@
     "map": {
       "chest": "spine_03"
     }
+  },
+  "reach": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Zombie_Scratch",
+    "reference": "first",
+    "frames": 60,
+    "map": {
+      "chest": "spine_03"
+    }
+  },
+  "brace": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Sword_Block",
+    "reference": "first",
+    "frames": 36,
+    "map": {
+      "spine": "spine_03"
+    }
   }
 }

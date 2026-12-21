@@ -39,12 +39,14 @@ Use the two CC0 Standard GLBs from Quaternius, [Universal Animation Library](htt
 node scripts/import-motion.mjs scripts/quaternius.json src/animation/quaternius.json /path/to/sources
 ```
 
-The [recipe](../../scripts/quaternius.json) extracts ten unique clips. The Normal uses the same loop twice, once for the spine from bind and once for the arms relative to their starting pose. The [runtime layers](../../src/animation/imported-motion.mjs) use the original action windows.
+The [recipe](../../scripts/quaternius.json) extracts twelve unique clips. The Normal uses the same loop twice, once for the spine from bind and once for the arms relative to their starting pose. The [runtime layers](../../src/animation/imported-motion.mjs) use the original action windows.
 
 | Action | Channels and timing |
 | --- | --- |
 | Scout landing | NinjaJump_Land adds compression during the impact clock. |
 | Scout dodge and gas climb | Slide_Exit folds the ribs during the burst. ClimbUp_1m contributes only the chest turn relative to the pelvis. |
 | Normal pursuit | Zombie_Walk_Fwd_Loop follows the existing stride in the first Normal slot. |
+| Normal grab | The opening of Zombie_Scratch lifts the chest and draws the arm back. It fades by 23% of the sweep, before the hit at 38%. |
+| Armored guard | Sword_Block turns the shoulder toward the opponent as the guard rises. Both gloves still follow the guard targets. |
 | Titan stagger and recovery | Hit_Chest adds recoil to face and arm cuts and heavy grounded staggers. The second half of LayToIdle adds a shoulder turn as the hand unloads. Jaw retains four-point support. |
 | Armored, Attack and Female | Punch_Jab, Punch_Cross and Melee_Hook load the torso. Melee_Hook_Rec returns to guard. The imported turn fades out between 40% and 47% of the punch to preserve contact at 43%. |

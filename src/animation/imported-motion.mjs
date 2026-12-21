@@ -88,3 +88,21 @@ export function riseChest(m, u, side) {
   // bracing knee as the hand unloads, then square up for the next step.
   if (u > 0.56) stand(m, 0.5 + (0.5 * (u - 0.56)) / 0.44, 0.28 * smooth((u - 0.56) / 0.14), side < 0);
 }
+
+const reach = rotationLayer(bank.reach);
+const brace = rotationLayer(bank.brace);
+
+export function grabAndGuard(m, p) {
+  if (p.rise || p.hit || p.tuck) return;
+  if (p.normal && m.profile.face === 0 && p.wind && !p.rakeReleased) {
+    // Only the first rake preparation. Release the pose before contact.
+    const k = smooth(p.wind / 0.35) * (1 - smooth(((p.smash || 0) - 0.01) / 0.22));
+    reach(m, 0.26 * p.wind, 0.28 * k);
+    m.bones.neck.rotation.x += 0.21 * k * smooth((p.wind - 0.32) / 0.68);
+  }
+  if (m.id === "armored" && p.block && !p.punch) {
+    // Sample the shoulder turn while the game's guard solves both hands.
+    brace(m, 0.25 * p.block, p.block * 0.38, true);
+    m.bones.neck.rotation.x -= 0.08 * p.block;
+  }
+}
