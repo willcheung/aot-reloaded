@@ -52,6 +52,7 @@ export function lineTransfer(f, p, dt) {
   if (f.lastCable && f.reelAge > 0.16 && !p.cable && !p.pass && !p.swing && !p.kick && !p.stun) {
     f.releaseAge = 0;
     f.releaseSide = Math.sign(f.lead) || 1;
+    f.releaseHook = f.lastCable === "roof" ? f.releaseSide : 0;
     const speed = p.vel.length();
     const load = 0.62 + 0.38 * smooth(f.tension);
     f.releaseDrive = smooth((speed - 8) / 20) * load * smooth(f.reelAge / 0.23) * smooth(f.weight / 0.72);
@@ -188,6 +189,7 @@ function canRoll(f, p, district) {
     !district ||
     (f.lateral < 0.94 && !f.pike && !f.wireDodge) ||
     f.rebound?.angle ||
+    f.bankRest > 0.26 ||
     f.weight < 0.84 ||
     vel.y < 1 ||
     (p.cable && !f.wireDodge) ||
@@ -225,6 +227,7 @@ const barrel = curve([
 export function avoidTurn(f, p, district) {
   const age = f.evadeAge * (f.pike ? 0.78 : 1);
   if (age === 0) {
+    f.catchRoll = null;
     f.jetMove = p.thrust?.move;
     f.jetStop = null;
     f.wireDodge = f.assisted && p.cable && p.dist > 5.6 && !p.ready ? p.cable : null;
@@ -258,6 +261,14 @@ export function avoidTurn(f, p, district) {
     if (p.pass || p.swing || p.land || p.stun || p.kick || p.plunge || f.cork) f.jetStop ??= age;
     if (age >= 0.52 || (f.jetStop != null && age - f.jetStop >= 0.11)) f.jetMove = null;
   }
+  // An opposite roof hook can pick up a rolling pilot mid-turn.
+  // The shoulder yields to the pull without starting a second trick.
+  const catchRoll = f.catchRoll;
+  if (catchRoll) {
+    if (!p.cable || p.pass || p.kick || p.plunge || p.stun || p.ground || p.braking) catchRoll.end ??= age;
+    if (age - catchRoll.at >= 0.436 || (catchRoll.end != null && age - catchRoll.end >= 0.126))
+      f.catchRoll = null;
+  }
   if (!f.barrel || age >= 0.568) return;
   const interrupt =
     p.pass ||
@@ -267,8 +278,15 @@ export function avoidTurn(f, p, district) {
     (p.cable && p.cable !== f.wireDodge) ||
     (p.vel.y < 0 && p.pos.y - p.floor < 1.75 - 0.26 * p.vel.y);
   if (interrupt && f.stopTurn == null) {
+    if (f.assisted && !f.pike && !p.stun && !p.pass && !p.kick && p.cable === "roof")
+      f.catchRoll = { at: age, side: p.roof[0] ? 1 : -1 };
     f.stopTurn = age;
-    f.settleTurn = Math.min(0.568 - age, p.pass ? 0.138 : 0.198);
+    // A catch during the tuck carries the belt around. On the far
+    // side of the inversion the long leg checks the remaining spin.
+    const carry = smooth((age - 0.1) / 0.056) * (1 - smooth((age - 0.18) / 0.022));
+    const unwind = 0.154 + 0.083 * (1 - smooth((age - 0.11) / 0.11)) + 0.185 * carry;
+    f.settleTurn = Math.min(0.568 - age, p.pass ? 0.138 : f.catchRoll ? unwind : 0.198);
+    f.turnFinish = barrel(age) > (f.catchRoll ? 0.08 : 0.36) ? 1 : 0;
     f.angularRate = (barrel(age + 0.001) - barrel(age - 0.001)) / 0.002;
   }
   let phase = barrel(age);
@@ -277,15 +295,56 @@ export function avoidTurn(f, p, district) {
     // rotate through the roll. A committed pass needs a level blade.
     const u = Math.min(1, (age - f.stopTurn) / f.settleTurn);
     const start = barrel(f.stopTurn);
-    const finish = start > 0.36 ? 1 : 0;
-    phase = lerp(start, finish, smooth(u)) + f.angularRate * f.settleTurn * u * (1 - u) ** 2;
+    phase = lerp(start, f.turnFinish, smooth(u)) + f.angularRate * f.settleTurn * u * (1 - u) ** 2;
   }
   f.rollAngle = tau * phase * f.evadeSide;
 }
 
+// The inside knee gives under load. Keep the opposite arm wide to
+// brake the roll, then send the free leg back into the new tangent.
+export function rollCatch(m, f, air) {
+  const a = f.catchRoll;
+  if (!a) return;
+  const t = f.evadeAge - a.at;
+  const brake = a.end == null ? 1 : 1 - smooth((f.evadeAge - a.end) / 0.126);
+  const stretch = smooth((t - 0.156) / 0.197);
+  const early = 1 - smooth((a.at - 0.064) / 0.091);
+  const tuck = early * (1 - smooth((a.at - 0.025) / 0.062));
+  const w =
+    air *
+    brake *
+    smooth((t - 0.061 * (1 - early)) / (0.166 - 0.065 * early)) *
+    (1 - smooth((t - 0.218) / 0.218));
+  const s = a.side;
+  const { hips, spine, chest, neck, head } = m.bones;
+  const swing = 0.83 - 0.63 * stretch;
+  joint(hips, w, 0.81 + 0.44 * stretch, -0.49 * s, swing * s);
+  joint(spine, w, 0.18 - 0.32 * stretch, s * 0.31, -0.19 * s);
+  joint(chest, w, -0.06, s * (0.48 - 0.36 * stretch), -0.12 * s);
+  joint(neck, w, -0.36, -0.18 * s, -0.22 * s);
+  joint(head, w, -0.32, -0.14 * s, -0.21 * s);
+  for (const b of m.sides) {
+    if (b.s === s) {
+      legs(
+        b,
+        w,
+        1.86 - 1.19 * stretch - 0.35 * early + 0.12 * tuck,
+        2.19 - 0.95 * stretch,
+        0.27 - 0.12 * early - 0.16 * tuck,
+        0.51,
+        -0.26,
+      );
+      armPose(b, w, -0.61 - 0.31 * stretch, 0.71, 0.95 - 0.63 * stretch, 0.16, -0.28, 1.26, 0.07);
+    } else {
+      legs(b, w, 0.38 - 0.74 * stretch, 1.11 - 0.76 * stretch, 0.32, 0.64);
+      armPose(b, w, -0.53 - 0.54 * stretch, 1.43 - 0.49 * stretch, 0.39, 0.13, 0.1, 1.06, -0.08);
+    }
+  }
+}
+
 // On an oblique forward flip fold the head away from the swords. The
 // reinforcing leg and the two wrists arrive after the leading knee.
-function somersault(m, side, w, t) {
+export function somersault(m, side, w, t) {
   const { hips, spine, chest, neck, head } = m.bones;
   const lift = smooth((t - 0.055) / 0.149);
   const open = smooth((t - 0.239) / 0.214);

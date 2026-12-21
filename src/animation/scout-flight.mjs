@@ -1,7 +1,7 @@
 // The harness pulls the pelvis first. The near knee folds into the
 // turn, the far boot crosses under it, then the shoulder carries the
 // second blade back out into open air. Time here is in seconds.
-import { lineTransfer, transferPose, avoidTurn, highCast } from "./scout-transfers.mjs";
+import { lineTransfer, transferPose, avoidTurn, highCast, rollCatch } from "./scout-transfers.mjs";
 import { strideStep, pushOff } from "./scout-step.mjs";
 import { swingPose } from "./scout-flow.mjs";
 import { advanceRigging } from "./scout-rigging.mjs";
@@ -148,6 +148,7 @@ export function aerialBeats(f, p, dt, district) {
     const across = launch.x * Math.cos(f.yaw) + launch.z * Math.sin(f.yaw);
     f.evadeSide = abs(across) > 4 ? Math.sign(across) : Math.sign(f.bank) || p.dir;
     f.lateral = smooth(abs(across) / 23);
+    f.rollPitch = f.assisted ? -0.28 * smooth(launch.y / 9) : 0;
     f.evadeAge = 0;
   }
   strideStep(f, p, dt, district);
@@ -179,8 +180,13 @@ export function flight(m, t, f, w, turnBody) {
   if (transit < 1) freeFlight(m, t, f, (w * (1 - transit)) / (1 - w * transit));
   if (transit) swingPose(m, f, w * transit);
   highCast(m, f, w);
+  rollCatch(m, f, w);
   if (f.rollAngle) {
-    const axis = f.pike ? oblique.set(0.989 * f.evadeSide, 0.04, 0.143).normalize() : forward;
+    const axis = f.pike
+      ? oblique.set(0.989 * f.evadeSide, 0.04, 0.143).normalize()
+      : f.rollPitch
+        ? oblique.set(0, f.rollPitch, 1).normalize()
+        : forward;
     turnBody.setFromAxisAngle(axis, f.rollAngle);
   }
 }

@@ -1,6 +1,7 @@
 // Follow the controller on the simulation clock. Nothing here steers a
 // cable, extends a hit window, spends gas or changes the camera.
 import { aerialCut } from "./strike-drive.mjs";
+import { carriesLanding, readEdge } from "./parkour.mjs";
 import { secondsToLanding } from "../world/approach.mjs";
 import { samplePace, sprintRate, trackStep } from "../animation/scout-pace.mjs";
 import { curve } from "../animation/tracks.mjs";
@@ -73,6 +74,9 @@ export function resetFlight(p) {
     slideAge: 0,
     slideSide: 1,
     skid: 0,
+    skidRate: 0,
+    skimStep: 0,
+    skimRate: 0,
     preparation: 0,
     touchdown: 0,
     touchdownRate: 0,
@@ -122,6 +126,7 @@ export function resetFlight(p) {
     focusLoad: 0,
     highGuard: 0,
     openGuard: 0,
+    openRate: 0,
     prep: 0,
     prepRate: 0,
     drawAge: 0,
@@ -363,7 +368,10 @@ function spotLanding(p, f, district, dt) {
   const down = -vel.y;
   let remaining = Infinity;
   let preview = 0;
-  if (p.plunge && down > 4) {
+  // Letting go on final approach cannot undo a diving pilot's
+  // momentum. Keep spotting the same landing until lift takes over.
+  const coasting = !p.cable && !p.ground && f.dive > 0.13 && pos.y - p.floor < 0.32 * down;
+  if ((p.plunge || coasting) && down > 4) {
     remaining = (pos.y - p.floor) / down;
     if (district && Math.hypot(vel.x, vel.z) > 5.2) {
       for (let i = 1; i <= 4; i++) {
@@ -433,12 +441,46 @@ export function advanceFlight(p, e, dt, district, input) {
     f.dive < 0.04 &&
     f.weight > 0.35;
   const toFloor = approach ? secondsToLanding(p, district, landingSite) : Infinity;
+  readEdge(p, district, toFloor, landingSite.support, input?.z, dt);
+  // A fast, low pass can turn into a slide within a few strides.
+  // Let the lead heel pass the hips before the real impact, without
+  // entering a skid or adding friction on the strength of a forecast.
+  const street = f.travel?.skirtSide && p.floor < 0.35;
+  const downhill = f.facade?.approach && !f.ledge && v.y < -18 && p.floor > 0.35;
+  const brace =
+    f.assisted &&
+    (street || downhill) &&
+    input?.z > 0.4 &&
+    toFloor < 0.188 &&
+    carriesLanding(v, -v.y + 23 * toFloor, p.floor) &&
+    !f.vault &&
+    !p.jet &&
+    !p.kick;
+  const leadFoot = brace
+    ? downhill
+      ? 0.5 * smooth(f.facade.age / 0.066)
+      : 0.46 * smooth((0.19 - toFloor) / 0.18)
+    : 0;
+  if (brace || p.skate) {
+    f.skimStep = lerp(f.skimStep, leadFoot, decay(p.skate ? 5.6 : 27, dt));
+    f.skimRate = 0;
+  } else response(f, "skimStep", "skimRate", 0, 34, dt);
   const pot = toFloor < 0.27 && landingSite.support?.fixture === "chimney";
   f.aimStack = pot && !input?.x && !input?.z ? landingSite.support : null;
   const prepare =
     smooth((0.398 - toFloor) / 0.327) * smooth((-v.y - 3) / 11) * smooth((Math.hypot(v.x, v.z) - 7) / 17);
   response(f, "touchdown", "touchdownRate", prepare, 31, dt);
   f.preparation = lerp(f.preparation, Math.max(p.prepare || 0, 0.86 * f.touchdown), decay(52, dt));
+  // Keep the cut intact through contact. A new movement can take
+  // over the follow-through once the leading edge has passed.
+  if (
+    f.assisted &&
+    a?.exit &&
+    !a.exit.cork &&
+    !a.exit.sweep &&
+    (p.cable === "roof" || p.jet || p.plunge || p.kick || p.dash)
+  )
+    a.redirect ??= a.age;
   const atPart = p.finishedPass;
   if (atPart && a?.locked) {
     const point = atPart.contact;
@@ -631,7 +673,14 @@ export function advanceFlight(p, e, dt, district, input) {
   // A wall kick can reverse springSide before the old skid fades out.
   // Keep that skid on its planted leg until the transfer is complete.
   if (!f.slideAge) f.slideSide = p.springSide || 1;
-  f.skid = Math.min(p.slide || 0, f.skid + dt * 9.6);
+  const skid = Math.min(p.slide || 0, f.skid + dt * (f.skimStep > 0.018 ? 5.6 : 9.6));
+  if ((f.dive > 0.16 && !p.ground) || f.skidRate) {
+    response(f, "skid", "skidRate", p.slide || 0, 61, dt);
+    if (f.dive <= 0.16 && Math.abs(f.skidRate) < 0.01) f.skidRate = 0;
+  } else {
+    f.skid = skid;
+    f.skidRate = 0;
+  }
   f.slideAge = p.slide > 0.001 || f.brake > 0.001 ? f.slideAge + dt : 0;
   f.climb = lerp(f.climb, p.climbing || 0, decay(24, dt));
   f.dive = lerp(f.dive, p.diving || 0, decay(29, dt));
@@ -658,7 +707,12 @@ export function advanceFlight(p, e, dt, district, input) {
     onLine && p.ready && !p.zone && !p.divingSlash
       ? smooth((p.focus - 0.17) / 0.25) * (1 - smooth((p.focus - 0.69) / 0.45))
       : 0;
-  f.openGuard = lerp(f.openGuard, open, decay(aerialCut(p.pass) ? 5 : 25, dt));
+  // Cutting the wire unloads the harness first. Keep the arc of the
+  // open wrist through release, then let the blade stream behind it.
+  if (p.pass) {
+    f.openGuard *= 1 - decay(aerialCut(p.pass) ? 5 : 25, dt);
+    f.openRate = 0;
+  } else response(f, "openGuard", "openRate", open, onLine ? 44 : 21, dt);
   f.brace = lerp(f.brace, onLine ? smooth((9 - p.dist) / 5) : 0, decay(12, dt));
   // Load the back shoulder before committing to the pass. Maintain
   // that side for the first frames after letting go of the cable.

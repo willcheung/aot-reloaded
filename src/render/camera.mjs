@@ -186,7 +186,13 @@ export function cameraRig(cam) {
           const hit = ridgeView > 0.31 && !subject ? surfaceHit : undefined;
           const h = district.surface(pt.x + sample.dx, pt.z + sample.dz, 0.28, hit);
           if (hit?.support?.fixture) continue;
-          if (h > 0 && h > pt.y + sample.height + 1.17 * u) limit = min(limit, u + 3.4 * sample.t);
+          if (h > 0 && h > pt.y + sample.height + 1.17 * u) {
+            // A forecast can graze the next street for just one tick.
+            // Ease that prediction in. The actual sweep above always
+            // retracts immediately if the current ray is obstructed.
+            const predicted = u + 3.4 * sample.t;
+            limit = min(limit, subject || crossing || first ? predicted : max(predicted, boom - 3.9 * dt));
+          }
         }
       }
     }
@@ -724,7 +730,8 @@ export function cameraRig(cam) {
       ((p.free && !locked) || (follow && !holdShot && !p.cable)) && !p.pass && !p.ready && !g.trial
         ? fixtureOffset(g.district, anchor, r, p.vel, shoulder, range, locked)
         : 0;
-    shiftSide = settle(shiftSide, slideBy, slideBy < shiftSide ? 19 : 8, dt);
+    const lateral = settle(shiftSide, slideBy, slideBy < shiftSide ? 19 : 8, dt);
+    shiftSide = locked || first ? lateral : max(shiftSide - 22 * dt, lateral);
     const sideView = flank * (1 - 0.81 * portrait) * (g.swarm ? 0.57 : 1);
     // Give a rolling blade its full radius. The straight knee sweep
     // only needs the extra room on a narrow landscape view.

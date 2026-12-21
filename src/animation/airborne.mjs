@@ -431,7 +431,12 @@ export function followThrough(m, f, a, turn) {
   if (!a?.exit) return 0;
   const t = turnPhase(a);
   if (t <= 0 || t >= followTime.settle) return 0;
-  const w = window(t, 0, aerialCut(a) ? 0.35 : 0.245, 0.68, followTime.settle) * f.weight;
+  // Let a new line load the hip as soon as the edge clears the
+  // target. Keep any committed rotation on its original world axis.
+  const wait = a.exit.roll ? 0.34 : 0.115;
+  const carry =
+    a.redirect == null ? 1 : 1 - smooth((a.age - Math.max(a.redirect, a.duration + wait)) / 0.284);
+  const w = window(t, 0, aerialCut(a) ? 0.35 : 0.245, 0.68, followTime.settle) * f.weight * carry;
   const d = a.exit.side;
   const spin = a.exit.roll;
   const full = spin && !a.zone && a.move === "strike" && a.clearance >= 0.73;
@@ -451,7 +456,7 @@ export function followThrough(m, f, a, turn) {
   else shape(m, spin ? t : 0.71 * t + 0.16, d, w * recover * (spin ? 1 : 0.87), a);
   // Keep the axis in the outgoing world direction while the head and
   // pelvis turn independently. Never rotate the camera with the body.
-  const phase = spin ? curve.phase(t) : -1.04 * window(t, 0, 0.35, 0.42, 1.02);
+  const phase = spin ? curve.phase(t) : -1.04 * carry * window(t, 0, 0.35, 0.42, 1.02);
   const complete = spin && a.cancel != null && curve.phase(turnPhase(a, a.cancel)) > pi;
   const angle = lerp(phase, complete ? 2 * pi : 0, 1 - recover);
   axis.copy(a.exit.axis);

@@ -226,7 +226,9 @@ test("An automatic cut reads the length of the line and the bank even with a del
   for (const [start, forest, range, x, style] of [
     [1, true, 40, 0, "long"],
     [1, true, 33, 0, "split"],
-    [6, false, 37.3, 0, "long"],
+    // Start before the steam warning. The Colossal's rocking stride
+    // can cross a shorter range only after the warning is live.
+    [6, false, 38.5, 0, "long"],
     [0, false, 26.3, 0, "wrap"],
     [0, false, 26.3, -1, "roll"],
     [0, false, 25.5, 1, "roll"],
@@ -246,6 +248,26 @@ test("An automatic cut reads the length of the line and the bank even with a del
     }
     assert.equal(draw?.drive.style, style);
     assert.equal(g.hits + g.partHits, 1, style);
+  }
+});
+
+test("Steam interrupts a late automatic approach before either blade can score", () => {
+  for (const hz of [30, 60, 120]) {
+    const g = Run.play({ start: 6, intro: true });
+    for (let i = 0; i < Math.round(1.3 * hz); i++) g.step(1 / hz);
+    assert.ok(g.e.wind);
+    const hp = g.e.hp;
+    g.take();
+    const events = [];
+    for (let i = 0; i < 4 * hz; i++) {
+      g.step(1 / hz, { hook: true, dash: !i, dashHeld: true });
+      for (const e of g.take()) events.push(e.type);
+    }
+    assert.ok(events.includes("grapple") && events.includes("steam") && events.includes("hurt"));
+    assert.ok(!events.includes("draw") && !events.includes("hit"));
+    assert.equal(g.e.hp, hp);
+    assert.equal(g.hits, 0);
+    assert.equal(g.p.hooked, null);
   }
 });
 

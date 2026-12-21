@@ -84,7 +84,10 @@ export function swingBrake(p, input, dt, danger) {
   // Let a new hold arrive during that recovery, even before the cable
   // is visible again. A tap still dodges on release.
   const returning = p.afterCut && input.hook && p.hooked;
+  // A buffered click already owns the pull even though attackInput waits
+  // for blade range before it raises the strike flag.
   const busy =
+    p.order ||
     p.stun ||
     p.pass ||
     p.queue ||

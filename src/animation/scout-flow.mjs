@@ -107,6 +107,8 @@ export function stepTravel(f, p, dt, forward = 0) {
     thread: spring3(4.9, 1),
     legs: spring3(4.6, 0.94),
     heel: spring3(5.8, 1),
+    sweep: spring3(4.8, 1),
+    skirt: spring3(5.5, 1),
     side: target ? p.dir : f.jumpSide || 1,
     line: 0,
     flight: false,
@@ -142,7 +144,9 @@ export function stepTravel(f, p, dt, forward = 0) {
   const fast = smooth((speed - 5) / 12);
   const airborne = !p.stun && (!p.ground || (hooked && speed > 17 && !p.land)) && !p.pass && !p.kick;
   const coast = a.flight ? fast : 0;
-  const dodge = !f.pike && (f.kickThrough || f.barrel) ? 1 - smooth((f.evadeAge - 0.41) / 0.29) : 0;
+  const earlyCatch = f.catchRoll ? 1 - smooth(f.catchRoll.at / 0.135) : 0;
+  const dodge =
+    !f.pike && (f.kickThrough || f.barrel) ? 1 - smooth((f.evadeAge - 0.41 + 0.184 * earlyCatch) / 0.29) : 0;
   const weight = airborne ? (hooked || flip || jump ? 1 : coast) * (1 - dodge) : 0;
   const settling = a.flight && !hooked && !p.cable && !p.ground && f.releaseAge > 0.21;
   const approach = settling ? smooth(((f.pike ? f.evadeAge - 0.47 : f.releaseAge) - 0.21) / 0.87) : 0;
@@ -246,6 +250,52 @@ export function stepTravel(f, p, dt, forward = 0) {
     !p.grip;
   const suspend = swing ? clear * (target ? 1 : 1 - press) : 0;
   const rider = stepSpring(a.rider, goal.set(suspend, suspend * press, braking * suspend), dt);
+
+  // A roof line picks up the belt while the heels are still hanging.
+  // Lengthen under acceleration, fold back into the seat on a reversing
+  // pull. A second hook changes the bank without replaying takeoff.
+  const speedGain = v.length() - f.wind[2].length();
+  const powered = smooth((speedGain + 2) / 15);
+  const pace = smooth((speed - 17) / 22);
+  const carry = swing && !target ? clear * fast * (1 - press) * (1 - braking) : 0;
+  const lift = carry * (1 - f.coil) * (1 - 0.53 * seat);
+  const stretchOut = lift * (0.65 * pace + 0.35 * powered);
+  const curve = -f.sidePull * lift * pace;
+  stepSpring(a.sweep, goal.set(stretchOut, curve, a.sweep.value.x), dt);
+  // A fast, shallow pass over the paving needs room for the blades.
+  // Deep drops keep the existing feet-first recovery. Once the line
+  // lifts again, the rear boot is the last thing to leave the bank.
+  const low =
+    f.assisted &&
+    a.flight &&
+    airborne &&
+    !target &&
+    !flip &&
+    !dodge &&
+    !p.dash &&
+    !p.plunge &&
+    !p.braking &&
+    !p.jet &&
+    !p.swing &&
+    !p.pass &&
+    !f.rollAngle &&
+    !f.cork &&
+    !f.wall &&
+    !f.vault &&
+    !f.ledge &&
+    !f.action;
+  const skim = low
+    ? smooth((3.4 - (p.pos.y - p.floor)) / 1.94) *
+      smooth((speed - 21) / 17) *
+      smooth((10 + p.vel.y) / 6) *
+      smooth((11 - p.vel.y) / 6)
+    : 0;
+  if (skim || a.skirtSide) {
+    if (skim && a.skirt.value.x < 0.018)
+      a.skirtSide = Math.sign(f.sidePull) || f.releaseSide || Math.sign(a.side) || 1;
+    const stream = stepSpring(a.skirt, goal.set(skim, a.skirt.value.x, a.skirt.value.y), dt);
+    if (!skim && stream.lengthSq() < 1e-8) a.skirtSide = 0;
+  }
   const seatPitch =
     0.31 + 0.2 * fast - 0.32 * rise - 0.17 * seat - 0.12 * f.tension - 0.13 * f.incline - 0.18 * f.coil;
   const lean = lerp(extension, seatPitch, rider.x) + 0.47 * rider.y - 0.87 * rider.z;
@@ -320,17 +370,27 @@ export function swingPose(m, f, w) {
   const arc = a.track.value.x * line,
     cutback = a.track.value.y * line,
     curl = a.track.value.z * line;
-  const pitch = lerp(lerp(lean + 0.394 * loadHip + 0.244 * reach, 1.227, a.skim), 0.45, tuck);
+  const driveOut = a.sweep.value.x * line;
+  const leanIn = a.sweep.value.y * line;
+  const unfold = a.sweep.value.z * line;
+  const pitch =
+    lerp(lerp(lean + 0.394 * loadHip + 0.244 * reach, 1.227, a.skim), 0.45, tuck) +
+    driveOut * (0.58 * hang + 0.16 * drive);
   const roll =
     -(0.133 * a.open * line + 0.198 * stretch) * a.side +
     0.345 * brace * a.side +
+    0.38 * leanIn +
     bank * line * (1 - 0.202 * cutback - 0.18 * arc);
   const swivel =
     -wind +
     (0.183 * a.open * line + 0.132 * stretch) * a.side +
     twist * line * (1 - 0.256 * cutback - 0.304 * arc);
   const check = 0.21 * seat * line;
-  const arch = lerp(-0.095 - 0.238 * a.skim + fold + 0.032 * f.recoil + 0.23 * slide, 0.74, tuck);
+  const arch = lerp(
+    -0.095 - 0.081 * driveOut - 0.238 * a.skim + fold + 0.032 * f.recoil + 0.23 * slide,
+    0.74,
+    tuck,
+  );
   // Rotate the belt on its own axis. A roll around the body instead
   // of around a fixed world axis keeps the feet trailing in a dive.
   q.setFromAxisAngle(up, swivel);
@@ -349,14 +409,14 @@ export function swingPose(m, f, w) {
   joint(
     neck,
     w,
-    lerp(-0.39 * a.slope + 0.29 * slide, 0.14, tuck),
+    lerp(-0.39 * a.slope - 0.18 * driveOut * hang + 0.29 * slide, 0.14, tuck),
     -0.04 * swivel - 0.37 * check,
     -0.18 * roll,
   );
   joint(
     head,
     w,
-    lerp(-0.51 * a.slope + 0.36 * slide, 0.21, tuck),
+    lerp(-0.51 * a.slope - 0.194 * driveOut * hang + 0.36 * slide, 0.21, tuck),
     0.16 * f.look * line - 0.53 * check,
     -0.31 * roll,
   );
@@ -428,6 +488,7 @@ export function swingPose(m, f, w) {
       0.11 + 0.22 * near,
       0.62 - 0.34 * near,
     );
+    legs(b, w * unfold, -0.29 + 1.54 * near, 0.47 + 1.24 * behind, 0.12 + 0.19 * near, 0.63 - 0.19 * near);
     legs(b, w * slide, 1.34 - 0.48 * near, 1.54 - 1.31 * behind, 0.23 + 0.11 * near, 0.24 - 0.47 * near);
 
     const reel = s === 1 ? f.reels?.left : f.reels?.right;
@@ -537,6 +598,19 @@ export function swingPose(m, f, w) {
       1.09,
       -0.13,
     );
+    if (unfold)
+      armPose(
+        b,
+        w * unfold,
+        -0.9 + 0.32 * trail,
+        0.38 + 0.48 * trail,
+        0.36 + 0.37 * near,
+        0.13 + 0.29 * trail,
+        0.04,
+        1.21 - 0.21 * near,
+        0.18,
+        -0.18,
+      );
     turnBlades(b, w, a, near, trail, stretch);
   }
   rebound(m, f, w);

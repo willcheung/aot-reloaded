@@ -1,6 +1,7 @@
 import { landing, airborne, runningJump, sliding } from "./imported-motion.mjs";
 import { bufferWall, skirtWall, slidePoseAtWall, tracePitch } from "./scout-facade.mjs";
 import { wallPose, touchWall, plantWall } from "./scout-wall.mjs";
+import { parkourPose, wallFeet } from "./scout-parkour.mjs";
 import { stepDown, leaveSurface } from "./scout-step.mjs";
 import { resetSockets, shoulderGirdle } from "./scout-back.mjs";
 import { loadTurn } from "./scout-turn.mjs";
@@ -430,10 +431,12 @@ export function scoutPose(m, t, p = {}) {
   airborne(m, p, action);
   slidePoseAtWall(m, f, 1 - action);
   wallPose(m, f, turn, 1 - action);
+  parkourPose(m, f, 1 - action);
   if (f?.cork) lineCorkscrew(m, f, turn);
   m.bones.hips.quaternion.premultiply(offset.setFromAxisAngle(up, yaw));
   footwork(m, p, yaw);
-  const slide = max(f?.brake || 0, f?.skid ?? p.slide ?? 0);
+  const skidWeight = f?.skid ?? p.slide ?? 0;
+  const slide = max(f?.brake || 0, skidWeight + (f?.skimStep || 0) * (1 - skidWeight));
   if (slide > 0.001) slidePose(m, p, slide * (1 - action), yaw);
   sliding(m, p, action);
   conformFeet(m, p, action);
@@ -456,6 +459,7 @@ export function scoutPose(m, t, p = {}) {
   touchWall(m, f, yaw, (1 - action) * (1 - slide) * (1 - plant));
   bufferWall(m, f, 1 - action);
   plantWall(m, f, yaw, (1 - action) * (1 - slide));
+  wallFeet(m, p, (1 - action) * (1 - slide));
   landingFeet(m, p, action);
   landing(m, p, action);
   runningJump(m, p, action);

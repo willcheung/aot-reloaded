@@ -20,6 +20,22 @@ export function roofFrame(b) {
   };
 }
 
+// The surface of the visible tile shell extends beyond the collision
+// prism. Boots and blade tips must follow the same pitch.
+export function tilePlane(b) {
+  const { swap, half, ridge, angle } = roofFrame(b);
+  return {
+    x: b.x,
+    z: b.z,
+    swap,
+    half,
+    end: ridge * 0.5,
+    slope: b.rise / half,
+    eave: b.h,
+    top: b.h + b.rise + 0.072 / Math.cos(angle) - 0.025,
+  };
+}
+
 // A roof can take several small blows before giving way. Only a strike
 // near the supporting wall sends a crack down into the facade.
 export function markSurface(b, shapes, piece, crack) {

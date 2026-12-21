@@ -85,21 +85,45 @@ const buildings = new Set();
 // shoulder would hit it. Slide the boom toward her clear path before
 // it retracts. The ordinary wall sweep still gets the final say.
 export function fixtureOffset(district, anchor, right, velocity, shoulder, range, locked = false) {
-  if (district.trunks || district.arena || anchor.y < 4) return 0;
+  if (district.trunks || district.arena || (locked && anchor.y < 4)) return 0;
   const { x, y, z } = anchor;
   const extent = range + (locked ? 6.1 : 3.2);
   nearby(x - extent, z - extent, x + extent, z + extent, buildings, district);
   let blend = 0,
+    wall = 0,
     retreat = 0;
   const drop = locked ? Math.min(2.94, Math.max(0, -velocity.y * 0.152)) : 0;
   for (const b of buildings) {
-    if (!b.fixture || b.h < y - 0.6 - drop || b.base > y + 3.4) continue;
+    if ((b.fixture && y < 4) || b.h < y - 0.6 - drop || b.base > y + 3.4) continue;
     const rx = b.x - x,
       rz = b.z - z;
     const lateral = rx * right.x + rz * right.z;
     const width = 0.5 * (Math.abs(right.x) * b.w + Math.abs(right.z) * b.d);
     const depth = rz * right.x - rx * right.z;
     const approach = right.z * velocity.x - right.x * velocity.z;
+    // A wall parallel to the flight path will swallow a right-shoulder
+    // camera before the hip reaches it. Slide into the street on the
+    // existing shoulder spring. The lens still sweeps all geometry.
+    if (!b.fixture) {
+      if (locked || b.rubble || lateral < width - 2.9) continue;
+      const half = 0.5 * (Math.abs(right.z) * b.w + Math.abs(right.x) * b.d);
+      const cross = Math.max(0, right.x * velocity.x + right.z * velocity.z);
+      const lead = Math.max(1.28, Math.min(7.5, 0.26 * approach));
+      const margin = 1.28 + Math.min(5.2, cross * 0.26);
+      const along = smooth((depth + half + lead) / lead) * smooth((range + half - depth + 1.6) / 1.4);
+      const near = smooth((width + shoulder + margin - lateral) / margin);
+      const high = smooth((b.h - y + 0.6) / 1.16);
+      // Crossing the end of the wall can hide a stationary lens behind
+      // its corner. Keep the sightline tangent until the boom is clear.
+      const behind = depth - half;
+      const across = width - lateral;
+      const sight = (across + 0.27 + cross * 0.16) / Math.max(0.48, behind - 0.22 + approach * 0.16);
+      const angle = smooth((behind + 0.78) / 0.9) * smooth((2.9 - across) / 1.45);
+      const extra = angle * Math.min(range * 0.96, Math.max(0, sight * range - 0.28));
+      const edge = smooth((0.12 - across) / 0.23);
+      wall = Math.max(wall, along * near * high * ((shoulder + 0.37) * Math.max(angle, edge) + extra));
+      continue;
+    }
     if (locked) {
       // With a target lock the scout can travel backwards and carry
       // the lens into a chimney first. Anticipate both sides of the
@@ -113,15 +137,22 @@ export function fixtureOffset(district, anchor, right, velocity, shoulder, range
       retreat = Math.max(retreat, (shoulder + 1.69) * depthWeight * sideWeight * vertical);
       continue;
     }
-    if (lateral < width - 0.16 || lateral > shoulder + width + 0.73) continue;
+    // A fast diagonal over a chimney reaches the opposite corner
+    // before the shoulder spring can react to the current position.
+    const cross = Math.max(0, right.x * velocity.x + right.z * velocity.z);
+    const diagonalSpeed = cross * smooth((cross - 0.5 * approach) / 9);
+    const reach = Math.min(5.4, diagonalSpeed * 0.18);
+    if (lateral < width - 0.16 - reach || lateral > shoulder + width + 0.73 + reach) continue;
     const lead = Math.max(2.1, Math.min(5.85, 0.47 * approach));
     const ahead = smooth((depth + lead + 1.39) / lead);
     const past = 1 - smooth((depth - range - 0.36) / 1.55);
     const above = smooth((b.h - y + 0.6) / 1.51);
-    const aside = smooth((width + shoulder + 0.73 - lateral) / 0.83);
-    blend = Math.max(blend, ahead * past * above * aside);
+    const aside = smooth((width + shoulder + reach + 0.73 - lateral) / (0.83 + 0.28 * reach));
+    const diagonal = smooth((reach - 0.41) / 2.86);
+    const hold = smooth((lateral - width + 0.25 + 0.55 * reach) / Math.max(0.08, 0.35 * reach));
+    blend = Math.max(blend, ahead * past * above * aside * hold * (1 + diagonal * 1.82));
   }
-  return locked ? -retreat : -(shoulder + 0.19) * blend;
+  return locked ? -retreat : -Math.max((shoulder + 0.19) * blend, wall);
 }
 
 // A changing sight line can drive the camera sideways into a gable

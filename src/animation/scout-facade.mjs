@@ -2,7 +2,7 @@
 // bent knee and almost metre-long sword all project beyond that radius.
 // Keep the visible silhouette on the street side of the same plane.
 import { Quaternion } from "three";
-import { roofFrame } from "../world/shingles.mjs";
+import { tilePlane } from "../world/shingles.mjs";
 import { V, decay, lerp, smooth } from "../shared.mjs";
 import { armPose, propPoint } from "./articulation.mjs";
 const normals = [new V(-1, 0, 0), new V(1, 0, 0), new V(0, 0, -1), new V(0, 0, 1)];
@@ -18,20 +18,6 @@ export function wallGap(d, p, n, end = 1.92) {
     else gap = mid;
   }
   return gap;
-}
-
-function bladePlane(b) {
-  const { swap, half, ridge, angle } = roofFrame(b);
-  return {
-    x: b.x,
-    z: b.z,
-    swap,
-    half,
-    end: ridge * 0.5,
-    slope: b.rise / half,
-    eave: b.h,
-    top: b.h + b.rise + 0.072 / Math.cos(angle) - 0.025,
-  };
 }
 
 // A descending sweep can eat a blade length in three ticks. Read the
@@ -54,13 +40,14 @@ function closingFace(district, { pos, vel }) {
     const near = district.surface(x + 0.036 * n.x, z + 0.036 * n.z, 0.015);
     const b = probe.support;
     const pitch =
-      far - near < 0.21 && b?.axis && b.rise && !b.rubble && !(b.stage >= 2) ? bladePlane(b) : null;
+      far - near < 0.21 && b?.axis && b.rise && !b.rubble && !(b.stage >= 2) ? tilePlane(b) : null;
     const eta = (gap - 0.36) / speed;
     // A late glimpse around a corner leaves too little time to lift
     // the guard. Retain the landing or slide already in progress.
     if (eta < 0.08 || (next && eta >= next.eta)) continue;
     const side = Math.sign(vel.x * n.z - vel.z * n.x) || 1;
-    next = { n, plane: pos.dot(n) - gap, weight: 0, age: 0, side, eta, pitch };
+    const lead = 1.74 * smooth((speed - 16) / 16);
+    next = { n, plane: pos.dot(n) - gap, weight: 0, age: 0, side, eta, pitch, lead };
   }
   return next;
 }
@@ -70,6 +57,9 @@ export function faceWall(f, p, district, dt) {
   const { pos, vel } = p;
   const awake = district && !district.trunks && !p.pass && !p.stun && !p.cable;
   const r = f.rebound;
+  const wall = f.wall;
+  if (awake && wall && wall.end == null && (!a || a.n.dot(wall.n) < 0.9 || a.pitch))
+    a = f.facade = { n: wall.n, plane: wall.plane, weight: 0, age: dt };
   if (!a && awake) {
     if (r && !r.cancel) a = f.facade = { n: r.n, plane: r.plane, weight: 0 };
     else if (
@@ -111,7 +101,10 @@ export function faceWall(f, p, district, dt) {
     const approach = a.pitch ? 0 : smooth((t + 0.21) / 0.12) * (1 - smooth((t - 0.277) / 0.233));
     a.approach = Math.min(a.weight, smooth(a.age / 0.17)) * approach;
     a.guard = lerp(a.guard, smooth((view + 0.8) / 0.84), approach);
-    a.blend = lerp(a.blend, a.weight * smooth((3.46 - gap) / 1.48), approach);
+    // A fast downhill slide can cover a metre in three ticks. Let
+    // the shoulder start turning while the boots are still in the air.
+    const lead = a.lead;
+    a.blend = lerp(a.blend, a.weight * smooth((3.46 + lead - gap) / (1.48 + lead)), approach);
     a.inside = lerp(a.inside || 0, smooth((2.36 - gap) / 1.9), approach);
     if (t >= 0.51) delete a.eta;
   }
@@ -161,6 +154,7 @@ const point = new V(),
 export function bufferWall(m, f, free) {
   const a = f?.facade;
   if (!a || a.pitch || a.blend * free < 0.001) return;
+  if (f.wall) free *= 1 - smooth(f.wall.age / 0.111) * (1 - smooth((f.wall.end || 0) / 0.16));
   const { n, plane } = a;
   let offset = 0;
   // Ease the weight off the front edge while travelling the last
@@ -341,6 +335,11 @@ function clearTiles(b, ledge, weight, margin) {
 // trailing point can still be above the tiles after both boots leave.
 export function tracePitch(m, f, free) {
   const a = f?.facade;
+  const edge = f?.vault || f?.ledge;
+  if (edge?.pitch && free) {
+    const load = edge.weight * (1 - smooth((edge.age - 0.05) / 0.094));
+    for (const b of m.sides) clearTiles(b, edge.pitch, free * load, 0.016);
+  }
   if (!a?.pitch || !free) return;
   // The same line of sight can pass through the eave during a
   // street dive. Release the grade before the tiles are overhead.

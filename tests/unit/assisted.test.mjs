@@ -27,14 +27,14 @@ test("Every playable Scout starts in free look with automatic targeting in comba
 });
 
 test("A clear line stays live after focus ends until the incoming kick reaches the Scout", () => {
-  // The straight reel can clear the heel. Steer left until blue to
-  // put the return in its path, then try either side of the impact.
+  // A wide left approach can clear the heel. Keep to the right
+  // until blue and try the same return on both sides of impact.
   const trials = [
     [0, 0, true],
     [0, 1.32, true],
     [0, 1.55, true],
-    [-1, 1.7, true],
-    [-1, 1.8, false],
+    [1, 1.64, true],
+    [1, 1.8, false],
   ];
   for (const hz of [30, 60, 120, 144]) {
     for (const [steer, delay, shouldHit] of trials) {

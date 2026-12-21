@@ -1,3 +1,4 @@
+import { carriesLanding, followWall, vault } from "./parkour.mjs";
 import { brushRibs } from "../world/ribs.mjs";
 import { balanceOnCap, landingLoad } from "./foothold.mjs";
 import { loadThrust, driveThrust, trimThrust } from "./thrust.mjs";
@@ -500,10 +501,15 @@ function collision(g, p, e, dt, cutting = false, forward = false) {
       !p.assist &&
       !p.swing &&
       !p.dash &&
-      speed > 9 &&
-      speed < 29 &&
+      carriesLanding(vel, speed, p.floor) &&
       vel.x * Math.sin(p.view) - vel.z * Math.cos(p.view) > 13 &&
       p.floor === p.surface;
+    if (carry && vault(g, p, x, z, bearing.support)) {
+      p.ground = false;
+      p.deckSpeed = 0;
+      pos.set(x, p.floor, z);
+      return;
+    }
     const slide = impact && (p.plunge || p.braking || carry) && startSlide(g, p, speed, new V(x, p.floor, z));
     if (slide && !p.plunge) p.rollOut = 0.34;
     if (impact && !slide) {
@@ -549,6 +555,7 @@ export function fly(g, input, dt) {
   steer(g, input, dt);
   stepTurn(g.p.flightState, g.p, dt);
   settleLines(g);
+  followWall(g, input, dt);
   cameraHeading(g, input, dt);
   blendTraversal(g.p, dt);
   advanceFlight(g.p, g.e, dt, g.district, input);
