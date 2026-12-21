@@ -47,7 +47,7 @@ async function check(b, width, height, device) {
         labels,
         usingPad
           ? ["RT Grapple", "X Strike", "Stick Move", "B Dodge"]
-          : ["Space Grapple", "Click Strike", "WASD Move", "Shift Dodge"],
+          : ["Space Grapple", "WASD Move", "Shift Dodge"],
       );
     }
     const errors = await p.evaluate(() => {
@@ -366,12 +366,12 @@ async function firstCut(browser, mode) {
     assert.match(await page.textContent("#description"), /click once/i);
     await click("#start");
     await frame(52);
-    assert.equal((await status()).cue, "W + Click");
+    assert.equal((await status()).cue, "W +");
     await key.down("Space");
     await frame(3);
-    assert.equal(await page.locator("#cue kbd").textContent(), "Click");
+    assert.ok(await page.isHidden("#cue"));
     assert.equal(await waitOpening(1000 / 60), true, mode + " showed a competing dodge");
-    assert.match((await status()).cue, /Click.*Strike/);
+    assert.match((await status()).cue, /^Strike/);
     await frame(18); // 300 ms to react to the blue cue.
     await page.mouse.click(560, 343);
     await frame(12);

@@ -346,8 +346,9 @@ async function clickDive(browser) {
     await click("#start");
     await frame(42);
     const cue = page.locator("#cue");
-    assert.deepEqual(await cue.locator("kbd").allTextContents(), ["W", "Click"]);
-    assert.equal((await cue.textContent()).trim(), "W + Click");
+    assert.deepEqual(await cue.locator("kbd").allTextContents(), ["W", ""]);
+    assert.equal(await cue.locator("kbd").last().getAttribute("aria-label"), "Left mouse button");
+    assert.doesNotMatch(await page.textContent("#shortcuts"), /click/i);
     await page.mouse.down();
     await frame(2);
     assert.ok(await cue.isHidden(), "hide the prompt on acceptance");
@@ -360,7 +361,7 @@ async function clickDive(browser) {
     await frame(121);
     await page.mouse.up();
     assert.equal(await page.locator("#segments .half").count(), 1);
-    assert.match(await cue.textContent(), /Click Guarding arm/);
+    assert.equal((await cue.textContent()).trim(), "Guarding arm");
     await pressMouse(page);
     await frame(72);
     assert.match(await page.textContent("#toast"), /guard broken/i);
@@ -387,7 +388,7 @@ async function directionalClick(browser, key) {
     }
     await frame(12);
     const cue = page.locator("#cue");
-    const chord = leg ? "A/D + Click" : "W + Click";
+    const chord = leg ? "A/D + " : "W + ";
     assert.equal(await cue.textContent(), chord);
     await page.keyboard.down(key);
     await frame(3);
@@ -416,7 +417,7 @@ async function autoCut(browser) {
   await page.keyboard.down("Space");
   await frame(15);
   const cue = page.locator("#cue");
-  assert.equal(await cue.locator("kbd").textContent(), "Click");
+  assert.ok(await cue.isHidden());
   await page.keyboard.down("Shift");
   await frame(20);
   assert.ok(await cue.isHidden());
@@ -429,7 +430,7 @@ async function autoCut(browser) {
   assert.equal(await page.locator("#segments .half").count(), 1);
   assert.doesNotMatch(await page.textContent("#toast"), /power cut|quick strike/i);
   await frame(32);
-  assert.equal(await cue.locator("kbd").textContent(), "Click");
+  assert.doesNotMatch(await cue.innerText(), /click/i);
   await page.keyboard.up("Shift");
   await frame(2);
   await page.keyboard.down("Shift");

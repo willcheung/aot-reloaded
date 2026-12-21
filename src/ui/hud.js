@@ -679,8 +679,7 @@ export function HUD() {
         color = "on";
         const strike = p.zone ? parts[p.zone] : "Strike";
         cue =
-          (touch ? "Strike" : pad ? "X" : "Click") +
-          (touch && strike === "Strike" ? "" : "  ·  " + strike) +
+          (touch ? "Strike" + (p.zone ? "  ·  " + strike : "") : pad ? "X  ·  " + strike : strike) +
           (p.precision || p.aligned ? "  ✦" : "");
         if (p.technique && hints) {
           cue = "";
@@ -790,7 +789,7 @@ export function HUD() {
             ]
           : [
               [pad ? "RT" : "Space", "Grapple"],
-              [pad ? "X" : "Click", "Strike"],
+              ...(pad ? [["X", "Strike"]] : []),
               [pad ? "Stick" : "WASD", "Move"],
               [pad ? "B" : "Shift", "Dodge"],
             ],
@@ -803,6 +802,7 @@ export function HUD() {
     }
     $("shortcuts").hidden = !hints;
     if (g.practice) coach(g, touch, pad, write);
+    if (technique && !technique.key && !technique.combo && !technique.title) technique = null;
     $("cue").hidden = !cue && !technique;
     if (technique) paintStrikeCue($("cue"), technique);
     else if (cue) {

@@ -116,7 +116,7 @@ test("A roof dive stays available while the player reads the cue and the nape cl
     for (let i = 0; i < Math.round(hz * 2.42); i++) g.step(1 / hz);
     assert.ok(p.ground && p.dist > 15 && p.dist < 20);
     for (const [touch, pad, key] of [
-      [false, false, "Click"],
+      [false, false, ""],
       [true, false, "Strike"],
       [false, true, "X"],
     ])

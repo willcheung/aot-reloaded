@@ -21,7 +21,7 @@ function alternate(g) {
 // Show only an available input. A primed reel can still take a timed power cut.
 export function strikeCue(g, touch, pad, input = {}) {
   const { p } = g;
-  const key = touch ? "Strike" : pad ? "X" : "Click";
+  const key = touch ? "Strike" : pad ? "X" : "";
   if (p.pass || p.order) return null;
   const primed = p.powerState === "primed";
   if (p.ready) {
@@ -53,15 +53,12 @@ export function paintStrikeCue(box, { key, title, phase, remaining = 0, combo, h
   }
   const cap = box.firstElementChild,
     label = box.lastElementChild;
+  if (combo && !label.hasAttribute("aria-label")) label.setAttribute("aria-label", "Left mouse button");
   const first = combo || key,
     second = combo ? key : title;
   if (cap.textContent !== first) cap.textContent = first;
   if (label.textContent !== second) label.textContent = second;
-  const cls =
-    "technique " +
-    phase +
-    (key === "Click" ? " mouse" : "") +
-    (combo ? (held ? " combo held-key" : " combo") : title ? "" : " solo");
+  const cls = "technique " + phase + (combo ? (held ? " combo held-key" : " combo") : title ? "" : " solo");
   if (box.className !== cls) box.className = cls;
   box.toggleAttribute("data-power", remaining > 0);
   if (phase === "on") box.style.setProperty("--power", Math.max(0, Math.min(1, remaining)));
