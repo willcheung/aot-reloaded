@@ -1194,8 +1194,23 @@ export function cameraRig(cam) {
     const dir = new V(sin(yaw), 0, -cos(yaw));
     const center = at.clone().lerp(bt, 0.498);
     center.y = height * 0.488 + loft * 0.53;
+    // On a phone the lag of the midpoint filter can crop the fighter
+    // being driven backwards. Lead both the focus and the visible span
+    // into the next tenth of a second of the catch step.
+    let width = d;
+    if (narrow && !fallen) {
+      const lead = 0.1 * narrow;
+      center.addScaledVector(a.knock, lead * 0.5).addScaledVector(b.knock, lead * 0.5);
+      width = max(
+        d,
+        Math.hypot(
+          bt.x - at.x + lead * (b.knock.x - a.knock.x),
+          bt.z - at.z + lead * (b.knock.z - a.knock.z),
+        ),
+      );
+    }
     const span = a.low || b.low ? 0.66 : 0.45;
-    const framing = (d * 0.71 + height * span) / (1.17 * cam.aspect) + d * 0.34;
+    const framing = (width * 0.71 + height * span) / (1.17 * cam.aspect) + width * 0.34;
     let dist = max(19, height * 1.204 + d * 0.346, (d * 0.84 + height * 0.48) * 0.79, framing) + loft * 1.17;
     const smith = a.id === "war" ? a : b.id === "war" ? b : null;
     if (smith && !fallen) dist += frameHammer(center, dir, cam.aspect, smith, smith === a, height, d);
