@@ -333,3 +333,11 @@ https://github.com/pmndrs/cannon-es
  * OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
  * WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
+
+Character motion
+
+Selected joint rotations adapted from Quaternius Universal Animation Library
+and Universal Animation Library 2, Standard editions (CC0 1.0).
+https://quaternius.com/packs/universalanimationlibrary.html
+https://quaternius.com/packs/universalanimationlibrary2.html
+https://creativecommons.org/publicdomain/zero/1.0/
