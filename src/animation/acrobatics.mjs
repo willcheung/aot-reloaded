@@ -222,7 +222,7 @@ function catchSelf(m, p, fade) {
     const { s } = leg,
       lead = s === side;
     const support = lead ? 1 : 0.66 + smooth(t / 0.18) * 0.34;
-    const brace = follow * smooth((t - (lead ? 0 : 0.038)) / 0.25);
+    const brace = follow * smooth((t - (lead ? 0 : 0.02)) / 0.25);
     armPose(
       leg,
       brace,
