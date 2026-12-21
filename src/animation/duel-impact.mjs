@@ -1,5 +1,6 @@
 // A hit has a direction, a height and a contact time. Capture those in
 // the defender's stance at contact. Turning later must not reverse a hit.
+import { brokenGuard } from "./imported-motion.mjs";
 import { V, clamp, smooth } from "../shared.mjs";
 import { pawFloor } from "../characters/claw-shape.mjs";
 import { motionTrack } from "./tracks.mjs";
@@ -81,7 +82,15 @@ function planStagger(e) {
     // reach as far through the chest as an upright fighter's front foot.
     const through = low && lead ? project(0.15) : null;
     const landing = project(low ? (lead ? 0.376 : 0.27) : lead ? 0.246 : 0.37);
-    contacts.push({ i, front, lead, from, through, landing, high, clearance });
+    const pad = { i, front, lead, from, through, landing, high, clearance };
+    if (high && !lead && m.id === "female" && e.smash) {
+      // The planted foot may be facing almost backwards on a high
+      // roundhouse. Save its heading before the release pose unwinds.
+      const axis = side.foot.matrixWorld.elements;
+      pad.pivot = Math.atan2(axis[8], axis[10]);
+      pad.pitch = Math.atan2(-axis[9], Math.hypot(axis[8], axis[10]));
+    }
+    contacts.push(pad);
   }
   for (const i of [0, 1]) {
     mark(i, false);
@@ -118,6 +127,7 @@ export function receiveBlow(target, attacker, site, heavy, blocked) {
     low,
     high,
     blocked,
+    exhausted: !!(blocked && !target.ward && target.brace && target.stamina <= 4),
     heavy,
     stagger: heavy && !blocked ? planStagger(target) : null,
     age: 0,
@@ -161,6 +171,7 @@ export function recoilBody(m, p) {
     const { snap, ribs, catch: catchStep, recover } = a.phase;
     const { side, twist, tilt, push, high, low } = a;
     const busy = Math.max(occupied(p), p.punch ? Math.sin(Math.PI * p.punch) : 0);
+    brokenGuard(m, a, busy);
     const k = a.strength * (1 - 0.58 * busy) * (m.id === "jaw" ? 0.6 : 1);
     const body = 1 - high - low;
     const fold = (0.19 * body + 0.14 * low) * ribs + 0.11 * recover;

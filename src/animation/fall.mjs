@@ -1115,8 +1115,9 @@ export function pendingLanding(g) {
   return g.falls.some(
     (b) =>
       !b.still &&
-      b.age < Math.min(4.63, 3.26 * Math.sqrt(b.e.h / 18)) &&
-      (!b.landedAt || b.age - b.landedAt < 0.38),
+      // The timeout is for a body that never finds support. A late
+      // contact still needs the full weight transfer before results.
+      (b.landedAt ? b.age - b.landedAt < 0.38 : b.age < Math.min(4.63, 3.26 * Math.sqrt(b.e.h / 18))),
   );
 }
 export const fadeAt = 5.15,

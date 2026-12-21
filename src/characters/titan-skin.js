@@ -20,7 +20,11 @@ export function loftTrunk(p, body, section, paint, indices, hips, bodyPoint) {
   const top = Math.round((shoulder - p.arm[1] - start) / delta);
   const collar = { opening: [], rise: [] };
   const [, , , , , hip, seat] = p.joints;
-  const split = Math.round((hip + 0.057 * (seat - hip) - start) / delta);
+  // Start the leg surface above the hip socket. A rim below the
+  // socket pins a strip of the raised thigh to the abdomen, forcing a
+  // second crest ahead of the hip crease. Keep the fur seam on Beast.
+  const rim = p.map === "beast" ? hip + 0.057 * (seat - hip) : hip - 0.52 * p.leg[1];
+  const split = Math.round((rim - start) / delta);
   let previous;
   for (let i = 0; i <= split; i++) {
     const row = section(body, start + delta * i);
@@ -218,10 +222,11 @@ export function joinHip({ p, scale, side, hips, sockets, section, legs, paint, i
   const edge = Array.from({ length: 37 }, (_, i) => pelvis[(72 + s * i) % 72]).concat(seam);
   const rim = Array.from({ length: 48 }, (_, i) => edge[(54 + s * i) % 48]);
   const rings = [rim];
-  const end = Math.max(seat + 0.083 * (knee - hip), hip + 0.479 * (knee - hip));
+  const end = Math.max(seat + 0.17 * (knee - hip), hip + 0.7 * (knee - hip));
   const [positions] = buffers[0];
-  for (let row = 1; row <= 13; row++) {
-    const t = row / 13;
+  const rows = 17;
+  for (let row = 1; row <= rows; row++) {
+    const t = row / rows;
     const profile = section(legs, lerp(belt, end, t));
     const loop = [];
     for (let i = 0; i < 48; i++) {
@@ -232,14 +237,28 @@ export function joinHip({ p, scale, side, hips, sockets, section, legs, paint, i
       const outer = s * u;
       // Gluteus wraps around the trochanter. The inner fold stays
       // close to the pelvis until the femur has room to swing.
-      const fold = smooth((-outer - 0.32) / 0.64);
-      const rise = smooth((t - 0.055 * fold) / (0.741 + 0.138 * fold));
-      const bind =
-        rise >= 1
-          ? null
-          : rise < 0.53
-            ? [hips, hipFold, rise / 0.53]
-            : [hipFold, thigh, (rise - 0.53) / 0.47];
+      const inside = smooth((-outer - 0.23) / 0.71);
+      // The inner arcs start much closer to the knee. Carry their
+      // share of the turn more evenly down the adductors so a folded
+      // leg cannot concentrate the whole bend in a few short edges.
+      const wrap = smooth(t + curve * (0.1 + 0.032 * c + 0.014 * outer - 0.14 * inside));
+      const rear = smooth((-c - 0.19) / 0.68);
+      // The back of the leg clears the seat earlier than the inner
+      // thigh. Keeping it on the pelvis bends the femur into a bow.
+      const outside = smooth((outer + 0.61) / 0.98);
+      const carry = side.hamstring ? outside * smooth((t - 0.12) / 0.54) : 0;
+      const foldWeight = lerp(wrap, t, lerp(0.31, side.hamstring ? 0.92 : 0.685, inside));
+      // Let the front sweep follow the femur up to the hip crease.
+      // Delaying that rotation leaves a ridge halfway up a raised thigh.
+      // Keep this extra rotation away from the inner adductor fold.
+      const front = side.hamstring ? smooth(c) * smooth(1 + outer / 0.56) : 0;
+      const sweep = (0.38 - 0.13 * t) * smooth((t + 0.05) / 0.55);
+      const amount = lerp(foldWeight, 1, (0.62 - 0.1 * c) * carry + front * sweep);
+      // Quadratic weights keep the surface tangent continuous when the
+      // fold swings through its halfway angle. Let the muscle layer
+      // share only the weight that has already reached the thigh.
+      const fold = (2 * amount) / (1 + amount);
+      const bind = row === rows ? null : [hips, hipFold, fold, thigh, amount ** 2];
       const v = paint(profile, u, c, bind);
       loop.push(v);
       const blend = t + 0.178 * curve;
@@ -250,12 +269,15 @@ export function joinHip({ p, scale, side, hips, sockets, section, legs, paint, i
         }
       const k = v * 3;
       // Positions are in rig units. Use the same scale as the thigh.
-      const rear = smooth((-c - 0.19) / 0.68);
       const crest = smooth((outer + 0.32) / 1.07);
-      const flare = (p.map === "beast" ? 0.105 : 0.193) * crest * curve * (1.21 - 0.72 * t);
+      const flare = (side.hamstring ? 0.148 : 0.105) * crest * curve * (1.21 - 0.72 * t);
       positions[k] += scale * s * radius * (flare + 0.045 * curve);
-      positions[k + 1] -= scale * (end - belt) * (1 - blend) * t;
-      positions[k + 2] -= scale * radius * curve * (0.142 * rear + 0.023);
+      // The inside of the loop starts lower than the crest. Space
+      // every strip from its own rim vertex to the same thigh section.
+      const drop = t + (side.hamstring ? 0.025 : 0.045) * curve * inside;
+      positions[k + 1] = lerp(positions[rim[i] * 3 + 1], scale * (p.bottom - end), drop);
+      const seatDepth = side.hamstring ? 0.16 - 0.19 * smooth((t - 0.16) / 0.51) : 0.142;
+      positions[k + 2] -= scale * radius * curve * (seatDepth * rear + 0.023);
     }
     rings.push(loop);
   }

@@ -235,7 +235,8 @@ function displayMenu() {
   show("versus", clash);
   const notes = {
     attack: "Close the gap and chain punches. Finish with a sweeping grab to send your rival flying.",
-    female: "Step in and use a spinning kick. The arc can catch a rival circling behind you.",
+    female:
+      "Step in and throw a roundhouse kick. Catch a close rival with your shin or reach with your instep.",
     armored: "Start your shoulder rush a few strides away. Use the momentum to close the gap.",
     jaw: "Pounce from a crouch, then use your speed to get clear of the counterattack.",
     beast: "Dodge backward to make room for a boulder throw. Your aim locks during the wind-up.",

@@ -1,7 +1,8 @@
-import { V } from "../shared.mjs";
+import { V, smooth } from "../shared.mjs";
 import { curve, motionTrack } from "./tracks.mjs";
 import { releaseTime } from "./titan-specials.mjs";
 import { reachArc } from "./limbs.mjs";
+import { highKickSwing } from "./roundhouse.mjs";
 
 // The free arm has its own timing. A throw uses it to aim, a kick to
 // counter the swinging leg, a charge to protect the leading shoulder.
@@ -40,17 +41,20 @@ const arms = {
     lane(
       [-0.76, -0.05, 0.14, 0.54],
       [-0.13, -0.06, 0.22, 0.48],
-      [0.28, 0.12, 0.086, 0.68],
-      [0.47, 0.04, 0.23, 0.54],
-      [0.84, -0.04, 0.15, 0.65],
+      [0.143, -0.026, 0.21, 0.48],
+      [0.35, -0.145, 0.292, 0.447],
+      [0.532, -0.065, 0.234, 0.476],
+      [0.74, -0.012, 0.191, 0.501],
+      [0.84, -0.04, 0.15, 0.559],
     ),
     lane(
       [-0.76, -0.08, 0.23, 0.57],
       [-0.13, 0.14, 0.14, 0.57],
-      [0.13, 0.55, 0.03, 0.42],
-      [0.398, 0.73, -0.4, -0.39],
-      [0.596, 0.69, -0.44, -0.25],
-      [0.751, 0.5, -0.29, 0.32],
+      [0.119, 0.522, 0.078, 0.42],
+      [0.316, 0.766, -0.309, -0.197],
+      [0.43, 0.699, -0.459, -0.456],
+      [0.573, 0.708, -0.449, -0.231],
+      [0.738, 0.425, -0.217, 0.297],
       [0.91, -0.08, 0.13, 0.58],
     ),
   ],
@@ -151,12 +155,23 @@ export function counterArms(m, p) {
     const { out, up, reach } = lanes[i](time + delay, sample);
     const length = (fore.position.length() + hand.position.length()) * root.scale.y;
     arm.getWorldPosition(goal);
-    offset.set(s * out, up, reach).applyQuaternion(root.quaternion);
+    offset.set(s * out, up, reach);
+    // A head-high kick carries the trailing hand back past the ribs.
+    // Set the sweep from the committed height. Never chase a passing
+    // target with the wrist after the weight is on the standing foot.
+    let back = 0;
+    if (m.id === "female" && s > 0) {
+      back = highKickSwing(m, p) * smooth((time - 0.042) / 0.355) * (1 - smooth((time - 0.386) / 0.252));
+      offset.x -= 0.287 * back;
+      offset.y += 0.205 * back;
+      offset.z -= 0.412 * back;
+    }
+    offset.applyQuaternion(root.quaternion);
     goal.addScaledVector(offset, length);
     // A trailing arm sweeps outside then behind the shoulder. Set the
     // elbow plane low, clear of that arc on both the pull and the return.
     const behind = m.id === "war" || (m.id === "armored" && s < 0) || (m.id === "female" && s > 0);
-    if (behind) pole.set(0, -1, -0.18);
+    if (behind) pole.set(0.58 * back, -1 + 0.16 * back, -0.18 + 0.17 * back);
     else if (m.id === "beast" || m.id === "colossal") pole.set(s * 0.91, -1, -0.74);
     else pole.set(s * 0.61, -1, -0.17);
     pole.applyQuaternion(root.quaternion);
@@ -166,7 +181,7 @@ export function counterArms(m, p) {
       pole.applyAxisAngle(offset.normalize(), -2.574 * cock(time));
     }
     reachArc(root, limb, goal, pole, weight, frames, {
-      clearance: -0.69,
+      clearance: -0.69 - 0.22 * back,
       soft: 0.12,
       roll: 0.22,
       tilt: -0.08,

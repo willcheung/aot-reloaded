@@ -3,6 +3,7 @@ import { streetTitan } from "./swarm-cast.mjs";
 // Front and rear views use independent texture origins. Bone anchors stay in the same
 // reference coordinates until the mesh has been skinned.
 // joints = chin, neck, shoulder, ribs, waist, hip, seat, elbow, wrist, knee, heel
+// legPivots = knee and ankle of the sculpt, below the collision anchors
 // body = shoulder, pecs, ribs, waist, hip, neck
 // collar = drop from neck, lateral step, back depths at +step, center and -step.
 // Sampled in atlas units on the displaced shoulder rings, including plate seams.
@@ -37,6 +38,7 @@ export const cast = {
     top: 13,
     bottom: 1236,
     joints: [173, 201, 285, 372, 454, 562, 653, 423, 575, 803, 1111],
+    legPivots: [836, 1163],
     body: [139, 121, 104, 84, 116, 46],
     collar: [
       [9.1, 5.8, 45.4, 43.8, 45.5],
@@ -63,6 +65,7 @@ export const cast = {
     top: 8,
     bottom: 1236,
     joints: [174, 187, 252, 339, 434, 522, 643, 401, 560, 813, 1117],
+    legPivots: [828, 1157],
     body: [169, 146, 134, 107, 126, 55],
     collar: [
       [7.7, 6.7, 60.5, 58.9, 60.1],
@@ -89,6 +92,7 @@ export const cast = {
     top: 9,
     bottom: 1236,
     joints: [177, 192, 257, 353, 421, 520, 599, 387, 544, 799, 1119],
+    legPivots: [823, 1168],
     body: [110, 95, 81, 66, 99, 32],
     collar: [
       [7.7, 4, 33.2, 31.8, 34.1],
@@ -171,6 +175,7 @@ export const cast = {
     top: 8,
     bottom: 1236,
     joints: [141, 153, 236, 326, 403, 516, 617, 372, 528, 803, 1106],
+    legPivots: [826, 1156],
     body: [166, 149, 140, 119, 132, 46],
     collar: [
       [4.2, 5, 49.5, 51, 50.1],
@@ -210,7 +215,7 @@ export const cast = {
 };
 export const roster = [
   { id: "attack", name: "Attack", hp: 3, move: "Sweeping grab", color: 0xedbb69, delay: 1.38 },
-  { id: "female", name: "Female", hp: 4, move: "Spinning kick", color: 0xf7ce96, delay: 1.25 },
+  { id: "female", name: "Female", hp: 4, move: "Roundhouse kick", color: 0xf7ce96, delay: 1.25 },
   { id: "jaw", name: "Jaw", hp: 3, move: "Pounce", color: 0xf3bc75, delay: 1.13 },
   { id: "armored", name: "Armored", hp: 5, move: "Shoulder rush", color: 0xf1c581, delay: 1.37 },
   { id: "war", name: "War Hammer", hp: 4, move: "Forge creations", color: 0xdde6ff, delay: 1.36 },

@@ -31,18 +31,7 @@ export function transferWeight(model, pose) {
     head.rotation.x += 0.094 * through - 0.082 * lag;
     return;
   }
-  if (id === "female") {
-    // Settle over the supporting leg, then let the countering shoulder
-    // open away from the hip. The guard and foot are solved afterwards.
-    hips.position.x -= 0.076 * sit + 0.052 * settle;
-    hips.position.y -= 0.044 * sit + 0.038 * settle;
-    hips.rotation.y += 0.21 * (drive - through);
-    spine.rotation.z += 0.132 * sit - 0.104 * lag;
-    chest.rotation.y += 0.178 * (through - drive) + 0.068 * lag;
-    neck.rotation.z -= 0.115 * sit - 0.089 * lag;
-    head.rotation.y -= 0.11 * through;
-    return;
-  }
+  if (id === "female") return;
   if (id === "colossal" || id === "armored") {
     // Brace on both legs. The larger body settles late. The charging
     // shoulder of the Armored leads into the rush.

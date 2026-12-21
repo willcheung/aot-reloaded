@@ -104,6 +104,9 @@ export function standUp(g, body) {
     duration,
     side,
     handSide,
+    // A hooked Scout is pulling on the nape. Commit to the braced
+    // rise before the palm takes weight, even if the line lets go later.
+    braced: g.p?.hooked === e,
     grip: gripAtRest(body),
     pads: body.pads,
     contacts: bindUpperBody(body),
@@ -372,7 +375,7 @@ export function recover(m, rise) {
   chest.rotation.y += side * 0.16 * shift;
   neck.rotation.x -= 0.21 * bend;
   head.rotation.x -= 0.08 * bend;
-  riseChest(m, u, rise.handSide);
+  if (!rise.braced) riseChest(m, u, rise.handSide);
   kneel(m, rise, u, press, load);
   if (u < 0.57) rollIn(m, rise, u, roll);
   // A knee or elbow can raise the pelvis. Re-seat the supporting heel

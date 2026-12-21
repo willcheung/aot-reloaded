@@ -1,6 +1,7 @@
 import { V, lerp, smooth } from "../shared.mjs";
 import { reachArc } from "./limbs.mjs";
 import { motionTrack } from "./tracks.mjs";
+import { forwardGait } from "./titan-run.mjs";
 import { boxingGuard } from "./boxing.mjs";
 
 const goal = new V(),
@@ -77,6 +78,124 @@ const combination = motionTrack({
   ],
 });
 const phase = {};
+
+// A straight drives along the line of the forearm. A hook arrives
+// tangent to its arc with the elbow still folded. The sign changes at
+// the live hit test, so neither fist stops short at a keyframe.
+const delivery = motionTrack({
+  release: [
+    [0, 0],
+    [0.163, 0],
+    [0.263, 0.02],
+    [0.329, 0.189],
+    [0.391, 0.794],
+    [0.435, 1],
+    [0.465, 1],
+    [0.59, 0.775],
+    [0.811, 0.084],
+    [1, 0],
+  ],
+  coil: [
+    [0, 0],
+    [0.134, 0.412],
+    [0.288, 1],
+    [0.362, 0.934],
+    [0.495, 0],
+    [0.724, 0.28],
+    [1, 0],
+  ],
+  arc: [
+    [0, 0],
+    [0.16, 0.042],
+    [0.327, 0.14],
+    [0.43, 0],
+    [0.584, -0.166],
+    [0.744, -0.069],
+    [1, 0],
+  ],
+  thrust: [
+    [0, 0],
+    [0.193, -0.09],
+    [0.345, -0.086],
+    [0.43, 0],
+    [0.51, 0.029],
+    [0.817, -0.056],
+    [1, 0],
+  ],
+  sit: [
+    [0, 0],
+    [0.151, 1],
+    [0.321, 0.08],
+    [0.465, 0],
+    [0.674, 0.48],
+    [1, 0],
+  ],
+  push: [
+    [0, 0],
+    [0.078, -0.147],
+    [0.323, 1],
+    [0.472, 0.68],
+    [0.781, 0],
+    [1, 0],
+  ],
+  slip: [
+    [0, 0],
+    [0.154, -0.61],
+    [0.382, 0.59],
+    [0.51, 1],
+    [0.763, -0.23],
+    [1, 0],
+  ],
+});
+const action = {};
+const cheek = new V();
+
+function closeCombat(m, p) {
+  return (m.id === "attack" || m.id === "armored") && p.punch && !p.kick;
+}
+
+// Shift the load from thigh to thigh before extending the elbow.
+// The hook carries across the body. A straight returns to the
+// cheek. The heavier fighter loads his legs more deeply.
+function drivePunch(m, p, side, extension, turnChest) {
+  const { hips, spine, chest, neck, head } = m.bones;
+  const { push, slip, sit } = delivery(p.punch, action);
+  const plated = m.id === "armored";
+  const hook = p.link === 3,
+    quick = p.link === 1;
+  const turn = (quick ? 0.57 : hook ? 1 : 0.82) * side;
+  const load = turn * (plated ? 0.76 : 1);
+  const shift = 0.057 * sit - 0.041 * push;
+  hips.position.x += load * shift;
+  hips.position.y -= (plated ? 0.047 : 0.021) * sit;
+  hips.position.z += (plated ? 0.029 : 0.013) * push - 0.036 * sit;
+  hips.rotation.z += 0.076 * load * (sit - push);
+  hips.rotation.y += load * (0.067 * sit - 0.147 * push);
+  spine.rotation.y += load * (0.176 * push - 0.047 * slip);
+  spine.rotation.z += 0.111 * load * (sit - slip);
+  spine.rotation.x += (plated ? 0.102 : 0.051) * sit;
+  chest.rotation.y -= load * (hook ? 0.228 : quick ? 0.041 : -0.074) * slip;
+  chest.rotation.z += turn * (0.097 * slip - 0.063 * sit);
+  neck.rotation.x -= (plated ? 0.098 : 0.051) * sit;
+  head.rotation.y += load * ((hook ? 0.217 : 0.045) * slip - 0.121 * sit);
+  head.rotation.z -= 0.076 * turn * slip;
+  if (!hook && p.contact) {
+    // Leave room at the shoulder for a straight forearm. A close target
+    // loads the back leg. At full range the rear foot drives through.
+    const depth = contactDepth(m.root, p.contact);
+    const space = (1 - smooth((depth - (quick ? 0.61 : 0.698)) / 0.146)) * extension;
+    const settle = space * (quick ? (plated ? 0.082 : 0.059) : plated ? 0.109 : 0.081);
+    hips.position.z -= settle * 0.68;
+    spine.rotation.x -= settle * 0.62;
+    neck.rotation.x += settle * 0.51;
+    if (!quick) {
+      const square = turnChest * (plated ? 0.233 : 0.315);
+      hips.rotation.y -= square * 0.21;
+      chest.rotation.y -= square * 0.79;
+      head.rotation.y += square * 0.64;
+    }
+  }
+}
 
 // Idle guard is deliberately different from the C block. Keep space
 // between the wrists and cheeks when moving in, tuck both elbows when
@@ -165,6 +284,7 @@ export function clashBody(m, p, t) {
   head.rotation.x -= 0.091 * k + 0.062 * turn;
   head.rotation.y -= 0.83 * style.angle * ready - 0.57 * shoulder;
   head.rotation.z -= side * 0.044 * turn;
+  if (closeCombat(m, p)) drivePunch(m, p, side, hand, turn);
   if (p.kick && punch) {
     // Stack the trunk over the planted hip as the opposite knee rises.
     // Open the ribs away from the kick, then fold forward to recover.
@@ -231,7 +351,8 @@ function guard(m, p, weight, frames, strike, pressure) {
     if (id === "war" && s > 0) continue;
     const length = (fore.position.length() + wrist.position.length()) * root.scale.y;
     const firing = link === 2 ? s < 0 : s > 0;
-    const draw = firing && !p.kick ? wind : 0;
+    const box = closeCombat(m, p);
+    const draw = firing && !p.kick ? (box ? strike.coil * (link === 1 ? 0.37 : 0.69) : wind) : 0;
     const cover = firing ? block : Math.max(block, (p.kick ? 0.95 : 0.83) * hand);
     const lead = s < 0;
     const stepRock = s * Math.sin(step - 0.24) * walk;
@@ -242,7 +363,8 @@ function guard(m, p, weight, frames, strike, pressure) {
     const splay = pressure ? pressure.splay + (lead ? 0 : pressure.outside) : 0;
     const targetX = s * lerp((lead ? -0.064 : -0.089) + 0.19 * draw + splay, -0.124, cover);
     const targetY = lerp(height - 0.104 * draw - 0.062 * stepRock + lift, 0.179, cover);
-    const targetZ = lerp(distance - 0.163 * draw - 0.073 * stepRock - withdraw, 0.586, cover);
+    const retract = box && firing ? draw * (lead && id === "attack" ? 0.444 : 0.215) : 0.163 * draw;
+    const targetZ = lerp(distance - retract - 0.073 * stepRock - withdraw, 0.586, cover);
     arm.getWorldPosition(goal);
     // Sweep the arm on the kicking side backward to counter the leg.
     // Keep the glove on the standing side by the cheek.
@@ -254,6 +376,13 @@ function guard(m, p, weight, frames, strike, pressure) {
       lerp(targetZ, -0.34, trail),
     );
     goal.addScaledVector(offset.applyQuaternion(root.quaternion), length);
+    if (box && !firing) {
+      // As the rib cage rolls under the chin the far shoulder moves
+      // backward. Keep its fist in front of the jaw through that turn.
+      m.bones.head.getWorldPosition(cheek);
+      offset.set(s * 0.32, -0.113, 0.3).applyQuaternion(root.quaternion);
+      goal.lerp(cheek.addScaledVector(offset, length), 0.87 * hand);
+    }
     pole.set(s * (style.elbow + 0.24 * draw), -1 + 0.73 * trail, -0.3 + 0.087 * follow - 0.78 * trail);
     const keep = id === "beast" && s > 0 && !p.smash ? 1 - smooth((p.wind || 0) / 0.244) : 1;
     reachArc(root, limb, goal, pole.applyQuaternion(root.quaternion), weight * keep, frames, {
@@ -273,14 +402,24 @@ export function clashPose(m, p, pressure) {
     { block = 0, punch = 0, contact, kick, link, run = 0, hit = 0 } = p;
   const attack = smooth(punch / 0.246) * (1 - smooth((punch - 0.62) / 0.354));
   const stance = guards[id];
-  const swingWeight = stance?.swing ?? 0.84;
-  const ready =
-    link === undefined ? 0 : freeToFight(p) * (1 - swingWeight * run * (1 - attack)) * (1 - 0.39 * hit);
+  let swingWeight = run * (stance?.swing ?? 0.84);
+  if (link !== undefined && stance && p.focus && p.walk) {
+    // Pump the elbows in open running. Post the guard as the gap
+    // closes, before the opponent is inside punching distance.
+    const gap = Math.hypot(p.focus.x - root.position.x, p.focus.z - root.position.z) / (root.scale.y * 1.8);
+    const room = smooth((gap - 0.54) / 0.44) * (p.balance?.pump ?? run);
+    const travel = smooth((gap - 1.02) / 0.54) * smooth((p.walk - 0.22) / 0.76);
+    swingWeight = lerp(swingWeight, 1, Math.max(room * run, travel) * forwardGait(id, p));
+  }
+  const ready = link === undefined ? 0 : freeToFight(p) * (1 - swingWeight * (1 - attack)) * (1 - 0.39 * hit);
   const weight = Math.max(block, ready);
   const strike = combination(punch, phase);
+  const fighter = closeCombat(m, p);
+  if (fighter) delivery(punch, strike);
   if (weight && styles[id]) guard(m, p, weight, (p.blockFrames ??= {}), strike, pressure);
   else p.blockFrames = null;
-  const { hand: w, wind, follow } = strike;
+  const { wind, follow } = strike;
+  const w = fighter && link !== 3 ? strike.release : strike.hand;
   const side = m.sides[link === 2 ? 0 : 1];
   if (!w || !contact || (!kick && id === "war" && side.s === 1)) {
     p.strikeFrames = null;
@@ -291,13 +430,23 @@ export function clashPose(m, p, pressure) {
   const hook = link === 3;
   const swing = hook ? 0.42 : link === 2 ? 0.2 : 0.08;
   const forward = kick ? 0.212 : 0.106;
-  offset
-    .set(
+  if (fighter) {
+    const { arc, thrust } = strike;
+    const sweep = hook ? 1 : link === 2 ? 0.49 : 0.083;
+    const radius = id === "armored" ? 0.85 : 1;
+    offset.set(
+      side.s * radius * sweep * arc,
+      (hook ? 0.031 : -0.043) * wind - (hook ? 0.027 : 0.049) * follow,
+      hook ? -0.15 * wind - 0.063 * follow : thrust,
+    );
+  } else {
+    offset.set(
       side.s * (swing * wind - (hook ? 0.265 : 0.055) * follow),
       kick ? 0.32 * wind + 0.19 * follow : (hook ? 0.17 : -0.077) * wind - 0.082 * follow,
       -forward * wind + (kick ? -0.122 : hook ? 0.081 : 0.029) * follow,
-    )
-    .applyQuaternion(root.quaternion);
+    );
+  }
+  offset.applyQuaternion(root.quaternion);
   goal.copy(contact).addScaledVector(offset, root.scale.y);
   // Against a low opponent the ankle must still clear the ground.
   // Chamber the heel on the way back instead of dragging the toes.
@@ -308,14 +457,16 @@ export function clashPose(m, p, pressure) {
   // Let the elbow lead the hand out of the chamber, then let the
   // radius turn over the ulna just before the knuckles make contact.
   const box = stance && !kick;
-  const lift = box ? strike.flare * (hook ? 0.24 : link === 2 ? 0.49 : 0.12) : 0;
+  const rise = fighter ? (id === "attack" ? 0.88 : 0.66) : 0.24;
+  const lift = box ? strike.flare * (hook ? rise : link === 2 ? 0.49 : 0.12) : 0;
   const roll = box ? strike.pronate * stance.turn * (hook ? 0.23 : link === 2 ? 0.51 : 0.79) : 0;
-  pole.set(side.s * (kick ? 0.65 : hook ? 1 : 0.57 + lift), (kick ? 0.96 : hook ? -0.27 : -0.9) + lift, 0);
+  const outside = fighter && !hook ? (id === "armored" ? 0.6 : 0.39) + 0.69 * lift : 0.57 + lift;
+  pole.set(side.s * (kick ? 0.65 : hook ? 1 : outside), (kick ? 0.96 : hook ? -0.27 : -0.9) + lift, 0);
   reachArc(root, side, goal, pole.applyQuaternion(root.quaternion), w, (p.strikeFrames ??= {}), {
     leg: kick,
     clearance: id === "beast" && !kick ? 0.195 : hook && !kick ? 0.307 : 0.24,
     roll: (kick ? 0 : hook ? 0.41 : 0.19) - roll,
     tilt: kick ? 0.22 : 0.02,
-    soft: id === "jaw" ? 0.383 : 0.11,
+    soft: id === "jaw" ? 0.383 : fighter && !hook ? 0.063 : 0.11,
   });
 }

@@ -1,7 +1,8 @@
 import { stanceDepth } from "./clash-motion.mjs";
 import { attackStep } from "./attack-steps.mjs";
-import { runningFoot, walkingFoot } from "./titan-gait.mjs";
-import { motionTrack } from "./tracks.mjs";
+import { cuttingStep, forwardGait, freeArms, overlapAngle, strideCadence } from "./titan-run.mjs";
+import { footLane, runningFoot, walkingFoot } from "./titan-gait.mjs";
+import { roundhouseLeg } from "./roundhouse.mjs";
 import { releaseTime } from "./titan-specials.mjs";
 import { heelLift } from "./reaction.mjs";
 import { follow, reachArc } from "./limbs.mjs";
@@ -36,6 +37,10 @@ function turn(bone, origin, oldPoint, desired) {
   bone.parent.getWorldQuaternion(parent);
   bone.quaternion.copy(parent.invert()).multiply(q).multiply(rotation).normalize();
 }
+// Reserve the same clearance at full extension for the planted hip
+// and the two-bone solver. Use world units to match their targets.
+const extensionMargin = 0.005;
+
 // Solve the bending plane and elbow position from the actual rest lengths.
 // Unreachable goals stop at full extension without stretching the mesh.
 export function reach(a, b, c, target, weight, pole, soft = 0) {
@@ -53,7 +58,7 @@ export function reach(a, b, c, target, weight, pole, soft = 0) {
     last = posB.distanceTo(posC);
   end.copy(posC).lerp(target, sat(weight));
   axis.subVectors(end, posA);
-  let d = clamp(axis.length(), Math.abs(first - last) + 0.002, first + last - 0.005);
+  let d = clamp(axis.length(), Math.abs(first - last) + 0.002, first + last - extensionMargin);
   if (soft) {
     const tail = (first + last) * soft;
     const start = first + last - tail;
@@ -292,45 +297,117 @@ const running = {};
 const passing = {};
 const support = {};
 const step = {};
+// A foot planted at walking speed can end up farther behind the hips
+// than the new running stride expects. Rock onto the ball before the
+// leg locks. Use the actual ankle target, including the old footprint.
+function rollThrough(m, side, target, yaw, pitch, weight) {
+  const { thigh, shin, foot } = side;
+  const { root } = m;
+  const scale = root.scale.y;
+  const length = shin.position.length() + foot.position.length();
+  thigh.getWorldPosition(b);
+  const excess = b.distanceTo(target) / scale - length * 0.978;
+  if (excess <= 0) return 0;
+  // Round the transition into full extension before the knee locks.
+  const edge = length * 0.028;
+  const rise = excess < edge ? (excess * excess) / (2 * edge) : excess - edge * 0.5;
+  const { forward, rise: start, pivot } = raisedHeel(m, pitch, support);
+  const roll = weight * Math.min(0.425, rise / pivot);
+  raisedHeel(m, pitch + roll, support);
+  const advance = (support.forward - forward) * scale;
+  target.x += advance * Math.sin(yaw);
+  target.z += advance * Math.cos(yaw);
+  target.y += (support.rise - start) * scale;
+  return roll;
+}
+
+// Resolve height against both footprints before either leg is bent.
+// A long outside step on a turn can be just beyond full extension.
+// Let the pelvis yield into it, with a little flex still in the knee.
+const goals = [{ point: new V() }, { point: new V() }];
+function settleOverFoot(root, side, goal, pivot) {
+  side.thigh.getWorldPosition(b);
+  const scale = root.scale.y;
+  const margin = pivot ? extensionMargin : 0.0037 * scale;
+  const span = (side.shin.position.length() + side.foot.position.length()) * scale - margin;
+  const radius = Math.hypot(b.x - goal.x, b.z - goal.z);
+  const drop = b.y - goal.y - Math.sqrt(Math.max(0, span * span - radius * radius));
+  const ease = (pivot ? 0.019 : 0.012) * scale;
+  return drop > -ease ? (drop + ease * Math.exp(-1 - drop / ease)) / scale : 0;
+}
 function plant(m, p) {
+  let lower = 0;
   const { root } = m,
     { phase = 0, walk = 0, stepX = 0, stepZ = 1, arc = 0 } = p;
+  const open = forwardGait(m.id, p);
+  const lane = footLane(m, p, open);
+  const cut = cuttingStep(m.id, p);
+  const narrow = Math.max(lane, 0.44 * cut);
+  const overlap = Math.sin(overlapAngle * (p.balance?.overlap || 0));
+  // A runner drops into a lower defensive stance when changing lanes
+  // or retreating, keeping some knee flexion over the outside foot.
+  m.bones.hips.position.y -= cut * 0.026;
   // The body unfolds from the crouch over two loaded feet. Blending
   // the ankle lock here lets the steep shin drive the toes underground.
-  for (const { s, thigh, shin, foot } of m.sides) {
+  for (const side of m.sides) {
+    const { s, thigh, foot } = side;
     const rest = foot.userData.ref;
     const phaseStep = phase + (s === 1 ? 0 : pi);
-    const swing = Math.max(0, Math.cos(phaseStep));
-    const travel = stepArc(Math.sin(phaseStep), swing) * (1.8 / (m.profile?.cadence ?? 10.1)) * walk;
-    walkingFoot(m, p, phaseStep, passing);
-    const x = rest.x * (m.profile?.stance ?? 1) * passing.width + travel * stepX * 0.608;
-    const z = s * stanceDepth(m, p) * (1 - walk) + travel * (stepZ - (arc * rest.x) / 1.8);
+    const swing = Math.max(0, (Math.cos(phaseStep) - overlap) / (1 - overlap));
+    const travel = stepArc(Math.sin(phaseStep), swing) * (1.8 / (m.profile?.cadence ?? strideCadence)) * walk;
+    walkingFoot(m, p, phaseStep, passing, open, travel);
+    const stance = rest.x * (m.profile?.stance ?? 1) * passing.width;
+    const hip = thigh.userData.ref.x;
+    const track = hip * (m.id === "armored" || m.id === "colossal" ? 1.21 : 1.04);
+    const x = stance + (track - stance) * narrow + travel * stepX * 0.608;
+    const z = s * stanceDepth(m, p) * (1 - walk) * (1 - open) + travel * (stepZ - (arc * rest.x) / 1.8);
     // The rear heel lifts first, the ankle swings past the knee, then
     // the heel leads down. Keep both ends of the motion tangent to the
     // street. Once loaded, the entire sole stays locked in world space.
     const sweep = Math.sin(phaseStep);
     const free = walk * swing * swing;
     const recoil = heelLift(p, s);
-    runningFoot(p, phaseStep, running, m.id);
-    const walking = free * (1 - (p.run || 0)) * (1 - (p.pursuit || 0));
+    runningFoot(p, phaseStep, running, m.id, lane, travel, open);
+    // Let the inside ankle pass close to the floor on a lateral cut.
+    // A full rear tuck here would lift the knee into the guard.
+    running.lift *= 1 - 0.54 * cut;
+    running.pitch *= 1 - 0.39 * cut;
+    running.pullBack *= 1 - 0.68 * cut;
+    const walking = free * (1 - (p.run || 0)) * (1 - (p.pursuit || 0)) * (1 - open);
     attackStep(m, p, s, step);
     const mobile = 1 - step.stamp;
-    const pitch =
+    const push = (running.roll + passing.push) * mobile;
+    const heel = passing.heel * mobile;
+    let pitch =
       0.35 * recoil +
       mobile * (walking * (0.186 - 0.5 * sweep) * clamp(stepZ, -1, 1) + running.pitch + passing.pitch) +
-      step.pitch;
+      step.pitch +
+      heel +
+      push;
     const lift =
       0.128 * recoil +
       mobile * (walking * (m.profile?.lift ?? 0.142) * (1 - 0.31 * sweep) + running.lift + passing.lift) +
       step.lift;
     // Reserve clearance at the toes when the foot is pointed down and
     // at the heel when the toes curl up. Long Beast feet need more room.
-    const clear = pitch > 0 ? raisedHeel(m, pitch, support).rise : 0.078 * Math.abs(Math.sin(pitch));
-    const arcOut = free * s * (0.025 + 0.019 * Math.abs(stepX));
+    const back = 1.14 * m.profile.leg[7] * m.scale;
+    const clear =
+      pitch > 0
+        ? raisedHeel(m, pitch, support).rise
+        : heel
+          ? Math.max(0, -back * Math.sin(pitch) - rest.y * (1 - Math.cos(pitch)))
+          : 0.078 * Math.abs(Math.sin(pitch));
+    const elevation = Math.max(lift, clear) + mobile * passing.air;
+    const round =
+      mobile * lane * (p.run || 0) * (Math.hypot(lift, Math.max(0, clear)) - Math.max(lift, clear));
+    const arcOut = free * s * (0.025 + 0.019 * Math.abs(stepX) - 0.014 * lane);
+    // A punch posts on the current footprint. A kick gathers back to
+    // stance first. Avoid pulling a planted punch towards both anchors.
+    const gather = p.steps?.brace ? 0 : step.stamp;
     a.set(
-      mobile * (x + arcOut) + step.stamp * rest.x + step.x,
-      rest.y + 0.001 + Math.max(lift, clear),
-      mobile * (z - 0.043 * walking * (1 - sweep) * stepZ - running.pullBack - passing.pullBack) -
+      (1 - gather) * (x + arcOut) + gather * rest.x + step.x,
+      rest.y + 0.001 + elevation + round,
+      (1 - gather) * (z - 0.043 * walking * (1 - sweep) * stepZ - running.pullBack - passing.pullBack) -
         0.091 * recoil +
         step.z,
     );
@@ -347,11 +424,27 @@ function plant(m, p) {
       }
       stone.posted = lock.planted;
     }
-    let yaw = plantedHeading(root, p, foot, a, s * 0.144 + stepX * walk * 0.221);
-    if (step.turn) {
+    // A planted forefoot should not turn with the next stride. During
+    // a shoulder drive the root can deflect sideways on contact.
+    const steering = stepX * walk * 0.221 - s * 0.102 * lane;
+    let yaw = plantedHeading(root, p, foot, a, s * 0.144 + mobile * steering);
+    // Roll from heel strike onto the sole, then leave on the ball.
+    // These offsets follow the lock so the rolling pivot stays fixed.
+    const rock = heel ? (rest.y * Math.sin(heel) - back * (1 - Math.cos(heel))) * root.scale.y : 0;
+    if (lock) {
+      lock.rock = rock;
+      // The heel is grounded before the forefoot takes the load.
+      // Keep a single anchor through the transfer onto the whole sole.
+      lock.planted = lock.grounded && Math.abs(heel) < 0.0001;
+    }
+    if (rock) {
+      a.x += rock * Math.sin(yaw + root.rotation.y);
+      a.z += rock * Math.cos(yaw + root.rotation.y);
+    }
+    if (step.turn || push) {
       // Pivot only the loaded part of the pitch. The free foot can
       // already be swinging again as the turn eases out.
-      raisedHeel(m, step.pitch, support);
+      raisedHeel(m, step.pitch + push, support);
       const pivot = step.turn;
       const arm = support.pivot * root.scale.y;
       const rolled = arm - support.forward * root.scale.y;
@@ -363,11 +456,36 @@ function plant(m, p) {
     // The forward pad extends a quarter of the ball lever past the pivot.
     const span = 1.25 * ballDistance(m) * root.scale.y;
     const tilt = stepOnto(root, p, foot, a, rest.y * root.scale.y, yaw, span);
-    pole.set(s * 0.288, 0.08, 1).applyQuaternion(root.quaternion);
-    reach(thigh, shin, foot, a, 1, pole);
+    if (open && sweep < 0 && lock?.weight && !step.turn && !step.stamp) {
+      const drive = smooth((p.run || 0) / 0.45) * smooth(lock.weight / 0.36);
+      pitch += rollThrough(m, side, a, yaw + root.rotation.y, pitch, open * drive);
+    }
+    const next = goals[s > 0 ? 1 : 0];
+    next.point.copy(a);
+    next.yaw = yaw;
+    next.pitch = pitch + tilt;
+    next.roll = -s * 0.074 * free * mobile;
+    next.pivot = m.id === "female" && s < 0 && step.turn && !p.punch;
+    if (next.pivot) lower = settleOverFoot(root, side, a, true);
+    else if (open && lock?.weight && !step.turn && !step.stamp) {
+      const amount = smooth(open / 0.61) * smooth(lock.weight / 0.35);
+      lower = Math.max(lower, amount * Math.min(0.044, settleOverFoot(root, side, a, false)));
+    }
+  }
+  m.bones.hips.position.y -= lower;
+  for (const { s, thigh, shin, foot } of m.sides) {
+    const { point, yaw, pitch, roll, pivot: pivoting } = goals[s > 0 ? 1 : 0];
+    // On the passing step the patella leads the ankle, with very
+    // little lateral flare. The atlas turnout is for standing at rest.
+    if (pivoting) {
+      const bearing = yaw - 0.137;
+      pole.set(Math.sin(bearing), 0.08, Math.cos(bearing));
+    } else pole.set(s * (0.288 - 0.265 * lane), 0.08, 1);
+    pole.applyQuaternion(root.quaternion);
+    reach(thigh, shin, foot, point, 1, pole);
     flatten(root, foot, yaw, 1);
-    foot.rotateX(pitch + tilt);
-    foot.rotateZ(-s * 0.074 * free * mobile);
+    foot.rotateX(pitch);
+    foot.rotateZ(roll);
   }
 }
 
@@ -567,7 +685,7 @@ export function solvePose(m, p) {
     // for balance as the hips carry the roundhouse through.
     for (let { s, arm, fore, hand } of m.sides) {
       const raised = s === -1;
-      const weight = 1;
+      const weight = 1 - forwardGait(id, p) * freeArms(p);
       posedPoint(
         root,
         s * (raised ? 0.119 : 0.158),
@@ -609,7 +727,7 @@ export function solvePose(m, p) {
       }
       handTarget.lerp(b, Math.max(hit, 0.57 * windup));
       pole.set(s * 0.37, -0.92, -0.51).applyQuaternion(root.quaternion);
-      reach(arm, fore, hand, handTarget, weight, pole, 0.17);
+      unfold(arm, fore, hand, handTarget, weight, pole, 0.17);
       hand.rotation.y -= s * 0.36 * weight;
     }
   }
@@ -672,54 +790,6 @@ export function solvePose(m, p) {
   }
 }
 
-// Wind and fold the kicking leg before it whips out. On retraction the
-// knee stays high for a beat while the heel returns beneath the pelvis.
-const roundhouse = motionTrack({
-  x: [
-    [-1, 0.116],
-    [-0.48, 0.15],
-    [-0.06, 0.246],
-    [0.13, 0.278],
-    [0.42, 0.229],
-    [0.72, 0.163],
-    [1, 0.124],
-  ],
-  y: [
-    [-1, 0.23],
-    [-0.59, 0.255],
-    [-0.16, 0.33],
-    [0.128, 0.442],
-    [0.45, 0.46],
-    [0.7, 0.351],
-    [1, 0.152],
-  ],
-  z: [
-    [-1, 0.012],
-    [-0.39, -0.086],
-    [0.04, 0.078],
-    [0.23, 0.161],
-    [0.43, 0.133],
-    [0.65, 0.185],
-    [0.92, 0.011],
-  ],
-  hold: [
-    [-1, 0],
-    [-0.67, 0.142],
-    [-0.1, 1],
-    [0.612, 1],
-    [0.91, 0],
-  ],
-  extend: [
-    [-1, 0],
-    [0.09, 0],
-    [0.29, 0.73],
-    [0.392, 1],
-    [0.458, 0.996],
-    [0.71, 0],
-  ],
-});
-const kick = {};
-
 // Leave the regular walk intact underneath these actions. The hanging
 // foot must follow its shin through a kick, not keep facing the street.
 export function strikePose(m, p) {
@@ -732,26 +802,8 @@ export function strikePose(m, p) {
   const hit = smooth(smash / 0.37) * (1 - smooth((smash - 0.48) / 0.45));
   const limb = m.sides[1];
   if (id === "female") {
-    const { x, y, z, hold, extend } = roundhouse(releaseTime(p), kick);
-    posedPoint(root, x, y, z, a);
-    if (contact) b.copy(contact);
-    else posedPoint(root, 0.22, 0.872, 0.44, b);
-    handTarget.copy(a).lerp(b, extend);
-    // Whip out and across, then fold the lower leg under the knee.
-    // Retracing the approach arc made the heel bounce off empty air.
-    const cross = smooth((smash - 0.379) / 0.166);
-    posedPoint(root, 0.39 - 0.53 * cross, 0.693 - 0.062 * cross, 0.253 + 0.151 * cross, goal);
-    handTarget.lerp(goal, Math.sin(pi * extend) * (0.41 + 0.13 * cross));
-    pole.set(1 - 0.39 * cross, 0.45, -0.22 + 0.637 * cross).applyQuaternion(root.quaternion);
-    reachArc(root, limb, handTarget, pole, hold, (p.swingFrames ??= {}), {
-      leg: true,
-      // Carry the previous knee plane through a high outside kick,
-      // where the ankle can briefly line up with the knee guide.
-      sweepTime: contact ? releaseTime(p) : undefined,
-      clearance: 0.09,
-      tilt: 0.24 + 0.14 * extend,
-      soft: 0.12,
-    });
+    roundhouseLeg(m, p, releaseTime(p));
+    clearKick(m, limb);
   } else if ((id === "attack" || p.normal) && hit) {
     if (contact) goal.copy(contact);
     else posedPoint(root, -0.03, 0.652, 0.46, goal);

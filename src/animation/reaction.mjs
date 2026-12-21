@@ -1,4 +1,4 @@
-import { staggerChest } from "./imported-motion.mjs";
+import { staggerChest, staggerHead } from "./imported-motion.mjs";
 // One clock per contact. Sample the same curves for gameplay sockets and
 // rendering. The order of the peaks matters more than the size of a flinch.
 import { protect, protectiveSide, shelter } from "./protection.mjs";
@@ -171,6 +171,7 @@ export function absorb(m, p) {
       head.rotation.x += 0.22 * recover;
       head.rotation.y += s * 0.275 * recover;
     } else if (kind === "face") {
+      staggerHead(m, t, k, s);
       head.rotation.x -= 0.365 * impact - 0.234 * lag;
       head.rotation.z -= s * (0.133 * impact - 0.07 * recover);
       neck.rotation.y += s * (0.412 * impact + 0.105 * weight);

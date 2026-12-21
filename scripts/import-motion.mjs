@@ -28,6 +28,25 @@ export async function readMotion(file) {
   return loader.parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), "");
 }
 
+// A loop has no neutral first frame. Average one period (excluding the
+// repeated endpoint) in a common quaternion hemisphere. Otherwise the
+// torso keeps the bias of whichever shoulder led at frame zero.
+function centerCycle(values, frames) {
+  const last = new Quaternion().fromArray(values, frames * 4).normalize();
+  if (last.angleTo(new Quaternion()) > 0.01) throw Error("Cycle must return to its first pose");
+  const sum = [0, 0, 0, 0];
+  for (let i = 0; i < frames * 4; i += 4) {
+    const sign = values[i + 3] < 0 ? -1 : 1;
+    for (let j = 0; j < 4; j++) sum[j] += sign * values[i + j];
+  }
+  const inverse = new Quaternion().fromArray(sum).normalize().invert();
+  const q = new Quaternion();
+  for (let i = 0; i < frames * 4; i += 4) {
+    q.fromArray(values, i).normalize().multiply(inverse).toArray(values, i);
+  }
+  values.copyWithin(frames * 4, 0, 4);
+}
+
 export function bake({ scene, animations }, { clip, map, reference = "bind", frames = 30, range }) {
   const action =
     clip == null && animations.length === 1 ? animations[0] : animations.find((a) => a.name === clip);
@@ -60,9 +79,9 @@ export function bake({ scene, animations }, { clip, map, reference = "bind", fra
   try {
     const player = mixer.clipAction(action).setLoop(LoopOnce, 1).play();
     player.clampWhenFinished = true;
-    if (reference === "first") mixer.setTime(start);
+    if (reference === "first" || reference === "cycle") mixer.setTime(start);
     else if (reference === "last") mixer.setTime(end);
-    else if (reference !== "bind") throw Error("Expected bind, first or last reference");
+    else if (reference !== "bind") throw Error("Expected bind, first, last or cycle reference");
     for (const t of tracks) {
       t.inverse = relative(t).invert();
       t.axes = world(t.base);
@@ -73,8 +92,12 @@ export function bake({ scene, animations }, { clip, map, reference = "bind", fra
       for (const t of tracks) {
         const q = relative(t).multiply(t.inverse).premultiply(t.axes).multiply(t.axes.clone().invert());
         if (!(Math.abs(q.lengthSq() - 1) < 0.001)) throw Error("Invalid rotation: " + t.target);
-        t.values.push(...q.toArray().map((x) => Math.round(x * 100000) / 100000));
+        q.toArray(t.values, t.values.length);
       }
+    }
+    for (const { values } of tracks) {
+      if (reference === "cycle") centerCycle(values, frames);
+      for (let i = 0; i < values.length; i++) values[i] = Math.round(values[i] * 100000) / 100000;
     }
     return { duration, tracks: Object.fromEntries(tracks.map((t) => [t.target, t.values])) };
   } finally {

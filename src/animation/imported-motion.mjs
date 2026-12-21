@@ -109,36 +109,110 @@ export function airborne(m, p, action) {
   }
 }
 
-// Contact belongs to the reach solver. Load before extension and let the
-// last hook unwind along the recovery clip back to the live guard.
-const styles = { armored: 0.38, attack: 0.27, female: 0.21 };
-const peak = [0, 0.28, 0.32, 0.6];
+// Keep the pelvis on its planted step. The imported track contains
+// only rotation above it. Draw back on a straight and let the open
+// part of the hook carry the ribs across the rear leg.
+const styles = {
+  attack: { load: 0.078, recovery: 0.105 },
+  armored: { load: 0.201, recovery: 0.16 },
+  female: { load: 0.101, recovery: 0.091 },
+};
+const coil = [0, 0.27, 0.3, 0.22];
 export function combo(m, p) {
   const t = p.punch,
     power = styles[m.id];
   if (!power || !p.link || !t || p.kick || p.rise || !punches[p.link]) return;
-  const k = power * (1 - (p.hit || 0)) * (1 - (p.block || 0));
+  const k = (1 - (p.hit || 0)) * (1 - (p.block || 0));
   const hook = p.link === 3;
+  // Leave the final extension to the contact solver, including the
+  // brief pause before the arm folds back into guard.
   if (t < 0.4) {
-    const weight = smooth(t / 0.14) * (1 - smooth((t - 0.19) / 0.21));
-    punches[p.link](m, (t * peak[p.link]) / 0.43, k * weight, hook);
+    const load = smooth(t / 0.18);
+    const weight = load * (1 - smooth((t - 0.14) / 0.26));
+    punches[p.link](m, coil[p.link] * (0.74 + 0.26 * load), (hook ? 1.3 : 1) * power.load * k * weight, true);
   } else if (t > 0.47) {
     const u = (t - 0.47) / 0.53;
-    const weight = k * smooth(u / 0.32);
-    if (hook) guard(m, u, weight * 0.84, true);
-    else punches[p.link](m, peak[p.link] + (1 - peak[p.link]) * u, weight);
+    const settle = power.recovery * k * smooth(u / 0.53);
+    if (hook) guard(m, 0.2 + 0.8 * u, 1.27 * settle, true);
+    else punches[p.link](m, 0.46 + 0.54 * u, settle);
   }
 }
 
 export function staggerChest(m, age, strength) {
   if (m.id === "jaw" || age >= 0.42) return;
-  recoil(m, Math.max(0, age - 0.06) / 0.36, 0.48 * strength * smooth(age / 0.064));
+  // A small change at the shoulder carries the full length of the haft.
+  const amount = m.id === "war" ? 0.14 : 0.48;
+  recoil(m, Math.max(0, age - 0.06) / 0.36, amount * strength * smooth(age / 0.064));
 }
 
 export function riseChest(m, u, side) {
   // Leave the roll and palm plant alone. Carry the shoulder over the
   // bracing knee as the hand unloads, then square up for the next step.
   if (u > 0.56) stand(m, 0.5 + (0.5 * (u - 0.56)) / 0.44, 0.28 * smooth((u - 0.56) / 0.14), side < 0);
+}
+
+// A shield break supplies the shoulder roll only after the last block
+// empties a guard. A ward has its own response and never spends stamina.
+const openGuard = rotationLayer(bank.break);
+const shoulder = rotationLayer(bank.charge);
+const headHit = rotationLayer(bank.face);
+const knockback = rotationLayer(bank.knock);
+const waiting = rotationLayer(bank.idle);
+
+export function brokenGuard(m, blow, busy) {
+  if (!blow.exhausted || m.id === "jaw") return;
+  const u = blow.age / (0.4 * blow.tempo);
+  if (u >= 1) return;
+  const weight = (blow.strength / blow.force) * (1 - smooth(busy / 0.64));
+  openGuard(m, u, 0.31 * weight * smooth(u / 0.21) * (1 - smooth((u - 0.55) / 0.45)), blow.side < 0);
+}
+
+export function staggerHead(m, t, strength, side) {
+  if (t >= bank.face.duration || m.id === "jaw") return;
+  const u = t / bank.face.duration;
+  headHit(m, u, 0.33 * strength * smooth(t / 0.077) * (1 - smooth((u - 0.55) / 0.45)), side < 0);
+}
+
+// Use just the recorded weight shift before the source falls. The
+// simulation has already chosen the catch foot and its landing point.
+export function staggerHeavy(m, t, strength, side) {
+  if (m.id === "jaw" || t >= 0.42) return;
+  const soften = m.id === "war" ? 0.32 : m.id === "colossal" ? 0.65 : 1;
+  const weight = smooth(t / 0.064) * (1 - smooth((t - 0.175) / 0.21));
+  knockback(m, smooth(t / 0.18), 0.29 * strength * soften * weight, side < 0);
+}
+
+export function startCharge(m, p) {
+  if (!p.wind || p.rise || p.tuck || p.bracedPull) return;
+  const t = p.smash || 0;
+  if (p.wind <= 0.54 || t >= 0.36) return;
+  // Bring the leading plate forward after the feet gather. The
+  // planted shoulder takes over before impact, even on a low check.
+  const load = smooth((p.wind - 0.54) / 0.39);
+  const weight = load * (1 - smooth((t - 0.09) / 0.27)) * (1 - smooth((p.hit || 0) / 0.36));
+  const { chest, neck } = m.bones;
+  basis.copy(chest.quaternion);
+  shoulder(m, 0.7 * smooth((p.wind - 0.51) / 0.49) + 0.3 * smooth(t / 0.21), 0.34 * weight, true);
+  correction.copy(basis).invert().multiply(chest.quaternion);
+  correction.set(0, correction.y, 0, correction.w).normalize();
+  chest.quaternion.copy(basis).multiply(correction);
+  neck.quaternion.premultiply(correction.invert());
+}
+
+export function runnerIdle(m, p, time) {
+  if (m.id !== "slender" || !p.normal || p.rise || p.tuck || p.portrait) return;
+  const active = Math.max(
+    (p.walk || 0) / 0.37,
+    (p.wind || 0) / 0.21,
+    (p.hit || 0) / 0.24,
+    (p.smash || 0) / 0.18,
+  );
+  if (active >= 1) return;
+  // Offset each runner in a group. The first and last rotations match,
+  // so entering walk or rewinding the crowd needs no new playback state.
+  const { slot } = m.profile;
+  const phase = (time * (0.86 + 0.05 * slot)) / bank.idle.duration + slot / 3;
+  waiting(m, phase - Math.floor(phase), 0.94 * (1 - smooth(active)), slot === 1);
 }
 
 const reach = rotationLayer(bank.reach);
@@ -166,7 +240,7 @@ const cover = {
 export function grabAndGuard(m, p) {
   if (p.rise || p.tuck) return;
   const grab = grabs[p.normal ? m.profile.gait : m.id];
-  if (grab && !p.hit && p.wind && !p.rakeReleased) {
+  if (grab && !p.bracedPull && !p.hit && p.wind && !p.rakeReleased) {
     // Let the first step settle before turning the neck under a live
     // grapple. Finish loading the shoulder before the hand extends.
     const load = p.wind - 0.32;
@@ -185,7 +259,7 @@ export function grabAndGuard(m, p) {
 }
 
 export function throwing(m, p) {
-  if (m.id !== "beast" || !p.wind || p.rise) return;
+  if (m.id !== "beast" || !p.wind || p.rise || p.bracedPull) return;
   // Load after pickup. Leave the entire release to the stone solver.
   const t = p.smash || 0;
   if (t < 0.3) {
@@ -193,9 +267,45 @@ export function throwing(m, p) {
     // leads its target. Wait for the aim lock before changing that pose.
     const start = p.link === undefined ? 0.42 : 0.53;
     const k = smooth((p.wind - start) / (0.96 - start)) * (1 - smooth((t - 0.025) / 0.275));
-    pitch(m, 0.2 * smooth((p.wind - 0.32) / 0.68), 0.28 * k, true);
+    // Keep the balancing forearm inside the guard at clinch range.
+    const room =
+      p.link !== undefined && p.focus
+        ? smooth(
+            (Math.hypot(p.focus.x - m.root.position.x, p.focus.z - m.root.position.z) / m.root.scale.y -
+              1.08) /
+              0.48,
+          )
+        : 1;
+    pitch(m, 0.2 * smooth((p.wind - 0.32) / 0.68), 0.36 * k * room, true);
   } else if (t > 0.66) {
     const u = (t - 0.66) / 0.34;
     pitch(m, 0.6 + 0.4 * u, 0.13 * smooth(u / 0.5) * (1 - smooth((u - 0.65) / 0.35)), true);
   }
+}
+
+// In the recorded loops the +X foot takes weight at frame zero.
+// Sample the same footfall the leg solver used, even during a pivot,
+// a variable-speed pursuit or a rewind. Keep the gaze on the mark.
+const sprintCycle = rotationLayer(bank.sprint);
+const jogCycle = rotationLayer(bank.jog);
+const loadedCycle = rotationLayer(bank.haul);
+const walkCycle = rotationLayer(bank.walk);
+const strides = {
+  attack: { layer: jogCycle, turn: 0.106 },
+  female: { layer: sprintCycle, turn: 0.152 },
+  armored: { layer: jogCycle, turn: 0.074 },
+  colossal: { layer: loadedCycle, turn: 0.48 },
+};
+
+export function strideRibs(m, phase, run, strength) {
+  const style = strides[m.id];
+  if (!style || !strength) return;
+  const { chest, neck } = m.bones;
+  const cycle = phase / tau - Math.floor(phase / tau);
+  const pace = style.layer === loadedCycle ? 1 : smooth((run - 0.1) / 0.77);
+  basis.copy(chest.quaternion);
+  if (pace < 1) walkCycle(m, cycle, 0.48 * strength * (1 - pace));
+  if (pace > 0) style.layer(m, cycle, style.turn * strength * pace);
+  correction.copy(chest.quaternion).invert().multiply(basis);
+  neck.quaternion.premultiply(correction);
 }

@@ -1,13 +1,9 @@
 import { clamp, lerp, smooth, tau } from "../shared.mjs";
 import { motionTrack } from "./tracks.mjs";
+import { flightAngle, forwardGait, recoverHeel, walkStep } from "./titan-run.mjs";
 import { streetStep } from "./street-stride.mjs";
 
-// Contact is measured in a continuous stride clock. A walking sole is
-// loaded for half the cycle. A runner lets go earlier and has a brief
-// unsupported interval before landing on the other foot.
-export function flightAngle(p) {
-  return 0.42 * (p.run || 0);
-}
+export { flightAngle };
 
 // Phase 0 is the middle of the passing step. After the toe pushes off,
 // fold the heel up behind the hips. The knee drives through first, then
@@ -85,33 +81,65 @@ const approach = {
   colossal: { width: 0.825, lift: 0.143, pull: 0.094, tip: 0.79, pitch: 0.06, crouch: 0.015, stance: 0 },
 };
 
-export function walkingFoot(m, p, angle, out) {
-  out.pitch = out.lift = out.pullBack = 0;
+// The painted atlas has a wide symmetrical stance. Use the distance
+// between the hip sockets for a travelling step. Keep that wider base
+// for lateral movement, blocking and stops.
+export function footLane(m, p, open = forwardGait(m.id, p)) {
+  const { walk = 0, stepZ = 1, run = 0, wind = 0 } = p;
+  if (!approach[m.id] || p.normal) return 0;
+  const stride = smooth((walk - 0.12) / 0.81) * smooth((stepZ - 0.32) / 0.61);
+  // The armored charge stays low and wide through shoulder contact.
+  // Resume the narrower running stride when the drive leg comes back.
+  const release = p.smash || 0;
+  const recovery = m.id === "armored" ? smooth((release - 0.81) / 0.19) : smooth(release / 0.24);
+  const free = 1 - smooth(wind / 0.6) * (1 - recovery);
+  // A slow advance already narrows in walkingFoot. Widen again
+  // when the feet have to straddle an opponent.
+  const origin = m.root.position;
+  const gap = p.focus ? Math.hypot(p.focus.x - origin.x, p.focus.z - origin.z) / (m.root.scale.y * 1.8) : 2;
+  const room = smooth((gap - 1.04) / 0.58);
+  const space = smooth((gap - 0.56) / 0.58);
+  const runLane = open * (run * (0.8 + 0.2 * space) + 0.91 * (1 - run) * space);
+  const lane = m.id === "war" ? 0 : smooth((run - 0.24) / 0.655) * room;
+  return free * Math.max(stride * lane, smooth((walk - 0.12) / 0.81) * runLane);
+}
+
+export function walkingFoot(m, p, angle, out, open = forwardGait(m.id, p), travel = 0) {
+  out.pitch = out.lift = out.pullBack = out.push = out.heel = out.air = 0;
   out.width = 1;
   if (p.normal) return streetStep(m, p, angle, out);
   const stride = approach[m.id];
-  if (!stride || !p.pursuit) return;
-  const drive = p.pursuit * (p.walk || 0) * (1 - (p.run || 0));
+  if (!stride) return;
+  const advance = (p.walk || 0) * (1 - (p.run || 0));
+  walkStep(p, angle, out, travel, open);
+  const drive = (p.pursuit || 0) * advance * (1 - open);
   if (!drive) return;
   const { width, lift, pull, tip } = stride;
   const forward = clamp(p.stepZ ?? 1, -1, 1);
   out.width = 1 - (1 - width) * drive * Math.max(0, forward);
-  if (Math.cos(angle) <= 0) return;
-  const t = 0.5 + Math.asin(Math.sin(angle)) / Math.PI;
+  const swing = angle - tau * Math.floor(angle / tau + 0.5);
+  const edge = Math.PI * 0.5 + Math.min(0, flightAngle(p));
+  if (Math.abs(swing) >= edge) return;
+  const t = 0.5 + swing / (2 * edge);
   const { heel, trail, pitch } = passing(t, roll);
-  out.pitch = drive * tip * pitch * forward;
-  out.lift = drive * lift * heel;
-  out.pullBack = drive * pull * trail * forward;
+  out.pitch += drive * tip * pitch * forward;
+  out.lift += drive * lift * heel;
+  out.pullBack += drive * pull * trail * forward;
 }
 
-export function runningFoot(p, phase, out, id) {
+export function runningFoot(p, phase, out, id, lane = 0, travel = 0, weight = 0) {
   const run = p.run || 0;
-  out.lift = out.pitch = out.pullBack = 0;
+  out.lift = out.pitch = out.pullBack = out.roll = 0;
   if (run <= 0) return;
   // Wrap about mid-swing so the seam is hidden in the loaded interval.
   const edge = Math.PI * 0.5 + flightAngle(p);
   const angle = phase - tau * Math.floor(phase / tau + 0.5);
-  if (Math.abs(angle) >= edge) return;
+  // Peel the heel from the ground while the ball is still supporting
+  // the stride. Carry it into the first part of recovery, avoiding a
+  // single frame of full knee lock at the end of the push.
+  const push = angle + edge;
+  out.roll = lane * run * 0.236 * smooth((push + 0.263) / 0.523) * (1 - smooth((push - 0.26) / 0.657));
+  if (weight === 1 || Math.abs(angle) >= edge) return recoverHeel(id, p, out, edge, angle, travel, weight);
   const f = (angle / edge + 1) * 0.5;
   const { heel, trail, pitch } = recoverFoot(f, swing);
   const strength = run * p.walk;
@@ -125,12 +153,13 @@ export function runningFoot(p, phase, out, id) {
   const flight = smooth((run - 0.19) / 0.54) * (1 - smooth((p.wind || 0) * 2));
   if (id === "female" || id === "attack") {
     const tuck = flight * 4 * f * (1 - f) * Math.max(0, front);
-    out.lift *= 1 + (id === "female" ? 0.136 : 0.093) * tuck;
+    out.lift *= 1 + ((id === "female" ? 0.136 : 0.093) + 0.135 * lane) * tuck;
     out.pullBack *= 1 + 0.173 * tuck;
   } else if (id === "armored" || id === "colossal") {
     out.pullBack *= 1 - flight * (id === "armored" ? 0.159 : 0.287);
     out.pitch *= 1 - flight * 0.109;
   }
+  recoverHeel(id, p, out, edge, angle, travel, weight);
 }
 
 // Let the pelvis settle *after* the sole arrives. The opposite shoulder
@@ -285,6 +314,13 @@ export function travelPose(m, p, free) {
   // Keep a bent leg under the pelvis even at the long end of the stride.
   hips.position.x += 0.116 * ride * carry;
   hips.position.y += drive * (0.026 - 0.057 * land - 0.039 * Math.cos(phase * 2)) - 0.027 * land * loaded;
+  const pace = footLane(m, p) * free * smooth((run - 0.14) / 0.78);
+  // Higher during flight, lower when catching the next foot. Avoid
+  // rolling the pelvis all the way out over a narrowing lane.
+  const push = Math.max(0, Math.sin(phase * 2 - 0.15));
+  hips.position.y += pace * (0.034 + 0.031 * land - 0.009 * Math.cos(2 * phase) - 0.027 * push * push);
+  hips.position.x -= pace * 0.031 * carry;
+  hips.rotation.z -= pace * 0.024 * carry;
   hips.rotation.y -= 0.115 * drive * Math.sin(phase);
   hips.rotation.z += 0.32 * ride * carry;
   hips.rotation.x += 0.32 * lean;

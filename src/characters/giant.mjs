@@ -198,6 +198,10 @@ export function advanceGiant(e, t, dt, world) {
     else bone.userData.previous.copy(bone.matrixWorld);
   }
   e.interval = dt;
+  // If a line is already taut, brace against it through the release.
+  // Choose during the first step, before the shoulders begin to turn.
+  if (e.wind <= 0.32 && (e.id === "attack" || e.id === "beast" || e.id === "armored"))
+    e.pose.bracedPull = !!e.wind && world?.p?.hooked === e;
   // A fading windup can outlast the swipe clock. Don't wind up again
   // when smash resets during recovery.
   if (e.normal || e.id === "attack") {
@@ -233,7 +237,7 @@ export function advanceGiant(e, t, dt, world) {
   e.hit = Math.max(0, e.hit - dt * 2.5);
   e.stun = Math.max(0, e.stun - dt);
   e.timeout = Math.max(0, e.timeout - dt);
-  advanceStride(e, dt, world?.p, world?.e === e);
+  advanceStride(e, dt, world?.p, world?.e === e, world?.district);
   strideContacts(e, dt);
   if (e.low && e.pose.link === undefined && world?.p?.pos) trackScout(e, world.p.pos, dt);
   poseGiant(e, t, world);

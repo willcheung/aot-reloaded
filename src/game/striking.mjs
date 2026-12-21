@@ -83,11 +83,17 @@ export function contact(a, b, dt) {
   // Commit to one limb throughout a swing, even if the rival jumps.
   if (!a.light) a.pose.kick = !a.low && a.h * 0.48 > lowPoint;
   if (a.pose.kick) y = Math.min(lowPoint, a.h * 0.299);
-  if (a.id === "female" && a.attackTime) y = Math.min(b.face.y, a.h * 0.87);
+  const depth = b.h * (b.low ? 0.132 : 0.104);
+  if (a.id === "female") {
+    if (a.attackTime) y = Math.min(b.face.y, a.h * 0.87);
+    // Allow the shin to meet the near surface with the ankle travelling
+    // at most as far as the opponent’s centre line.
+    a.pose.contactDepth = depth;
+  }
   if (a.low && a.attackTime) y = Math.min(lowPoint, a.heart.y + 0.72);
   if ((a.id === "war" || a.id === "colossal") && a.attackTime) y = lowPoint;
   const goal = a.pose.contact;
-  goal.copy(b.low ? b.heart : b.pos).addScaledVector(offset, b.h * (b.low ? 0.132 : 0.104));
+  goal.copy(b.low ? b.heart : b.pos).addScaledVector(offset, depth);
   // Transfer the target from shin to ribs continuously as the shoulder rises.
   // Sample the relative height before adjusting for the upper-body arc.
   const upper = smooth(((y - b.pos.y) / b.h - 0.383) / 0.114);

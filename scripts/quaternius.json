@@ -29,7 +29,10 @@
     "reference": "first",
     "frames": 24,
     "map": {
-      "chest": "spine_03"
+      "chest": [
+        "pelvis",
+        "spine_03"
+      ]
     }
   },
   "cross": {
@@ -38,7 +41,10 @@
     "reference": "first",
     "frames": 24,
     "map": {
-      "chest": "spine_03"
+      "chest": [
+        "pelvis",
+        "spine_03"
+      ]
     }
   },
   "hook": {
@@ -47,7 +53,10 @@
     "reference": "first",
     "frames": 24,
     "map": {
-      "chest": "spine_03"
+      "chest": [
+        "pelvis",
+        "spine_03"
+      ]
     }
   },
   "arms": {
@@ -93,7 +102,10 @@
     "frames": 24,
     "reference": "last",
     "map": {
-      "chest": "spine_03"
+      "chest": [
+        "pelvis",
+        "spine_03"
+      ]
     }
   },
   "stand": {
@@ -111,7 +123,10 @@
     "frames": 24,
     "reference": "last",
     "map": {
-      "chest": "spine_03"
+      "chest": [
+        "pelvis",
+        "spine_03"
+      ]
     }
   },
   "reach": {
@@ -120,7 +135,10 @@
     "reference": "first",
     "frames": 60,
     "map": {
-      "chest": "spine_03"
+      "chest": [
+        "pelvis",
+        "spine_03"
+      ]
     }
   },
   "brace": {
@@ -156,7 +174,10 @@
     "reference": "first",
     "frames": 60,
     "map": {
-      "chest": "spine_03"
+      "chest": [
+        "pelvis",
+        "spine_03"
+      ]
     }
   },
   "launch": {
@@ -166,6 +187,123 @@
     "frames": 24,
     "map": {
       "chest": "spine_03"
+    }
+  },
+  "break": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Idle_Shield_Break",
+    "frames": 32,
+    "reference": "first",
+    "map": {
+      "chest": [
+        "pelvis",
+        "spine_03"
+      ]
+    }
+  },
+  "face": {
+    "file": "UAL1_Standard.glb",
+    "clip": "Hit_Head",
+    "frames": 26,
+    "reference": "last",
+    "map": {
+      "neck": [
+        "spine_03",
+        "Head"
+      ]
+    }
+  },
+  "charge": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Shield_Dash",
+    "frames": 32,
+    "reference": "first",
+    "map": {
+      "chest": [
+        "pelvis",
+        "spine_03"
+      ]
+    },
+    "range": [
+      0,
+      0.517
+    ]
+  },
+  "knock": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Hit_Knockback",
+    "frames": 22,
+    "reference": "first",
+    "map": {
+      "chest": [
+        "pelvis",
+        "spine_03"
+      ]
+    },
+    "range": [
+      0,
+      0.367
+    ]
+  },
+  "idle": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Zombie_Idle_Loop",
+    "frames": 48,
+    "reference": "first",
+    "map": {
+      "chest": "spine_03",
+      "neck": [
+        "spine_03",
+        "Head"
+      ]
+    }
+  },
+  "sprint": {
+    "file": "UAL1_Standard.glb",
+    "clip": "Sprint_Loop",
+    "reference": "cycle",
+    "frames": 32,
+    "map": {
+      "chest": [
+        "pelvis",
+        "spine_03"
+      ]
+    }
+  },
+  "jog": {
+    "file": "UAL1_Standard.glb",
+    "clip": "Jog_Fwd_Loop",
+    "reference": "cycle",
+    "frames": 32,
+    "map": {
+      "chest": [
+        "pelvis",
+        "spine_03"
+      ]
+    }
+  },
+  "haul": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Walk_Carry_Loop",
+    "reference": "cycle",
+    "frames": 40,
+    "map": {
+      "chest": [
+        "pelvis",
+        "spine_03"
+      ]
+    }
+  },
+  "walk": {
+    "file": "UAL1_Standard.glb",
+    "clip": "Walk_Loop",
+    "reference": "cycle",
+    "frames": 32,
+    "map": {
+      "chest": [
+        "pelvis",
+        "spine_03"
+      ]
     }
   }
 }

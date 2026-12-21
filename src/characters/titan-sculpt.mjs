@@ -81,24 +81,45 @@ export function sculptLeg(rig, side, y, u, c, skin, out) {
   const tendon = bell(v - 0.664, 0.218) * bell(along + 0.503 - 0.69 * v, 0.146);
   const kneeCap = bell(v - 0.982 - 0.031 * along, 0.104) * bell(along, 0.692);
   const shin = bell(lower - 0.4, 0.342) * bell(along + 0.255 - 0.457 * lower, 0.173);
-  const ham = bell(v - 0.548, 0.336) * (bell(along - 0.48, 0.37) + 0.83 * bell(along + 0.422, 0.36));
+  // Two long sweeps separate toward the knee, leaving a shallow
+  // channel between the medial and lateral tendons.
+  const ham = side.hamstring
+    ? bell(v - 0.51, 0.39) *
+      (0.68 * bell(along - 0.19 - 0.39 * v, 0.325) + 0.54 * bell(along + 0.17 + 0.32 * v, 0.31))
+    : bell(v - 0.548, 0.336) * (bell(along - 0.48, 0.37) + 0.83 * bell(along + 0.422, 0.36));
   const hollow = bell(v - 0.942, 0.143) * bell(along, 0.359);
   const calf = bell(lower - 0.334 - along * 0.098, 0.174) * bell(Math.abs(along) - 0.371, 0.312);
   const arch = bell(lower - 0.792, 0.188) * bell(along, 0.184);
   out.shape =
     1 +
     strength *
-      (0.072 * lateral +
-        0.079 * medial +
-        front * (0.075 * kneeCap + 0.067 * shin - 0.034 * tendon) +
+      (0.061 * lateral +
+        0.064 * medial +
+        front * (0.075 * kneeCap + 0.067 * shin - 0.012 * tendon) +
         back * (0.091 * ham + 0.071 * calf - 0.085 * hollow + 0.068 * arch));
   out.shade =
     1 +
     strength *
-      (front * (0.064 * kneeCap + 0.092 * shin - 0.138 * tendon) +
+      (front * (0.064 * kneeCap + 0.092 * shin - 0.092 * tendon) +
         back * (0.062 * ham - 0.182 * hollow + 0.082 * calf));
+  const cap = Math.abs(y - knee) / (p.leg[3] * 1.31);
+  if (cap < 1 && c > -0.49) {
+    skin[5] = side.patella;
+    skin[6] = 0.78 * smooth(1 - cap) * smooth((c + 0.49) / 1.077);
+  }
   if (v > 0.11 && v < 0.87) {
-    skin[3] = side.quad;
-    skin[4] = smooth((v - 0.11) / 0.238) * smooth((0.87 - v) / 0.272) * smooth((c + 0.48) / 0.85);
+    const posterior = side.hamstring && c < -0.48;
+    const muscle = posterior ? side.hamstring : side.quad;
+    const around = posterior ? smooth((-c - 0.48) / 0.475) : smooth((c + 0.48) / 0.85);
+    const tension = smooth((v - 0.11) / 0.238) * smooth((0.87 - v) / 0.272) * around;
+    if (skin[3] === side.thigh) {
+      const share = skin[4];
+      skin[5] = muscle;
+      skin[6] = tension * share;
+      skin[4] = ((1 - tension) * share) / (1 - skin[6]);
+    } else {
+      skin[3] = muscle;
+      skin[4] = tension;
+    }
   }
 }

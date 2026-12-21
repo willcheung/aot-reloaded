@@ -1,3 +1,5 @@
+import { forwardGait, freeArms } from "./titan-run.mjs";
+import { fitLeg } from "./fit-leg.mjs";
 import { flexTitan } from "./titan-muscles.mjs";
 import { clamp, smooth, lerp } from "../shared.mjs";
 import { foldedDigits, pointsWithIndex } from "./digits.mjs";
@@ -137,6 +139,7 @@ function gesture(m, side, t, p, time, weight) {
   const normal = m.profile.normal;
   const point = pointsWithIndex(m.profile, s);
   const tight = fingers[0].tight;
+  const relax = tight ? forwardGait(m.id, p) * freeArms(p) * (1 - guard) : 0;
   const fist = (p.link === 2 ? -1 : 1) === s;
   const close = fist && !p.kick ? smooth(punch / 0.22) * (1 - smooth((punch - 0.65) / 0.33)) : 0;
   for (let j = 0; j < fingers.length; j++) {
@@ -172,6 +175,9 @@ function gesture(m, side, t, p, time, weight) {
     else if (m.id === "war" || m.id === "beast") open += aim(beat) * 0.87;
     else if (female && s > 0) open += 0.59 * emit(beat);
     else if (m.id === "armored" && s < 0) open += 0.38 * emit(beat);
+    // Loose hook at a walk. Curl as the elbow drives, before the
+    // punching hand tenses or the supporting hand takes the guard.
+    open += relax * (0.32 - 0.195 * run + 0.057 * swing - 0.024 * order);
     open = lerp(open, tight ? 0 : -0.67, close);
     open = lerp(open, female ? 0.42 : 0.08, block);
     open = lerp(open, 0.43, hit);
@@ -505,6 +511,7 @@ function rollToes(m, side, free) {
 export function titanDetail(m, t, p, fall) {
   if (!m.sides[0].fingers.length && !m.sides[0].claws) return;
   for (const side of m.sides) {
+    if (m.profile.legAtlas) fitLeg(side, (m.profile.joints[10] - m.profile.legAtlas[1]) * m.scale);
     if (side.ball) rollToes(m, side, fall || p.rise);
     if (side.olecranon) armVolume(side, m.scale, m.profile);
     if (side.deltoid) {
