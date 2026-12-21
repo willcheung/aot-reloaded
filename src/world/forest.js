@@ -4,6 +4,7 @@ import { V, random, smooth, tau } from "../shared.mjs";
 import { course, glade } from "./woodland.mjs";
 import { textures } from "../render/assets.js";
 import { beacons } from "../render/beacons.js";
+import { foregroundClearance } from "../render/lens.js";
 const { sin, cos, max } = Math;
 
 // Repeat each painted quadrant independently. A mirrored border keeps
@@ -25,9 +26,13 @@ const light = `
   float openSky = smoothstep(-.21,.43,ripple(shadePoint*.53)+.31*ripple(shadePoint*3.74));
   outgoingLight *= mix(vec3(.48,.61,.69), vec3(1.45,1.34,.92),openSky);
 `;
-function natural(surface) {
+function natural(surface, sight) {
   const m = new T.MeshStandardMaterial({ map: textures.woodland, vertexColors: true, roughness: 0.96 });
-  m.customProgramCacheKey = () => "elderwood-" + surface;
+  // The flared roots can cross the lens even with clear collision
+  // cylinders. Keep Hunt windups visible without removing the shadow.
+  if (sight) foregroundClearance(m, sight);
+  const clear = sight && m.onBeforeCompile;
+  m.customProgramCacheKey = () => "elderwood-" + surface + (sight ? "-hunt" : "");
   const paint = {
     bark: `
       vec3 timber=tile(vMapUv,vec2(0.,.5));
@@ -51,6 +56,7 @@ function natural(surface) {
     `,
   }[surface];
   m.onBeforeCompile = (shader) => {
+    clear?.(shader);
     shader.vertexShader =
       "varying vec3 place;\n" +
       shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n place=position;");
@@ -124,7 +130,7 @@ function floorMesh(root, { ground, routeDistance }) {
   soil.mount(root, natural("trail"), false);
 }
 
-function forest(root, layout) {
+function forest(root, layout, sight) {
   floorMesh(root, layout);
   const bark = batch(),
     leaf = batch(),
@@ -241,7 +247,7 @@ function forest(root, layout) {
     }
   }
   scatterForest(layout, { trunk, branch, boulder, bough });
-  bark.mount(root, natural("bark"));
+  bark.mount(root, natural("bark", sight));
   rocks.mount(root, natural("crag"));
   const foliage = new T.MeshLambertMaterial({
     map: textures.foliage,
@@ -265,8 +271,8 @@ function forest(root, layout) {
   return time;
 }
 
-export function buildForest(root, dusk, hunt = false) {
-  const age = forest(root, hunt ? glade : course);
+export function buildForest(root, dusk, hunt = false, sight) {
+  const age = forest(root, hunt ? glade : course, hunt ? sight : null);
   const markers = hunt ? null : beacons(root);
   const rnd = random(7042);
   const g = new T.BufferGeometry(),

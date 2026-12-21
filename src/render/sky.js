@@ -111,7 +111,7 @@ export function makeWorld(scene) {
     if (id >= 2 && !stages[id]) {
       const root = new T.Group();
       scene.add(root);
-      stages[id] = buildForest(root, dusk, id === 3);
+      stages[id] = buildForest(root, dusk, id === 3, sight);
     }
     if (!stages[id]) {
       const root = new T.Group();
