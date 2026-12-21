@@ -27,7 +27,10 @@ function set(b, x, y = 0, z = 0) {
 }
 export function titanPose(m, t, p = {}) {
   const { hips, spine, chest, neck, head } = m.bones;
+  // Standalone actors receive elapsed time without a simulation clock.
+  // Supply the same phase to the limbs, foot solver and skin each frame.
   const { walk = 0, phase = t * 2.6, wind = 0, smash = 0, hit = 0, aim = 0, turn = 0, show = 0 } = p;
+  if (walk && p.phase === undefined) p = { ...p, phase };
   if (show && stances[m.id]) {
     stances[m.id](m, t, aim);
     articulateArms(m);

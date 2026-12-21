@@ -6,8 +6,20 @@ import { throwingDigits } from "./boulder.mjs";
 import { openingGrip } from "./ivory.mjs";
 import { fingerShapes } from "./digits.mjs";
 import { restAxes, toePivot } from "./anatomy.mjs";
-export function rig(id, slot = 0, detail = false) {
-  const p = cast[id].normal ? streetTitan(id, slot) : cast[id],
+// Keep contact targets, collision volumes and painted landmarks in
+// atlas space. Only the bound surface uses the lower anatomical pivots.
+export function figureRig(id, slot = 0) {
+  const p = cast[id];
+  if (!p.legPivots) return rig(id, slot, true);
+  return rig(id, slot, true, {
+    ...p,
+    legAtlas: p.joints.slice(9),
+    joints: [...p.joints.slice(0, 9), ...p.legPivots],
+  });
+}
+
+export function rig(id, slot = 0, detail = false, profile = cast[id]) {
+  const p = profile.normal ? streetTitan(id, slot) : profile,
     { top, bottom, head: H } = p;
   const [chin, neck, shoulder, rib, waist, hip, seat, elbow, wrist, knee, ankle] = p.joints;
   const [U, A, E, L, F, Q, D, G] = p.arm,

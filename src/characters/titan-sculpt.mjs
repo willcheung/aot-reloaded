@@ -93,14 +93,14 @@ export function sculptLeg(rig, side, y, u, c, skin, out) {
   out.shape =
     1 +
     strength *
-      (0.072 * lateral +
-        0.079 * medial +
-        front * (0.075 * kneeCap + 0.067 * shin - 0.034 * tendon) +
+      (0.061 * lateral +
+        0.064 * medial +
+        front * (0.075 * kneeCap + 0.067 * shin - 0.012 * tendon) +
         back * (0.091 * ham + 0.071 * calf - 0.085 * hollow + 0.068 * arch));
   out.shade =
     1 +
     strength *
-      (front * (0.064 * kneeCap + 0.092 * shin - 0.138 * tendon) +
+      (front * (0.064 * kneeCap + 0.092 * shin - 0.092 * tendon) +
         back * (0.062 * ham - 0.182 * hollow + 0.082 * calf));
   const cap = Math.abs(y - knee) / (p.leg[3] * 1.31);
   if (cap < 1 && c > -0.49) {

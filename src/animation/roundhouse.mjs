@@ -165,9 +165,10 @@ const sweep = motionTrack({
     [-0.555, 0],
     [-0.29, 0.806],
     [-0.086, 1],
-    [0.72, 1],
-    [0.889, 0.29],
-    [0.986, 0],
+    [0.658, 1],
+    [0.718, 0.88],
+    [0.805, 0.317],
+    [0.914, 0],
     [1, 0],
   ],
   yaw: [
@@ -179,8 +180,8 @@ const sweep = motionTrack({
     [0.226, 0.598],
     [0.314, 0.274],
     [0.38, 0],
-    [0.505, -0.432],
-    [0.599, -0.507],
+    [0.494, -0.456],
+    [0.574, -0.528],
     [0.757, -0.067],
     [0.91, 0.185],
     [1, 0.15],
@@ -192,9 +193,9 @@ const sweep = motionTrack({
     [-0.056, 0.066],
     [0.15, 0.14],
     [0.38, 0],
-    [0.58, -0.104],
-    [0.688, -0.166],
-    [0.8, -0.534],
+    [0.556, -0.04],
+    [0.687, -0.08],
+    [0.812, -0.327],
     [1, -1.2],
   ],
   roll: [
@@ -215,13 +216,13 @@ const sweep = motionTrack({
     [-0.18, 2.071],
     [0.041, 2.202],
     [0.126, 2.12],
-    [0.228, 1.637],
-    [0.313, 0.755],
+    [0.23, 1.834],
+    [0.312, 0.976],
     [0.38, 0.245],
-    [0.447, 0.228],
-    [0.58, 0.942],
-    [0.718, 1.819],
-    [0.863, 1.052],
+    [0.42, 0.206],
+    [0.56, 1.104],
+    [0.683, 1.937],
+    [0.874, 1.214],
     [1, 0.75],
   ],
   aim: [
@@ -290,12 +291,17 @@ export function roundhouseLeg(m, p, t) {
   const lever = lower - pad;
   const cos = ((gap * span) ** 2 - upper * upper - lever * lever) / (2 * upper * lever);
   const flex = Math.max(0.217, Math.acos(clamp(cos, -1, 1)));
-  const bend = a.fold + (flex - 0.245) * a.reach;
   const correction = Math.atan2(lever * Math.sin(flex), upper + lever * Math.cos(flex));
   const compact = smooth((0.972 - (gap * span) / (upper + lever)) / 0.326);
   const low = smooth(-height / 0.42);
   // An ankle-height cut takes a tighter path under the raised knee.
   const cut = low * smooth((t - 0.058) / 0.172) * (1 - smooth((t - 0.23) / 0.15));
+  // The lower target needs an earlier shin extension so the instep
+  // passes under the knee before the sweep crosses the mark.
+  const bend =
+    a.fold +
+    (flex - 0.245) * a.reach -
+    0.26 * low * smooth((t - 0.125) / 0.132) * (1 - smooth((t - 0.285) / 0.095));
   const yaw = a.yaw + azimuth * a.aim + 0.204 * compact * a.reach * (1 - a.reach) - 0.353 * cut;
   const dip = smooth((t - 0.186) / 0.194) * (1 - smooth((t - 0.434) / 0.295));
   const lift = a.lift + height * lerp(a.aim, dip, low);

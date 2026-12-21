@@ -83,10 +83,31 @@ const phase = {};
 // tangent to its arc with the elbow still folded. The sign changes at
 // the live hit test, so neither fist stops short at a keyframe.
 const delivery = motionTrack({
+  release: [
+    [0, 0],
+    [0.163, 0],
+    [0.263, 0.02],
+    [0.329, 0.189],
+    [0.391, 0.794],
+    [0.435, 1],
+    [0.465, 1],
+    [0.59, 0.775],
+    [0.811, 0.084],
+    [1, 0],
+  ],
+  coil: [
+    [0, 0],
+    [0.134, 0.412],
+    [0.288, 1],
+    [0.362, 0.934],
+    [0.495, 0],
+    [0.724, 0.28],
+    [1, 0],
+  ],
   arc: [
     [0, 0],
     [0.16, 0.042],
-    [0.288, 0.126],
+    [0.327, 0.14],
     [0.43, 0],
     [0.584, -0.166],
     [0.744, -0.069],
@@ -95,7 +116,7 @@ const delivery = motionTrack({
   thrust: [
     [0, 0],
     [0.193, -0.09],
-    [0.326, -0.071],
+    [0.345, -0.086],
     [0.43, 0],
     [0.51, 0.029],
     [0.817, -0.056],
@@ -331,7 +352,7 @@ function guard(m, p, weight, frames, strike, pressure) {
     const length = (fore.position.length() + wrist.position.length()) * root.scale.y;
     const firing = link === 2 ? s < 0 : s > 0;
     const box = closeCombat(m, p);
-    const draw = firing && !p.kick ? wind * (box ? (link === 1 ? 0.2 : 0.64) : 1) : 0;
+    const draw = firing && !p.kick ? (box ? strike.coil * (link === 1 ? 0.37 : 0.69) : wind) : 0;
     const cover = firing ? block : Math.max(block, (p.kick ? 0.95 : 0.83) * hand);
     const lead = s < 0;
     const stepRock = s * Math.sin(step - 0.24) * walk;
@@ -342,7 +363,8 @@ function guard(m, p, weight, frames, strike, pressure) {
     const splay = pressure ? pressure.splay + (lead ? 0 : pressure.outside) : 0;
     const targetX = s * lerp((lead ? -0.064 : -0.089) + 0.19 * draw + splay, -0.124, cover);
     const targetY = lerp(height - 0.104 * draw - 0.062 * stepRock + lift, 0.179, cover);
-    const targetZ = lerp(distance - 0.163 * draw - 0.073 * stepRock - withdraw, 0.586, cover);
+    const retract = box && firing ? draw * (lead && id === "attack" ? 0.444 : 0.215) : 0.163 * draw;
+    const targetZ = lerp(distance - retract - 0.073 * stepRock - withdraw, 0.586, cover);
     arm.getWorldPosition(goal);
     // Sweep the arm on the kicking side backward to counter the leg.
     // Keep the glove on the standing side by the cheek.
@@ -380,21 +402,24 @@ export function clashPose(m, p, pressure) {
     { block = 0, punch = 0, contact, kick, link, run = 0, hit = 0 } = p;
   const attack = smooth(punch / 0.246) * (1 - smooth((punch - 0.62) / 0.354));
   const stance = guards[id];
-  let swingWeight = stance?.swing ?? 0.84;
-  if (link !== undefined && stance && run && p.focus) {
+  let swingWeight = run * (stance?.swing ?? 0.84);
+  if (link !== undefined && stance && p.focus && p.walk) {
     // Pump the elbows in open running. Post the guard as the gap
     // closes, before the opponent is inside punching distance.
     const gap = Math.hypot(p.focus.x - root.position.x, p.focus.z - root.position.z) / (root.scale.y * 1.8);
-    const room = smooth((gap - 0.48) / 0.38) * (p.balance?.pump ?? run);
-    swingWeight = lerp(swingWeight, 0.82, room * forwardGait(id, p));
+    const room = smooth((gap - 0.54) / 0.44) * (p.balance?.pump ?? run);
+    const travel = smooth((gap - 1.02) / 0.54) * smooth((p.walk - 0.22) / 0.76);
+    swingWeight = lerp(swingWeight, 1, Math.max(room * run, travel) * forwardGait(id, p));
   }
-  const ready =
-    link === undefined ? 0 : freeToFight(p) * (1 - swingWeight * run * (1 - attack)) * (1 - 0.39 * hit);
+  const ready = link === undefined ? 0 : freeToFight(p) * (1 - swingWeight * (1 - attack)) * (1 - 0.39 * hit);
   const weight = Math.max(block, ready);
   const strike = combination(punch, phase);
+  const fighter = closeCombat(m, p);
+  if (fighter) delivery(punch, strike);
   if (weight && styles[id]) guard(m, p, weight, (p.blockFrames ??= {}), strike, pressure);
   else p.blockFrames = null;
-  const { hand: w, wind, follow } = strike;
+  const { wind, follow } = strike;
+  const w = fighter && link !== 3 ? strike.release : strike.hand;
   const side = m.sides[link === 2 ? 0 : 1];
   if (!w || !contact || (!kick && id === "war" && side.s === 1)) {
     p.strikeFrames = null;
@@ -405,15 +430,14 @@ export function clashPose(m, p, pressure) {
   const hook = link === 3;
   const swing = hook ? 0.42 : link === 2 ? 0.2 : 0.08;
   const forward = kick ? 0.212 : 0.106;
-  const fighter = closeCombat(m, p);
   if (fighter) {
-    const { arc, thrust } = delivery(punch, action);
+    const { arc, thrust } = strike;
     const sweep = hook ? 1 : link === 2 ? 0.49 : 0.083;
     const radius = id === "armored" ? 0.85 : 1;
     offset.set(
       side.s * radius * sweep * arc,
       (hook ? 0.031 : -0.043) * wind - (hook ? 0.027 : 0.049) * follow,
-      hook ? -0.094 * wind - 0.063 * follow : thrust,
+      hook ? -0.15 * wind - 0.063 * follow : thrust,
     );
   } else {
     offset.set(

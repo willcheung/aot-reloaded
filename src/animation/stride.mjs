@@ -1,5 +1,6 @@
 import { cuttingStep, forwardGait, strideCadence } from "./titan-run.mjs";
 import { flightAngle } from "./titan-gait.mjs";
+import { brokenGround } from "./rubble-footing.mjs";
 import { stamp } from "./attack-steps.mjs";
 import { advancePounceLanding } from "./jaw-landing.mjs";
 import { V, clamp, sat, lerp, decay, deltaAngle, smooth, pi } from "../shared.mjs";
@@ -21,7 +22,7 @@ export function stepArc(sine, cosine) {
 // the arc traced by the outer foot when calculating the step rate, then
 // lead that foot on the next swing. Keep airborne and interrupted poses
 // from accumulating steps just because the torso is turning.
-export function advanceStride(e, dt, scout, target = false) {
+export function advanceStride(e, dt, scout, target = false, district) {
   const { pose, yaw, h, groundVelocity } = e;
   const vel = groundVelocity?.pending ? groundVelocity : e.vel;
   if (groundVelocity) groundVelocity.pending = false;
@@ -50,13 +51,16 @@ export function advanceStride(e, dt, scout, target = false) {
     if (pose.pursuit < 1e-5) pose.pursuit = 0;
   }
   const strideSpeed = e.id === "colossal" ? lerp(0.2, 0.092, pose.pursuit || 0) : 0.2;
+  // A starting step is shorter than the nominal stride. Keep the
+  // wider stance while the hips first move away from a standing foot.
+  const shortestStride = 0.42;
+  const runner = !e.low && !e.normal && e.id !== "beast";
   e.walk += (sat(pace / strideSpeed) - e.walk) * decay(9, dt);
   // Translation, not controller intent or turning speed, selects a run.
   // Filter the gait so an interrupted dash lands before changing stride.
   const fast = smooth((speed - 0.235) / 0.285);
   const response = decay(fast > (pose.run || 0) ? 9 : 12, dt);
   pose.run = lerp(pose.run || 0, fast, response);
-  const runner = !e.low && !e.normal && e.id !== "beast";
   const b = pose.balance;
   // A charge or knockback can carry a hunting Titan faster than a run.
   // Only open the stride on a self-powered approach. Filter its release
@@ -64,9 +68,18 @@ export function advanceStride(e, dt, scout, target = false) {
   if (runner && pose.pursuit !== undefined) {
     const free = e.attackTime || e.stun || e.guard ? 0 : fast;
     b.freeRun = lerp(b.freeRun || 0, free, response);
+    const approach =
+      pose.opening || scout?.cable || e.stun || e.attackTime || brokenGround(e.pos, h, district)
+        ? 0
+        : pose.pursuit * smooth(e.walk / shortestStride);
+    const transition = decay(6.7, dt);
+    b.approach = lerp(b.approach || 0, approach, transition);
+    // At a comfortable walk the hands hang loose. The guard comes
+    // up on a brisk advance and opens into an arm pump in pursuit.
+    b.easy = lerp(b.easy || 0, approach * (1 - smooth((pace - 0.175) / 0.021)), transition);
   }
   const cadence = e.model.profile.cadence ?? (e.low ? 14 : strideCadence);
-  const natural = (pace * cadence) / Math.max(0.42, e.walk);
+  const natural = (pace * cadence) / Math.max(shortestStride, e.walk);
   // Take another step before rotating the hip too far over the stance leg.
   const rate = Math.max(natural, Math.min(8, Math.abs(spin) * 5.8));
   const maxRate = e.low ? 10.4 : 8.6;
@@ -92,8 +105,14 @@ export function advanceStride(e, dt, scout, target = false) {
   // The foot changes direction first. Give the hips and the pumping
   // arm time to catch up, especially on an immediate reversal.
   if (!runner) return;
-  const forward = smooth(((pose.stepZ ?? 1) - 0.24) / 0.65);
+  // Fade the long step into a pivot over the same interval as the
+  // forward drive. The angular velocity can change in a single tick.
+  const across = Math.max(Math.abs(pose.stepX || 0), Math.abs(pose.arc || 0));
+  const aim = 1 - (1 - pose.run) * smooth((across - 0.086) / 0.32);
+  b.lane = e.walk < 0.07 ? aim : lerp(b.lane ?? aim, aim, decay(19, dt));
+  const forward = b.lane * smooth(((pose.stepZ ?? 1) - 0.24) / 0.65);
   b.forward = e.walk < 0.07 ? forward : lerp(b.forward ?? forward, forward, decay(13, dt));
+  b.overlap = forwardGait(e.id, pose) * (1 - pose.run);
   b.pump = lerp(b.pump || 0, smooth((pose.run - 0.55) / 0.39), decay(8.1, dt));
 }
 
@@ -130,19 +149,27 @@ function contact(state, bone, cosine, sine, release, fade = 0.88) {
   const lock = (state[bone.name] ??= { planted: false, weight: 0, anchor: new V() });
   lock.previousLift = lock.lift || 0;
   const plant = cosine <= 0;
-  if (plant && !lock.planted && !release) {
+  // Braking can put a just-released toe back inside the support
+  // interval. Keep its original anchor through that brief reversal.
+  if (plant && !lock.grounded && !release && (sine >= 0 || !lock.weight)) {
     // The previous solved joint, including the last fraction of a turn.
     // No dependency on which frames the renderer happened to draw.
     const m = lock.pad || bone.matrixWorld;
     lock.anchor.setFromMatrixPosition(m);
     lock.angle = Math.atan2(m.elements[8], m.elements[10]);
+    // The ankle is behind its flat position when a raised toe lands.
+    // Store the footprint so the heel can stay put as the sole lowers.
+    if (lock.rock) {
+      lock.anchor.x -= lock.rock * Math.sin(lock.angle);
+      lock.anchor.z -= lock.rock * Math.cos(lock.angle);
+    }
     lock.weight = 1;
   }
   if (release) lock.weight *= release;
   else if (!plant && lock.weight) {
     lock.weight = sine >= 0 ? 0 : Math.min(lock.weight, 1 - smooth(cosine / fade));
   }
-  lock.planted = plant && !release;
+  lock.grounded = lock.planted = plant && !release;
 }
 
 // Touchdown is a world-space constraint. A pivoting Titan takes the
@@ -170,8 +197,8 @@ export function strideContacts(e, dt) {
   // the hip. A long walking lock would pull it back to the old footprint.
   const fade = lerp(
     0.88,
-    0.115,
-    Math.max(forwardGait(model.id, pose) * (pose.run || 0), 0.52 * cuttingStep(model.id, pose)),
+    0.327 - 0.075 * (pose.run || 0),
+    Math.max(forwardGait(model.id, pose), 0.52 * cuttingStep(model.id, pose)),
   );
   const cosine = Math.cos(e.phase),
     sine = Math.sin(e.phase);

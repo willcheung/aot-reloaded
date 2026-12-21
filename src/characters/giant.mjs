@@ -227,7 +227,7 @@ export function advanceGiant(e, t, dt, world) {
   e.hit = Math.max(0, e.hit - dt * 2.5);
   e.stun = Math.max(0, e.stun - dt);
   e.timeout = Math.max(0, e.timeout - dt);
-  advanceStride(e, dt, world?.p, world?.e === e);
+  advanceStride(e, dt, world?.p, world?.e === e, world?.district);
   strideContacts(e, dt);
   if (e.low && e.pose.link === undefined && world?.p?.pos) trackScout(e, world.p.pos, dt);
   poseGiant(e, t, world);

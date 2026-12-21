@@ -3,6 +3,23 @@ import { nearby, topAt } from "../world/ward.mjs";
 
 const sites = new Set();
 
+// Use the wider, flat-footed approach near a broken slab. Look far
+// enough ahead that the foot is already on its wider line on landing.
+export function brokenGround({ x, z }, height, district) {
+  if (!district?.rubble?.size) return false;
+  const span = 0.42 * height;
+  nearby(x - span, z - span, x + span, z + span, sites, district);
+  for (const site of sites) {
+    if (
+      site.rubble &&
+      Math.abs(x - site.x) < span + site.w * 0.5 &&
+      Math.abs(z - site.z) < span + site.d * 0.5
+    )
+      return true;
+  }
+  return false;
+}
+
 // Round off the edge over the width of a contact pad. The foot starts
 // to rise as the outer pad touches, before its centre crosses a wall.
 function level(b, x, z, pad) {

@@ -16,7 +16,7 @@ import { talons } from "./talons.js";
 import { chain, joinGrip } from "./palm.js";
 import { fist } from "./fists.js";
 import { bareFoot } from "./feet.js";
-import { rig } from "../animation/rig.mjs";
+import { figureRig } from "../animation/rig.mjs";
 import { pointsWithIndex } from "../animation/digits.mjs";
 import { throwingHand } from "./throwing-hand.js";
 import * as T from "three";
@@ -259,7 +259,7 @@ function section(rows, y) {
 const bump = (x, y, cx, cy, w, h) => Math.exp(-(((x - cx) / w) ** 2 + ((y - cy) / h) ** 2));
 const streetGeometry = new Map();
 export function makeFigure(id, slot = 0) {
-  const skeleton = rig(id, slot, true),
+  const skeleton = figureRig(id, slot),
     p = skeleton.profile,
     rider = id === "rider",
     cat = id === "jaw",
@@ -762,6 +762,15 @@ export function makeFigure(id, slot = 0) {
         [ankle + O * 1.31, Z, 1, 1, -2],
       ];
       for (let i = 1; i < legs.length; i++) legs[i][0] = Math.max(legs[i][0], legs[i - 1][0] + 0.4);
+      // Keep every painted joint under its moving hinge. The original
+      // sheet places the ankle up the shin and shortens the femur.
+      const legV = (y) => {
+        if (!p.legAtlas || y <= hip) return y;
+        const [k, a] = p.legAtlas;
+        return y <= knee ? lerp(hip, k, (y - hip) / (knee - hip)) : lerp(k, a, (y - knee) / (ankle - knee));
+      };
+      const kneeOffset = id === "attack" ? 6 : id === "armored" ? 2 : 3;
+      const kneeTaper = id === "attack" ? 0.11 : id === "armored" ? 0.064 : 0.083;
       const paintLeg = ([y, x, w, d, z], u, c, bind = null) => {
         // The long fur flares beyond the painted calf and thigh.
         const width = ape ? 0.62 : rider ? 0.91 : 0.9;
@@ -775,12 +784,22 @@ export function makeFigure(id, slot = 0) {
         if (id === "attack" || id === "female") {
           const sweep = bump(y, s * u, hip + gap * 0.46, 0.41, gap * 0.35, 1.51);
           const inner = bump(y, s * u, hip + gap * 0.77, -0.79, gap * 0.173, 0.72);
+          // Keep the extra breadth on the sides. The muscle surface
+          // already describes the depth and taper of the quadriceps.
           const factor = id === "attack" ? 1 : 0.42;
-          w *= 1 + factor * (0.132 * sweep + 0.127 * inner);
-          d *= 1 + factor * ((0.058 - 0.015 * smooth(-c)) * sweep + 0.045 * inner);
+          w *= 1 + factor * (0.057 * sweep + 0.074 * inner);
         }
         const inside = id === "female" ? 21 : 7;
         if (y > seat && y < knee && tx * s < inside) tx = inside * s;
+        // The front of the lower thigh narrows into the patellar tendon.
+        // Center the outer condyle over the shin before adding the cap.
+        if (p.legAtlas) {
+          const joint = Math.exp(-(((y - (knee + 24)) / (0.29 * (ankle - knee))) ** 2));
+          w *= 1 - kneeTaper * joint;
+          d *= 1 - 1.34 * kneeTaper * joint;
+          x -= kneeOffset * joint;
+          z -= Math.min(5, kneeOffset) * joint;
+        }
         let vent = 4 * bump(u * s, y, 0.09, knee, 1, M * 0.86);
         let fold = 0;
         if (c < 0 && (id === "attack" || id === "female" || id === "war")) {
@@ -807,7 +826,7 @@ export function makeFigure(id, slot = 0) {
           skin,
           sh,
           tx,
-          y,
+          legV(y),
           1.35 * smooth(w / 6),
           0,
           s * x,
@@ -842,6 +861,7 @@ export function makeFigure(id, slot = 0) {
         center: Z,
         radius: O,
         ankle,
+        atlasAnkle: p.legAtlas?.[1],
         bottom,
         top,
         ape,

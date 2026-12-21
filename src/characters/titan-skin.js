@@ -20,7 +20,11 @@ export function loftTrunk(p, body, section, paint, indices, hips, bodyPoint) {
   const top = Math.round((shoulder - p.arm[1] - start) / delta);
   const collar = { opening: [], rise: [] };
   const [, , , , , hip, seat] = p.joints;
-  const split = Math.round((hip + 0.057 * (seat - hip) - start) / delta);
+  // Start the leg surface above the hip socket. A rim below the
+  // socket pins a strip of the raised thigh to the abdomen, forcing a
+  // second crest ahead of the hip crease. Keep the fur seam on Beast.
+  const rim = p.map === "beast" ? hip + 0.057 * (seat - hip) : hip - 0.52 * p.leg[1];
+  const split = Math.round((rim - start) / delta);
   let previous;
   for (let i = 0; i <= split; i++) {
     const row = section(body, start + delta * i);
@@ -243,12 +247,12 @@ export function joinHip({ p, scale, side, hips, sockets, section, legs, paint, i
       // thigh. Keeping it on the pelvis bends the femur into a bow.
       const outside = smooth((outer + 0.61) / 0.98);
       const carry = side.hamstring ? outside * smooth((t - 0.12) / 0.54) : 0;
-      const foldWeight = lerp(wrap, t, lerp(0.31, 0.685, inside));
+      const foldWeight = lerp(wrap, t, lerp(0.31, side.hamstring ? 0.92 : 0.685, inside));
       // Let the front sweep follow the femur up to the hip crease.
       // Delaying that rotation leaves a ridge halfway up a raised thigh.
       // Keep this extra rotation away from the inner adductor fold.
-      const front = side.hamstring ? smooth(c) * smooth(1 + outer / 0.6) : 0;
-      const sweep = (0.48 - 0.17 * t) * smooth((t + 0.1) / 0.49);
+      const front = side.hamstring ? smooth(c) * smooth(1 + outer / 0.56) : 0;
+      const sweep = (0.38 - 0.13 * t) * smooth((t + 0.05) / 0.55);
       const amount = lerp(foldWeight, 1, (0.62 - 0.1 * c) * carry + front * sweep);
       // Quadratic weights keep the surface tangent continuous when the
       // fold swings through its halfway angle. Let the muscle layer
@@ -270,7 +274,7 @@ export function joinHip({ p, scale, side, hips, sockets, section, legs, paint, i
       positions[k] += scale * s * radius * (flare + 0.045 * curve);
       // The inside of the loop starts lower than the crest. Space
       // every strip from its own rim vertex to the same thigh section.
-      const drop = t + 0.045 * curve * inside;
+      const drop = t + (side.hamstring ? 0.025 : 0.045) * curve * inside;
       positions[k + 1] = lerp(positions[rim[i] * 3 + 1], scale * (p.bottom - end), drop);
       const seatDepth = side.hamstring ? 0.16 - 0.19 * smooth((t - 0.16) / 0.51) : 0.142;
       positions[k + 2] -= scale * radius * curve * (seatDepth * rear + 0.023);

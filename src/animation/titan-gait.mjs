@@ -1,14 +1,9 @@
 import { clamp, lerp, smooth, tau } from "../shared.mjs";
 import { motionTrack } from "./tracks.mjs";
-import { flightLead, forwardGait, recoverHeel } from "./titan-run.mjs";
+import { flightAngle, forwardGait, recoverHeel, walkStep } from "./titan-run.mjs";
 import { streetStep } from "./street-stride.mjs";
 
-// Contact is measured in a continuous stride clock. A walking sole is
-// loaded for half the cycle. A runner lets go earlier and has a brief
-// unsupported interval before landing on the other foot.
-export function flightAngle(p) {
-  return flightLead * (p.run || 0);
-}
+export { flightAngle };
 
 // Phase 0 is the middle of the passing step. After the toe pushes off,
 // fold the heel up behind the hips. The knee drives through first, then
@@ -104,30 +99,32 @@ export function footLane(m, p, open = forwardGait(m.id, p)) {
   const gap = p.focus ? Math.hypot(p.focus.x - origin.x, p.focus.z - origin.z) / (m.root.scale.y * 1.8) : 2;
   const room = smooth((gap - 1.04) / 0.58);
   const space = smooth((gap - 0.56) / 0.58);
-  const runLane = open * (run * (0.8 + 0.2 * space) + 0.91 * (1 - run) * (1 - (p.pursuit || 0)) * space);
+  const runLane = open * (run * (0.8 + 0.2 * space) + 0.91 * (1 - run) * space);
   const lane = m.id === "war" ? 0 : smooth((run - 0.24) / 0.655) * room;
   return free * Math.max(stride * lane, smooth((walk - 0.12) / 0.81) * runLane);
 }
 
-export function walkingFoot(m, p, angle, out, open = forwardGait(m.id, p)) {
-  out.pitch = out.lift = out.pullBack = 0;
+export function walkingFoot(m, p, angle, out, open = forwardGait(m.id, p), travel = 0) {
+  out.pitch = out.lift = out.pullBack = out.push = out.heel = out.air = 0;
   out.width = 1;
   if (p.normal) return streetStep(m, p, angle, out);
   const stride = approach[m.id];
   if (!stride) return;
   const advance = (p.walk || 0) * (1 - (p.run || 0));
-  const drive = (p.pursuit || 0) * advance;
-  const walk = open * (advance - drive);
-  if (!drive && !walk) return;
+  walkStep(p, angle, out, travel, open);
+  const drive = (p.pursuit || 0) * advance * (1 - open);
+  if (!drive) return;
   const { width, lift, pull, tip } = stride;
   const forward = clamp(p.stepZ ?? 1, -1, 1);
   out.width = 1 - (1 - width) * drive * Math.max(0, forward);
-  if (Math.cos(angle) <= 0) return;
-  const t = 0.5 + Math.asin(Math.sin(angle)) / Math.PI;
+  const swing = angle - tau * Math.floor(angle / tau + 0.5);
+  const edge = Math.PI * 0.5 + Math.min(0, flightAngle(p));
+  if (Math.abs(swing) >= edge) return;
+  const t = 0.5 + swing / (2 * edge);
   const { heel, trail, pitch } = passing(t, roll);
-  out.pitch = (drive * tip + 0.64 * walk) * pitch * forward;
-  out.lift = (drive * lift + 0.087 * walk) * heel;
-  out.pullBack = (drive * pull + 0.13 * walk) * trail * forward;
+  out.pitch += drive * tip * pitch * forward;
+  out.lift += drive * lift * heel;
+  out.pullBack += drive * pull * trail * forward;
 }
 
 export function runningFoot(p, phase, out, id, lane = 0, travel = 0, weight = 0) {
