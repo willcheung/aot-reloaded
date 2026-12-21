@@ -317,7 +317,8 @@ function displayMenu() {
     ent.id !== "colossal"
   ) {
     const forward = pad || touch ? "Push forward" : "Hold W";
-    $("description").textContent = `${attack} from above to dive. ${forward} as you attack to cut across.`;
+    $("description").textContent =
+      `${attack} without moving to dive. ${forward} as you attack to cut across.`;
   }
   trainingMenu(mode);
   trainingSettings(mode, prefs);

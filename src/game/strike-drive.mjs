@@ -188,7 +188,8 @@ function technique(g, pass, input, point) {
   // The longer wire can still lift a level entry when a moving neck
   // rises during the click window.
   const high = p.pos.y + 0.92 > point.y + (long ? 0 : 1.1) && p.dist > 5.6;
-  const neutral = Math.abs(input.x) < 0.35 && input.z < 0.35 && (p.contact <= 0.31 || pass.auto);
+  const neutral =
+    !p.order?.forward && Math.abs(input.x) < 0.35 && input.z < 0.35 && (p.contact <= 0.31 || pass.auto);
   const overhead =
     powered &&
     clear &&
@@ -203,7 +204,7 @@ function technique(g, pass, input, point) {
   if (overhead) style = long ? "long" : "split";
   else if (name === "dive" && (!p.zone || p.zone === 5)) style = "head";
   else if (name === "sweep") {
-    const roll = point.y - e.pos.y < 4.7 || Math.abs(input.x) > 0.35;
+    const roll = p.order?.side || point.y - e.pos.y < 4.7 || Math.abs(input.x) > 0.35;
     style = roll && clear && p.dist > 4.2 ? "roll" : "wrap";
   }
   return { name, style, overhead, clear, combo };

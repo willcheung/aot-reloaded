@@ -117,7 +117,18 @@ function attackInput(g, input) {
     const shot = !wired && !p.cable && (returning ? { titan: e } : hookShot(g, input));
     const unit = wired ? e : shot?.titan;
     if (unit?.hp) {
-      p.order = { unit, until: g.total + 3.6, high: !wired || p.dist >= 20, motion: 0 };
+      // Remember the requested cut, never the movement input. The player
+      // can let go immediately and still steer or brake the actual reel.
+      const forward = input.cutForward ?? input.z > 0.35;
+      const side = input.cutSide ?? Math.abs(input.x) > 0.35;
+      p.order = {
+        unit,
+        until: g.total + 3.6,
+        motion: 0,
+        forward,
+        side,
+        high: !forward && !side && (!wired || p.dist >= 20),
+      };
       if (!wired) {
         input.hookStart = true;
         input.attackShot = shot;

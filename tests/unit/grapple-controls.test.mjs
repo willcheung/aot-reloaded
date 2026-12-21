@@ -120,7 +120,12 @@ test("A roof dive stays available while the player reads the cue and the nape cl
       [true, false, "Strike"],
       [false, true, "X"],
     ])
-      assert.deepEqual(strikeCue(g, touch, pad), { key, title: "", phase: "approach" });
+      assert.deepEqual(strikeCue(g, touch, pad), {
+        key,
+        title: "",
+        phase: "approach",
+        ...(!touch && !pad ? { combo: "W", held: false } : {}),
+      });
     g.step(1 / hz, { strike: true });
     assert.equal(strikeCue(g, false, false), null);
     assert.ok(p.order?.high);
@@ -131,6 +136,48 @@ test("A roof dive stays available while the player reads the cue and the nape cl
     for (let i = 0; i < 2 * hz; i++) g.step(1 / hz);
     assert.equal(g.hits, 1);
     assert.equal(e.hp, e.maxHp - 0.5);
+  }
+});
+
+test("A quick direction and click keeps the cut after key-up without forcing steering", () => {
+  for (const [part, x, z, combo, style] of [
+    [0, 0, 1, "W", "cross"],
+    [1, -1, 0, "A/D", "roll"],
+    [1, 1, 0, "A/D", "roll"],
+  ]) {
+    for (const released of [false, true]) {
+      const g = Run.play({ start: 1, intro: true });
+      for (let i = 0; i < 42; i++) g.step(1 / 60, { part: i === 3 ? part : 0 });
+      assert.equal(strikeCue(g, false, false).combo, combo);
+      assert.equal(strikeCue(g, false, false, { x, z }).held, true);
+      const input = released ? { cutForward: !!z, cutSide: !!x } : { x, z };
+      g.step(1 / 60, { strike: true, ...input });
+      assert.equal(strikeCue(g, false, false), null);
+      let draw;
+      for (let i = 0; i < 240 && !g.hits && !g.partHits; i++) {
+        g.step(1 / 60);
+        draw ??= g.p.pass;
+      }
+      assert.equal(draw?.drive.style, style);
+      assert.equal(g.hits + g.partHits, 1);
+    }
+  }
+});
+
+test("No directional suggestion without a suitable target and room for a reel", () => {
+  const g = Run.play({ start: 1, intro: true });
+  for (let i = 0; i < 30; i++) g.step(1 / 60);
+  const { p } = g;
+  for (const change of [
+    { zone: 5 },
+    { zone: 3 },
+    { gas: 0 },
+    { cable: "titan" },
+    { dist: 5 },
+    { zone: 1, dist: 6 },
+    { plunge: true },
+  ]) {
+    assert.equal(strikeCue({ ...g, p: { ...p, ...change } }, false, false).combo, undefined);
   }
 });
 

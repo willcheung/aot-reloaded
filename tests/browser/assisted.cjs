@@ -346,8 +346,8 @@ async function clickDive(browser) {
     await click("#start");
     await frame(42);
     const cue = page.locator("#cue");
-    assert.equal(await cue.locator("kbd").textContent(), "Click");
-    assert.equal((await cue.textContent()).trim(), "Click");
+    assert.deepEqual(await cue.locator("kbd").allTextContents(), ["W", "Click"]);
+    assert.equal((await cue.textContent()).trim(), "W + Click");
     await page.mouse.down();
     await frame(2);
     assert.ok(await cue.isHidden(), "hide the prompt on acceptance");
@@ -364,6 +364,44 @@ async function clickDive(browser) {
     await pressMouse(page);
     await frame(72);
     assert.match(await page.textContent("#toast"), /guard broken/i);
+  } finally {
+    await done();
+  }
+}
+
+async function directionalClick(browser, key) {
+  const { page, click, frame, done } = await play(browser);
+  try {
+    await click("#hunt");
+    await click("#faces button:nth-child(2)");
+    await click("#start");
+    await frame(16);
+    const leg = key !== "w";
+    if (leg) {
+      await page.mouse.wheel(0, 120);
+      await page.waitForFunction(
+        () => (window.advance(), document.querySelector("#partLabel").textContent === "Left leg"),
+        null,
+        { polling: 20, timeout: 1800 },
+      );
+    }
+    await frame(12);
+    const cue = page.locator("#cue");
+    const chord = leg ? "A/D + Click" : "W + Click";
+    assert.equal(await cue.textContent(), chord);
+    await page.keyboard.down(key);
+    await frame(3);
+    assert.ok(await page.isVisible("#cue.held-key"));
+    assert.equal(await cue.textContent(), chord);
+    await pressMouse(page);
+    await page.keyboard.up(key);
+    await frame(2);
+    assert.ok(await cue.isHidden());
+    await frame(60);
+    assert.ok(await cue.isHidden());
+    await frame(90);
+    if (leg) assert.match(await page.textContent("#toast"), /left leg.*1 more hit/i);
+    else assert.equal(await page.locator("#segments .half").count(), 1);
   } finally {
     await done();
   }
@@ -482,6 +520,7 @@ async function recast(browser) {
   try {
     await grappleControls(browser);
     await clickDive(browser);
+    for (const key of ["w", "a", "d"]) await directionalClick(browser, key);
     await autoCut(browser);
     await point(browser);
     await focusRing(browser, false);

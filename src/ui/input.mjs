@@ -191,6 +191,11 @@ export function controller({
     // must not turn a landing slide into an unintended powered climb.
     const down = !getGame()?.you && held.has("KeyS");
     const action = e.button === 2 ? (down ? "dive" : "jump") : e.button === 1 ? "pin" : "strike";
+    // A short chord can be completely released before the next game frame.
+    if (action === "strike" && !getGame()?.you) {
+      pressed.cutForward = held.has("KeyW") && !down;
+      pressed.cutSide = held.has("KeyA") !== held.has("KeyD");
+    }
     hold("mouse" + e.button, action);
   });
   window.addEventListener("mouseup", (e) => release("mouse" + e.button));

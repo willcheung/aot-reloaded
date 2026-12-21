@@ -660,7 +660,10 @@ export function HUD() {
         const part = defense === "hand" ? "Guarding arm" : "Weak leg";
         if (hints && !g.practice && attackable) {
           technique = strikeCue(g, touch, pad);
-          if (technique) technique.title = part;
+          if (technique) {
+            technique.combo = "";
+            technique.title = part;
+          }
         } else
           cue =
             !hints || p.cable === "titan"
@@ -727,7 +730,7 @@ export function HUD() {
             if (!g.hits) cue = g.forest ? "Aim at a trunk" : "Aim at a roof or wall";
           } else if (attackable) {
             if (g.practice) cue = "Hold " + trigger;
-            else if (!(input.z < -0.4)) technique = strikeCue(g, touch, pad);
+            else if (!(input.z < -0.4)) technique = strikeCue(g, touch, pad, input);
           } else if (first) cue = "Aim at a Titan or anchor";
         }
       }
