@@ -103,7 +103,8 @@ export function roundhouseBody(m, t, height, distance, draw) {
   // tell. Settle on the standing leg before the pelvis opens.
   // Stay tall over the chamber for head-height targets. Opening too
   // early drags the upper back sideways while the foot is still rising.
-  const delay = 0.106 * smooth((height - 0.82) / 0.141);
+  const highMark = smooth((height - 0.82) / 0.141);
+  const delay = 0.106 * highMark;
   const open = smooth((t + 0.195 - delay) / 0.288);
   if (open < 1) {
     const sit = smooth((t + 0.92) / 0.71) * (1 - open);
@@ -112,7 +113,12 @@ export function roundhouseBody(m, t, height, distance, draw) {
     hips.position.x -= 0.076 * sit;
     hips.position.y -= 0.05 * coil + 0.044 * sit + 0.029 * turn;
     hips.rotation.y += 0.112 * coil + 0.16 * turn;
-    spine.rotation.x += 0.034 * coil + 0.136 * turn;
+    // A steep high kick needs room between the ribs and the raised
+    // thigh. Unfold out of the forward lean near the top of the
+    // chamber. Keep reaching forward for a more distant target.
+    const slope = (height - 0.57) / Math.max(0.1, distance);
+    const lift = highMark * smooth((slope - 0.72) / 0.13) * smooth((t + 0.24) / 0.2);
+    spine.rotation.x += 0.034 * coil + 0.136 * turn * (1 - lift);
     spine.rotation.y += 0.155 * coil;
     spine.rotation.z += 0.132 * sit;
     chest.rotation.x += 0.035 * coil;

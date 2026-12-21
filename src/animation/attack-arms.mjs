@@ -159,9 +159,9 @@ export function counterArms(m, p) {
     let back = 0;
     if (m.id === "female" && s > 0) {
       back = highKickSwing(m, p) * smooth((time - 0.042) / 0.355) * (1 - smooth((time - 0.386) / 0.252));
-      offset.x -= 0.394 * back;
-      offset.y += 0.249 * back;
-      offset.z -= 0.483 * back;
+      offset.x -= 0.287 * back;
+      offset.y += 0.205 * back;
+      offset.z -= 0.412 * back;
     }
     offset.applyQuaternion(root.quaternion);
     goal.addScaledVector(offset, length);
