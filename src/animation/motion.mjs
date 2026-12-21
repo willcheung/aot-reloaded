@@ -1,4 +1,4 @@
-import { combo, grabAndGuard, running } from "./imported-motion.mjs";
+import { combo, grabAndGuard, running, throwing } from "./imported-motion.mjs";
 import { coilIntercept, reachIntercept } from "./intercept.mjs";
 import { signature, steerPounce, watchScout } from "./titan-specials.mjs";
 import { braceGuard, braceArm } from "./nape-cover.mjs";
@@ -240,6 +240,7 @@ export function titanPose(m, t, p = {}) {
   travelPose(m, p, free);
   const pressure = clashBody(m, p, t);
   combo(m, p);
+  throwing(m, p);
   grabAndGuard(m, p);
   transferWeight(m, p);
   signature(m, p);

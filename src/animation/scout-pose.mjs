@@ -1,4 +1,4 @@
-import { landing, airborne } from "./imported-motion.mjs";
+import { landing, airborne, sliding } from "./imported-motion.mjs";
 import { bufferWall, skirtWall, slidePoseAtWall, tracePitch } from "./scout-facade.mjs";
 import { wallPose, touchWall, plantWall } from "./scout-wall.mjs";
 import { stepDown, leaveSurface } from "./scout-step.mjs";
@@ -435,6 +435,7 @@ export function scoutPose(m, t, p = {}) {
   footwork(m, p, yaw);
   const slide = max(f?.brake || 0, f?.skid ?? p.slide ?? 0);
   if (slide > 0.001) slidePose(m, p, slide * (1 - action), yaw);
+  sliding(m, p, action);
   conformFeet(m, p, action);
   // A full rotation belongs to the whole body. Blending it like a
   // second stance would reverse its direction halfway through the

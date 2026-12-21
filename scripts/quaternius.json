@@ -131,5 +131,32 @@
     "map": {
       "spine": "spine_03"
     }
+  },
+  "drop": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Slide_Start",
+    "reference": "first",
+    "frames": 32,
+    "map": {
+      "chest": "spine_03"
+    }
+  },
+  "coast": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Slide_Loop",
+    "reference": "first",
+    "frames": 48,
+    "map": {
+      "chest": "spine_03"
+    }
+  },
+  "throw": {
+    "file": "UAL2_Standard.glb",
+    "clip": "OverhandThrow",
+    "reference": "first",
+    "frames": 60,
+    "map": {
+      "chest": "spine_03"
+    }
   }
 }

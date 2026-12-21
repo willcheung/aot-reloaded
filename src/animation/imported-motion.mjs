@@ -14,11 +14,41 @@ const climb = rotationLayer(bank.climb);
 const recoil = rotationLayer(bank.stagger);
 const stand = rotationLayer(bank.stand);
 const guard = rotationLayer(bank.guard);
+const drop = rotationLayer(bank.drop);
+const coast = rotationLayer(bank.coast);
+const pitch = rotationLayer(bank.throw);
+const basis = new Quaternion(),
+  correction = new Quaternion();
+
+// Let the shoulder sockets move with the ribs, but keep both swords on
+// their authored paths. The grips and cables are solved later.
+function keepBladeAngles(m) {
+  correction.copy(m.bones.chest.quaternion).invert().multiply(basis);
+  for (const { arm } of m.sides) arm.quaternion.premultiply(correction);
+}
+
+export function sliding(m, p, action) {
+  const f = p.flightState;
+  // The boots start braking before touchdown. The same skid weight
+  // trails off for a few frames after a jump, dash or hook out.
+  if (!f?.skid || !f.slideAge || p.stun || p.pass) return;
+  const t = f.slideAge,
+    weight = f.skid * (1 - smooth(action / 0.46)),
+    flip = f.slideSide < 0;
+  basis.copy(m.bones.chest.quaternion);
+  drop(m, t / 0.48, weight * 0.26, flip);
+  coast(m, (Math.max(0, t - 0.38) % bank.coast.duration) / bank.coast.duration, weight * 0.85, flip);
+  keepBladeAngles(m);
+  m.bones.neck.rotation.x += weight * 0.16 * smooth(t / 0.25);
+}
 
 export function landing(m, p, action) {
-  if (!p.land || !p.ground || p.stun || p.flightState?.skim) return;
-  const t = p.land / p.impactDuration;
-  const k = smooth(t / 0.22) * (1 - smooth((t - 0.53) / 0.47)) * (1 - smooth(action / 0.32));
+  // Follow the boot release if a dash or a roof edge interrupts the crouch.
+  const f = p.flightState;
+  if (!f?.unplant || f.skim || p.stun || f.landing >= p.impactDuration) return;
+  const t = f.landing / p.impactDuration;
+  const k =
+    smooth(f.unplant) * smooth(t / 0.22) * (1 - smooth((t - 0.53) / 0.47)) * (1 - smooth(action / 0.32));
   land(m, t, k * 0.28);
   m.bones.neck.rotation.x -= k * 0.18;
 }
@@ -91,18 +121,54 @@ export function riseChest(m, u, side) {
 
 const reach = rotationLayer(bank.reach);
 const brace = rotationLayer(bank.brace);
+// The quick gaits load late. Give the heavier ones more time to gather.
+// Keep the chin closer to the mark on the taller, upright silhouettes.
+const grabs = {
+  Pout: { load: 0.35, turn: 0.28, chin: 0.21 },
+  Sway: { load: 0.4, turn: 0.24, chin: 0.19 },
+  Howl: { load: 0.32, turn: 0.3, chin: 0.22 },
+  Prance: { load: 0.48, turn: 0.22, chin: 0.18 },
+  Drift: { load: 0.39, turn: 0.26, chin: 0.2 },
+  Trudge: { load: 0.28, turn: 0.32, chin: 0.24 },
+  Waddle: { load: 0.31, turn: 0.29, chin: 0.21 },
+  Scuttle: { load: 0.5, turn: 0.24, chin: 0.16 },
+  Bank: { load: 0.42, turn: 0.23, chin: 0.17 },
+  attack: { load: 0.45, turn: 0.21, chin: 0.15 },
+};
+const cover = {
+  armored: { turn: 0.38, chin: 0.08 },
+  attack: { turn: 0.32, chin: 0.07 },
+  female: { turn: 0.26, chin: 0.055 },
+};
 
 export function grabAndGuard(m, p) {
-  if (p.rise || p.hit || p.tuck) return;
-  if (p.normal && m.profile.face === 0 && p.wind && !p.rakeReleased) {
+  if (p.rise || p.tuck) return;
+  const grab = grabs[p.normal ? m.profile.gait : m.id];
+  if (grab && !p.hit && p.wind && !p.rakeReleased) {
     // Only the first rake preparation. Release the pose before contact.
-    const k = smooth(p.wind / 0.35) * (1 - smooth(((p.smash || 0) - 0.01) / 0.22));
-    reach(m, 0.26 * p.wind, 0.28 * k);
-    m.bones.neck.rotation.x += 0.21 * k * smooth((p.wind - 0.32) / 0.68);
+    const k = smooth(p.wind / grab.load) * (1 - smooth(((p.smash || 0) - 0.01) / 0.22));
+    reach(m, 0.26 * p.wind, grab.turn * k);
+    m.bones.neck.rotation.x += grab.chin * k * smooth((p.wind - 0.32) / 0.68);
   }
-  if (m.id === "armored" && p.block && !p.punch) {
-    // Sample the shoulder turn while the game's guard solves both hands.
-    brace(m, 0.25 * p.block, p.block * 0.38, true);
-    m.bones.neck.rotation.x -= 0.08 * p.block;
+  const guard = cover[m.id];
+  if (guard && p.block) {
+    // A blocked hit recoils on top of the raised guard. Unwind with the
+    // hands when lowering it or punching out of cover.
+    const k = p.block * (1 - smooth((p.punch || 0) / 0.28));
+    brace(m, 0.25 * p.block, guard.turn * k, true);
+    m.bones.neck.rotation.x -= guard.chin * k;
+  }
+}
+
+export function throwing(m, p) {
+  if (m.id !== "beast" || !p.wind || p.rise) return;
+  // Load after pickup. Leave the entire release to the stone solver.
+  const t = p.smash || 0;
+  if (t < 0.3) {
+    const k = smooth((p.wind - 0.42) / 0.54) * (1 - smooth((t - 0.025) / 0.275));
+    pitch(m, 0.2 * smooth((p.wind - 0.32) / 0.68), 0.28 * k, true);
+  } else if (t > 0.66) {
+    const u = (t - 0.66) / 0.34;
+    pitch(m, 0.6 + 0.4 * u, 0.13 * smooth(u / 0.5) * (1 - smooth((u - 0.65) / 0.35)), true);
   }
 }
