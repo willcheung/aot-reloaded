@@ -50,6 +50,6 @@ The [recipe](../../scripts/quaternius.json) extracts sixteen unique clips. The N
 | Normal pursuit | Zombie_Walk_Fwd_Loop follows the existing stride in the first Normal slot. |
 | Street Titans and Attack grab | Zombie_Scratch loads the chest at a different rate for each gait after the first 32% of the windup. The turn ends by 23% of the sweep, before the first possible contact. |
 | Armored, Attack and Female guard | Sword_Block turns the shoulder under the chin. The turn survives a blocked hit and fades before a counter connects. The game positions both gloves. |
-| Beast throw | OverhandThrow loads the torso after pickup. The stone solver has the full release window from 30% through 66% of the throw. The shoulders then follow through. |
+| Beast throw | OverhandThrow loads the torso after pickup. In Clash, the turn waits until the target locks at 53% of the windup. The stone solver has the full release window from 30% through 66% of the throw. The shoulders then follow through. |
 | Titan stagger and recovery | Hit_Chest adds recoil to face cuts and heavy grounded staggers. An arm cut leads with the elbow for 70 ms before the ribs react. The second half of LayToIdle adds a shoulder turn as the hand unloads. Jaw retains four-point support. |
 | Armored, Attack and Female | Punch_Jab, Punch_Cross and Melee_Hook load the torso. Melee_Hook_Rec returns to guard. The imported turn fades out between 40% and 47% of the punch to preserve contact at 43%. |

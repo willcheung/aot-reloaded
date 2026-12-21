@@ -183,7 +183,10 @@ export function throwing(m, p) {
   // Load after pickup. Leave the entire release to the stone solver.
   const t = p.smash || 0;
   if (t < 0.3) {
-    const k = smooth((p.wind - 0.42) / 0.54) * (1 - smooth((t - 0.025) / 0.275));
+    // In Clash the rival tracks Beast's face while the throw still
+    // leads its target. Wait for the aim lock before changing that pose.
+    const start = p.link === undefined ? 0.42 : 0.53;
+    const k = smooth((p.wind - start) / (0.96 - start)) * (1 - smooth((t - 0.025) / 0.275));
     pitch(m, 0.2 * smooth((p.wind - 0.32) / 0.68), 0.28 * k, true);
   } else if (t > 0.66) {
     const u = (t - 0.66) / 0.34;
