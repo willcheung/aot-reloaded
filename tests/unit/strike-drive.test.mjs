@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Matrix4 } from "three";
+import { Line3, Matrix4, PerspectiveCamera, Quaternion } from "three";
 import { Run } from "../../src/simulation.mjs";
 import { V } from "../../src/shared.mjs";
 import { launchStyle, strikeGas } from "../../src/game/strike-drive.mjs";
@@ -10,6 +10,8 @@ import { rig } from "../../src/animation/rig.mjs";
 import { scoutPose } from "../../src/animation/scout-pose.mjs";
 import { pilotMotion } from "../../src/animation/acrobatics.mjs";
 import { propPoint } from "../../src/animation/articulation.mjs";
+import { cameraRig } from "../../src/render/camera.mjs";
+import { placeScout } from "../../src/render/scout-placement.mjs";
 
 test("A loaded finish steers around a rolling shoulder without extending blade reach", () => {
   const shoulder = new V(0, 1.5, 0);
@@ -208,6 +210,101 @@ test("A later opening rolls sideways, a wide shoulder takes both blades, a roof 
   assert.ok(releasePose(g, cut).roll);
   g.district.surface = (x, z) => (z >= 8 ? 14 : 0);
   assert.equal(releasePose(g, cut).roll, false);
+});
+
+test("A deliberate high dive folds, opens on the wire and sweeps down through one blade contact", () => {
+  const g = Run.play({ start: 1, intro: true, assisted: true });
+  const { p } = g;
+  const m = rig("rider");
+  m.root.add(m.bones.hips);
+  m.root.scale.setScalar(m.profile.height / 1.8);
+  const cam = new PerspectiveCamera(58, 16 / 9, 0.065, 800);
+  const lens = cameraRig(cam);
+  const beats = [];
+  let ready = 0,
+    previous,
+    folded = false,
+    open = false,
+    hit,
+    exit = false;
+  for (let tick = 0; tick < 490; tick++) {
+    const strike = p.ready && ready++ === 10;
+    g.step(1 / 120, { hook: tick >= 32 && (!hit || tick < hit + 11), strike, dive: strike });
+    lens.update(g);
+    const events = g.take();
+    for (const e of events) if (["draw", "propel", "slash", "hit"].includes(e.type)) beats.push(e.type);
+    const a = p.flightState.action;
+    if (!a) continue;
+    assert.ok(a.drive.overhead);
+    placeScout(m, p, g.time);
+    const at = (b) => b.getWorldPosition(new V());
+    const hips = at(m.bones.hips);
+    const head = at(m.bones.head);
+    const feet = m.sides.map((s) => at(s.foot));
+    const lead = m.sides.find((s) => s.s === a.dir);
+    const tip = propPoint(lead, new V());
+    const t = a.age - a.duration;
+    if (p.pass) {
+      for (const point of [head, hips, ...feet, ...m.sides.map((s) => propPoint(s, new V()))]) {
+        const v = point.clone().project(cam);
+        assert.ok(
+          v.z < 1 && Math.max(Math.abs(v.x), Math.abs(v.y)) < 1,
+          "lost a blade or boot during the dive",
+        );
+      }
+      if (head.y < hips.y && m.sides.every((s) => at(s.shin).distanceTo(head) < 0.55)) folded = true;
+      if (events.some((e) => e.type === "propel")) {
+        const belt = hips.clone().project(cam),
+          nape = g.e.nape.clone().project(cam);
+        assert.equal(p.cable, "titan");
+        assert.ok(folded && feet[0].distanceTo(feet[1]) > 1);
+        assert.ok(belt.x < -0.25 && nape.x > 0 && nape.y - belt.y > 0.36);
+        open = true;
+      }
+    }
+    if (Math.abs(t) < 0.064) {
+      assert.ok(head.y < hips.y);
+      if (previous != null) assert.ok(tip.y < previous + 0.012, "the blade scooped back up during contact");
+      previous = tip.y;
+    }
+    const cut = events.find((e) => e.data?.cut);
+    if (cut) {
+      hit = tick;
+      assert.equal(p.cable, "");
+      assert.ok(p.vel.y < -8 && feet.every((foot) => foot.y > hips.y));
+      const edge = new Line3(propPoint(lead, new V(), 0), tip);
+      assert.ok(edge.closestPointToPoint(cut.point, true, new V()).distanceTo(cut.point) < 0.08);
+    }
+    if (hit && t > 0.455) {
+      exit = head.y > hips.y && !p.ground;
+      break;
+    }
+  }
+  assert.ok(open && hit && exit);
+  assert.deepEqual(beats, ["draw", "propel", "slash", "hit"]);
+});
+
+test("The hips continue through a turning, sloped collar without a one-tick reversal", () => {
+  const g = Run.play({ start: 3, intro: true, assisted: true });
+  const m = rig("rider");
+  m.root.add(m.bones.hips);
+  const { p } = g;
+  let previous,
+    hit = false;
+  for (let tick = 0; tick < 430; tick++) {
+    const strike = p.ready && !p.pass;
+    g.step(1 / 120, { hook: tick >= 32, strike, dive: strike });
+    const events = g.take();
+    const a = p.flightState.action;
+    if (!a?.drive?.overhead || a.age < a.duration - 0.08) continue;
+    placeScout(m, p, g.time);
+    const q = m.bones.hips.getWorldQuaternion(new Quaternion());
+    if (previous) assert.ok(previous.angleTo(q) < 0.32, "the roll switched axes at the hit");
+    previous = q;
+    if (events.some((e) => e.data?.cut)) hit = a.slope > 0.3;
+    if (a.age > a.duration + 0.04) break;
+  }
+  assert.ok(hit);
 });
 
 test("Untethered cuts stay unpowered. Limb hits, diving and hard steering preserve the chosen line", () => {

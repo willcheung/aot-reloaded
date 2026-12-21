@@ -192,10 +192,16 @@ export function exhaust(scene) {
     if (!hero || g.you || g.down || g.swarm?.shift || g.swarm?.failure) return reset();
     const speed = p.vel.length();
     const a = p.flightState?.action;
-    const valve = a?.drive
+    let valve = a?.drive
       ? smooth((a.age - a.drive.burst + 0.025) / 0.045) *
         (1 - smooth((a.age - a.drive.burst - 0.087) / 0.195))
       : 1;
+    // Let the first part of the charge lift the harness, then give
+    // the main plume to the instant the tucked legs open down the line.
+    if (a?.drive?.overhead) {
+      const lift = smooth((a.age - 0.03) / 0.09) * (1 - smooth((a.age - 0.19) / 0.22));
+      valve = max(valve, lift * 0.68);
+    }
     const burst =
       a?.launch && a.cancel == null && (p.pass || a.exit)
         ? valve * (1 - smooth((a.age - a.duration + 0.046) / 0.213)) * (reduced ? 0.47 : 1)

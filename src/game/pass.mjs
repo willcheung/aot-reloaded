@@ -12,6 +12,12 @@ import { clearArc } from "../animation/corkscrew.mjs";
 function leave(g, pass, at, out) {
   if (pass.direct) return partExit(g, pass, at, out);
   const bank = pass.bankOut || 0;
+  // Exit across the stance. Following a spinning shoulder here would
+  // turn the descending Scout back into the Titan or the nearest roof.
+  if (pass.drive?.overhead) {
+    const across = g.e.yaw - 1.8 * pass.dir;
+    return out.set(19 * Math.sin(across), -15.3 + 14 * bank, 19 * Math.cos(across));
+  }
   // A turning shoulder is already off the foot axis. Follow its actual
   // bearing on release so the blade clears the moving upper back.
   const twist = pass.drive && pass.heading != null ? deltaAngle(g.e.yaw, pi - pass.heading) : 0;
@@ -202,6 +208,10 @@ export function strikeArc(g, pass, point, dt) {
     pass.exit = leave(g, pass, aim, new V());
     if (pass.drive) {
       pass.bend = driveBend(g, pass, aim, axis);
+      if (pass.drive.overhead) {
+        pass.approach = axis.clone().setY(0).normalize();
+        pass.guide = aim.clone();
+      }
       const close = 1 - smooth((pass.start.distanceTo(aim) - 3) / 4.4);
       pass.transfer = pass.low ? 0 : (pass.direct ? 0.25 : -1) * close * pass.dir;
     }
@@ -223,7 +233,8 @@ export function strikeArc(g, pass, point, dt) {
       .sub(pass.previous)
       .multiplyScalar(1 / dt)
       .clampLength(0, 26);
-    pass.drift.lerp(drift, decay(pass.pounce ? 19 : pass.drive ? 13 : 49, dt));
+    const rate = pass.drive?.overhead ? 125 : pass.pounce ? 19 : pass.drive ? 13 : 49;
+    pass.drift.lerp(drift, decay(rate, dt));
   }
   pass.previous = projected;
   const exit = leave(g, pass, aim, new V());
@@ -249,7 +260,8 @@ export function strikeArc(g, pass, point, dt) {
     // A long quintic inherits too much of the two end velocities and
     // doubles back in the middle. Localise each tangent to its own end.
     entry = t * u ** 6 * (1 + 6 * t) * duration;
-    leaveBy = u * t ** 5 * (1 + 5 * u) * duration;
+    const power = pass.drive.overhead ? 10 : 5;
+    leaveBy = u * t ** power * (1 + power * u) * duration;
   } else if (pass.reverse || (pass.pounce && duration > 0.21)) {
     // On a long dive the quintic would hit the speed limit halfway, then
     // have to catch up. Ease onto a longer cruise between the two ramps.
@@ -263,14 +275,23 @@ export function strikeArc(g, pass, point, dt) {
   }
   const remaining = t === 1 ? 0 : u * duration + lead;
   leaveBy += blend * Math.min(lead, remaining);
-  const horizon = pass.pounce ? 0.043 : pass.drive ? 0.052 : 0;
+  const horizon = pass.pounce ? 0.043 : pass.drive && !pass.drive.overhead ? 0.052 : 0;
   const contact = projected
     .clone()
     .addScaledVector(pass.drift, horizon ? horizon * Math.tanh(remaining / horizon) : remaining);
   // Follow the large movement of a shoulder, not each small correction
   // of the surface normal. The wrists still aim at the live skin. Close
   // any remaining tracking error progressively over the last 90 ms.
-  if (pass.drive && !pass.pounce) {
+  if (pass.drive?.overhead) {
+    // A counter can swing the neck and reverse its normal in the
+    // middle of the dive. Track the skin progressively, keeping the
+    // initial outside lane until the edge itself comes through.
+    const chase = smooth((pass.guide.distanceTo(aim) - 0.85) / 1.67);
+    pass.guide.lerp(aim, decay(1.42 + 18 * chase, dt));
+    const home = smooth(1 - remaining / 0.101);
+    contact.lerpVectors(pass.guide, contact, home);
+    axis = pass.approach;
+  } else if (pass.drive && !pass.pounce) {
     pass.plan ??= contact.clone();
     pass.plan.addScaledVector(pass.drift, dt * smooth(remaining / 0.088));
     pass.plan.lerp(contact, decay(26, dt));
@@ -291,6 +312,15 @@ export function strikeArc(g, pass, point, dt) {
   if (pass.drive) {
     const weight = (4 * t * u) ** 3;
     target.addScaledVector(pass.bend, weight);
+    if (pass.drive.overhead) {
+      // Stay outside the raised arm on the way up. Release the
+      // sideways pull before the vertical drop to accelerate through it.
+      const hold = smooth((t - 0.42) / 0.33) * clearanceEase(u / 0.38);
+      target.addScaledVector(axis, 2.63 * hold);
+      target.x -= axis.z * pass.dir * 1.68 * hold;
+      target.z += axis.x * pass.dir * 1.68 * hold;
+      target.y += 2.42 * smooth((t - 0.51) / 0.25) * clearanceEase(u / 0.286);
+    }
     // On a tight line, rounding the shoulder can cancel almost all of
     // the incoming speed. Carry the belt sideways through the apex.
     const transfer = pass.transfer * Math.sin(tau * t) * weight;
@@ -300,7 +330,7 @@ export function strikeArc(g, pass, point, dt) {
       // The reel starts alongside the ear. A direct chord to the
       // cutting plane clips the outer shoulder as the feet trail.
       // Round that shoulder before dropping to blade height.
-      const corner = smooth(t / 0.68);
+      const corner = smooth(t / 0.68) * (pass.drive.overhead ? 0.36 : 1);
       const arc = (corner * remaining ** 2) / (remaining ** 2 + 0.092 ** 2);
       const breadth = 0.82 + 1.13 * smooth(((pass.slope || 0) - 0.1) / 0.48);
       const sweep = (pass.dir * breadth * corner * remaining ** 2) / (remaining ** 2 + 0.067 ** 2);

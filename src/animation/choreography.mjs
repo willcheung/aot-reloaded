@@ -2,6 +2,7 @@ import { aerialCut } from "../game/strike-drive.mjs";
 import { motionTrack } from "./tracks.mjs";
 import { flyingCut } from "./scout-sabre.mjs";
 import { drawStrike } from "./scout-crossing.mjs";
+import { divingStrike } from "./scout-dive.mjs";
 import { committedPose } from "./scout-commit.mjs";
 import { followThrough } from "./airborne.mjs";
 import { V, lerp, smooth } from "../shared.mjs";
@@ -483,9 +484,10 @@ function divingSlash(m, f) {
   const timed = a?.diving || a?.form === "dive";
   const weight = timed ? strokeWeight(a) : 0;
   const time = timed ? a.age - a.duration : 0;
-  const draw = timed ? (1 - ramp(time, -0.131, -0.019)) * ramp(a.age, 0, 0.073) : 0;
+  const lift = a?.drive?.overhead ? 0.18 : 0;
+  const draw = timed ? (1 - ramp(time, -0.131, -0.019)) * ramp(a.age, lift, lift + 0.073) : 0;
   const gather = Math.max(draw, (f.raisedBlade || 0) * (timed ? 1 - ramp(time, -0.131, -0.019) : 1));
-  const exit = weight * pulse(time, 0.022, 0.123, 0.154, 0.326);
+  const exit = a?.drive?.overhead ? 0 : weight * pulse(time, 0.022, 0.123, 0.154, 0.326);
   const w = Math.max(gather, exit);
   if (w < 0.001) return;
   const side = timed ? a.dir : f.raisedSide;
@@ -522,7 +524,8 @@ export function choreograph(m, p, turn) {
   const out = Math.max(play(m, f.outgoing, turn, f.weight), followThrough(m, f, f.outgoing, turn));
   const action = Math.max(play(m, f.action, turn, f.weight), followThrough(m, f, f.action, turn));
   if (f.raisedBlade > 0.001 || f.action?.diving || f.action?.form === "dive") divingSlash(m, f);
-  committedPose(m, f.action, turn, action);
+  if (f.action?.drive?.overhead) divingStrike(m, f, turn, action);
+  else committedPose(m, f.action, turn, action);
   return out * (1 - action) + action;
 }
 
@@ -624,6 +627,9 @@ function traceBlade(m, p, a, d, dt, w, trailing, leadTime) {
   inverse.copy(parent).invert().multiply(arc).multiply(parent).multiply(arm.quaternion);
   // Decelerate into the limit rather than stopping the correction
   // on a single frame as the blade crosses the contact plane.
-  const correction = angle > 0.29 ? 0.29 + 0.27 * Math.tanh((angle - 0.29) / 0.27) : angle;
+  // Reaching across an inverted shoulder needs a little more rotation
+  // when the collar ducks under the wrist. Keep the arm length fixed.
+  const range = a.drive?.overhead ? 0.49 : 0.27;
+  const correction = angle > 0.29 ? 0.29 + range * Math.tanh((angle - 0.29) / range) : angle;
   arm.quaternion.slerp(inverse, (w * correction) / Math.max(1e-5, angle));
 }

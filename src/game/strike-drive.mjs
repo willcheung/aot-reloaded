@@ -109,18 +109,35 @@ export function planStrike(g, pass, input, point) {
   // The short return stays close to the cable and skips the full climb.
   const rolling = pass.low && pass.direct && e.fall?.temporary;
   const returnTime = rolling ? 0.325 + p.dist / 42 - 0.114 * smooth(e.fall.neck.v.length() / 7) : 0;
-  const duration = Math.ceil(120 * clamp(rolling ? returnTime : Math.max(minimum, travel), 0.28, 0.89)) / 120;
-  const burst = Math.min(cut.load, duration * 0.24);
+  // An explicit dive over a clear nape spends the rise of the reel
+  // on a turnover. Keep reactive drops, limbs and crowded lines short.
+  const overhead =
+    name === "dive" &&
+    input.dive &&
+    powered &&
+    clear &&
+    !pass.direct &&
+    !pass.zone &&
+    !pass.crowd &&
+    !e.low &&
+    p.dist > 5.6 &&
+    p.pos.y + 0.92 > point.y + 1.1;
+  const seconds = overhead
+    ? 1.32 + Math.min(0.21, p.dist / 60)
+    : clamp(rolling ? returnTime : Math.max(minimum, travel), 0.28, 0.89);
+  const duration = Math.ceil(120 * seconds) / 120;
+  const burst = overhead ? duration * 0.56 : Math.min(cut.load, duration * 0.24);
   const release = name === "spiral" ? burst + 0.054 : duration - Math.min(0.174, duration * 0.37);
   const size = (0.48 + 0.52 * smooth((p.dist - 2.3) / 5.1)) * (powered ? 1 : 0.57) * (rolling ? 0.66 : 1);
   pass.duration = duration;
   if (pass.low) pass.level = 0.446;
   pass.drive = {
     name,
+    overhead,
     burst,
     release,
-    bank: cut.bank * size,
-    lift: cut.lift * size,
+    bank: overhead ? 4.1 * size : cut.bank * size,
+    lift: overhead ? Math.max(6, 12 - (p.pos.y + 0.92 - point.y) * 0.48) * size : cut.lift * size,
     recovery: combo ? 0.38 : 0.46,
     rearm: combo ? 0.395 : 0.465,
   };

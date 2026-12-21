@@ -11,6 +11,7 @@ import {
   fixtureOffset,
   projectBoom,
 } from "./flight-frame.mjs";
+import { diveFrame } from "./dive-frame.mjs";
 import { finishFrame } from "./finish-frame.mjs";
 import { skimFrame } from "./skim.mjs";
 import { frameHammer } from "./duel-frame.mjs";
@@ -77,6 +78,7 @@ export function cameraRig(cam) {
   const bypass = new V();
   const skim = skimFrame();
   const finish = finishFrame();
+  const dive = diveFrame();
   const eaveSlide = spring3(4.15, 1);
   const stepUp = spring3(2.42, 1);
   let neckFrame = 0;
@@ -525,7 +527,10 @@ export function cameraRig(cam) {
     // Let the waist travel across the frame as it rounds the last metre.
     // Steering always releases the view, including in the middle of a cut.
     const show = drive && locked && !still && !p.lookHold && !holdShot && p.pass;
-    const framed = show ? smooth(act.age / 0.135) * smooth((act.duration - act.age + 0.035) / 0.22) : 0;
+    const framed =
+      show && !act.drive.overhead
+        ? smooth(act.age / 0.135) * smooth((act.duration - act.age + 0.035) / 0.22)
+        : 0;
     flank = settle(flank, framed, framed > flank ? 18 : p.lookHold ? 24 : 12, dt);
 
     let u = locked ? atan2(aim.x - anchor.x, anchor.z - aim.z) : p.view;
@@ -766,6 +771,7 @@ export function cameraRig(cam) {
         .addScaledVector(r, 2.53 * slide);
       cam.position.lerp(probe, neckFrame);
     }
+    dive.place(cam, anchor, act, show, yaw, fov, dt, still || p.lookHold || holdShot || p.handSteered);
     const passing = g.swarm
       ? passCrowd(
           g,
@@ -1178,6 +1184,7 @@ export function cameraRig(cam) {
       center.lerp(subject, 0.38).setLength(focus.distanceTo(cam.position)).add(cam.position);
       focus.lerp(center, flank * 0.98);
     }
+    dive.aim(cam, focus);
     lastAnchor.copy(anchor);
     // A trunk during a rise or a fast knockback across the line of sight
     // can split the pilot from the shoulder. Keep the scout in the portrait
@@ -1308,6 +1315,7 @@ export function cameraRig(cam) {
       bypass.setScalar(0);
       skim.reset();
       finish.reset();
+      dive.reset();
       eaveSlide.value.setScalar(0);
       eaveSlide.rate.setScalar(0);
       stepUp.value.setScalar(0);
@@ -1425,7 +1433,7 @@ export function cameraRig(cam) {
         actual.copy(g.p.pos).add(UP).sub(cam.position).applyQuaternion(cam.quaternion.clone().invert());
         // The scissor cut opens both blade tips outside the pilot's reach.
         const outstretched = g.p.pass?.wide || g.p.pass?.drive?.name === "shear";
-        const margin = guided * (outstretched ? 1.48 : 1.12);
+        const margin = guided * (outstretched ? 1.48 : 1.12 - 0.47 * dive.weight);
         const extent = max(abs(actual.y) + margin, (abs(actual.x) + margin) / cam.aspect);
         let need = (360 / pi) * atan2(extent, -0.82 * actual.z);
         if ((g.p.ready || g.p.pass?.drive) && (!g.p.free || assisting)) {

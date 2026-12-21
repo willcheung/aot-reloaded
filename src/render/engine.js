@@ -412,7 +412,14 @@ export function viewport(canvas, playSound) {
       rim.multiplyScalar(intensity);
       rim.w = film.outline ? 1 : 0;
     }
-    edge.value = inspection || you || shift ? 0 : 0.42 + 0.53 * p.air;
+    // During the turnover the rooftops can sit directly behind the
+    // boots. Keep the nape sharp and lose only the more distant tiles.
+    const drop = !still && !inspection && !you && !shift && (!p.free || p.guided) && p.pass?.drive?.overhead;
+    const focus = drop
+      ? smooth((p.pass.age - 0.09) / 0.26) * smooth((p.pass.duration - p.pass.age - 0.18) / 0.25)
+      : 0;
+    const range = focus > 0 ? (cam.position.distanceTo(e.nape) + 0.65) / Math.max(0.05, focus) : 0;
+    edge.value = inspection || you || shift ? 0 : 0.42 + 0.53 * p.air + 0.41 * focus;
     film.draw(
       scene,
       cam,
@@ -420,7 +427,7 @@ export function viewport(canvas, playSound) {
       still || you || inspection ? 0 : p.vel.length(),
       still || inspection ? flash * 0.22 : flash,
       inspection ? 0 : hurt,
-      inspection?.range,
+      inspection?.range ?? range,
       rim,
       still || inspection || you ? 0 : p.flightState?.focusLoad || 0,
     );

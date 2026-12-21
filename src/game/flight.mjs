@@ -246,7 +246,9 @@ export function strokeWeight(a) {
   // A free slash out of an inverted power dive must first bring the
   // shoulders back over the belt. Finish before the original hit tick.
   const enter = a.drive
-    ? 0.105
+    ? a.drive.overhead
+      ? 0.174
+      : 0.105
     : a.move === "strike"
       ? 0.129 + 0.013 * (a.corner || 0) + 0.02 * (a.inverted || 0)
       : a.move === "crosscut"
