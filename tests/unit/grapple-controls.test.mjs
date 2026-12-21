@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Run } from "../../src/simulation.mjs";
+import { select } from "../../src/game/swarm.mjs";
 import { strikeCue } from "../../src/ui/strike-cue.mjs";
 import { powerGas, strikeGas, powerWindow } from "../../src/game/strike-drive.mjs";
 
@@ -52,6 +53,58 @@ test("A single strike from the roof chooses a line, draws once and scores only o
       assert.deepEqual(beats, ["grapple", "draw", "propel", "slash", part < 0 ? 5 : part], why);
       assert.equal(e.hp, e.maxHp - (part ? 0 : 0.5), why);
       assert.equal(p.order, null);
+    }
+  }
+});
+
+test("All six one-click attacks land across the playable Hunt and Swarm roster", () => {
+  const routes = [
+    ["split", 0, 0, 0],
+    ["long", 0, 0, 0],
+    ["head", -1, 0, 0],
+    ["cross", 0, 0, 1],
+    ["wrap", 1, 0, 0],
+    ["roll", 1, 1, 0],
+  ];
+  for (const mode of ["hunt", "swarm"]) {
+    const street = mode === "swarm";
+    for (const start of street ? [0, 1, 2] : [0, 1, 3, 5, 6]) {
+      for (const [style, part, x, z] of routes) {
+        const far = style === "long";
+        const g = Run.play({ mode, start, forest: !street && far, intro: true });
+        if (street) {
+          // Give each moving body the same clear street. Aim through the ordinary
+          // grapple ray, with a lower reticle for the shorter runner.
+          const target = g.swarm.units[start];
+          select(g, target);
+          target.pos.set(0, 0, far ? 21 : 30);
+          target.yaw = 0;
+          for (const other of g.swarm.units) if (other !== target) other.pos.x += 35;
+        }
+        const { e, p } = g;
+        const why = e.id + " " + style;
+        // Close the longer starting gap for the short dive. Wait for the
+        // Heavy's knee to rise on a sweep or the low opening selects a roll.
+        const advance = e.id === "colossal" && style === "split";
+        const click = e.id === "bulky" && style === "wrap" ? 70 : 42;
+        let draw;
+        for (let i = 0; i < 282 && !g.hits && !g.partHits; i++) {
+          g.step(1 / 60, {
+            part: i === 4 ? part : 0,
+            jump: advance && i === 1,
+            rise: advance && i < 16,
+            dy: i === click && e.id === "slender" ? -0.15 : 0,
+            strike: i === click,
+            x: i >= click ? x : 0,
+            z: i >= click ? z : Number(advance && i < 16),
+          });
+          if (i === click) assert.equal(p.hooked, e, why);
+          if (!draw && p.pass) draw = p.pass;
+        }
+        assert.equal(draw?.drive?.style, style, why);
+        assert.equal(draw.zone, part < 0 ? 5 : part, why);
+        assert.equal(g.hits + g.partHits, 1, why);
+      }
     }
   }
 });

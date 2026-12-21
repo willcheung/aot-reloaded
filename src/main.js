@@ -275,7 +275,7 @@ function displayMenu() {
   if (inGlade())
     $("description").textContent = mode.night
       ? "Hunt seven Titans by moonlight. Use the trees for cover and finish before time runs out."
-      : ent.id === "female" && prefs.grappleAssist
+      : prefs.grappleAssist
         ? `${attack} for a long dive from the trees.`
         : "Hunt seven Titans in the forest. " + firstCut;
   if (mode.mode === "hunt" && (ent.id === "armored" || ent.id === "colossal")) {
@@ -311,18 +311,13 @@ function displayMenu() {
     !swarm &&
     !mode.forest &&
     prefs.grappleAssist &&
-    ((!touch && !pad) || ent.id === "female") &&
     !mode.night &&
     !legCombo &&
     ent.id !== "armored" &&
     ent.id !== "colossal"
   ) {
-    const tips = {
-      attack: "Click once to dive. Hold W as you click for a fast cross draw.",
-      female: `${attack} to launch a split dive from the roof.`,
-      beast: "Click once to dive. Scroll up to aim for the face and click for a headfirst draw.",
-    };
-    $("description").textContent = tips[ent.id] || firstCut;
+    const forward = pad || touch ? "Push forward" : "Hold W";
+    $("description").textContent = `${attack} from above to dive. ${forward} as you attack to cut across.`;
   }
   trainingMenu(mode);
   trainingSettings(mode, prefs);

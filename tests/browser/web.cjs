@@ -11,6 +11,9 @@ async function check(browser, base, mobile) {
     isMobile: mobile,
     hasTouch: mobile,
   });
+  await ctx.addInitScript(() => {
+    Object.defineProperty(Element.prototype, "requestPointerLock", { value: undefined });
+  });
   const page = await ctx.newPage();
   const failures = [];
   const requests = new Set();
@@ -84,8 +87,11 @@ async function check(browser, base, mobile) {
     assert.equal(await page.textContent("#selection"), "Female Titan");
     assert.match(
       await page.textContent("#description"),
-      mobile ? /Tap Strike.*split dive/ : /Click once.*split dive/,
+      mobile ? /Tap Strike.*dive.*Push forward/ : /Click once.*dive.*Hold W/,
     );
+    const tip = await page.textContent("#description");
+    await click('#faces button[aria-label="Beast Titan"]');
+    assert.equal(await page.textContent("#description"), tip);
     await click('#faces button[aria-label="Armored Titan"]');
     assert.match(
       await page.textContent("#description"),
