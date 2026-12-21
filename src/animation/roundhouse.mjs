@@ -95,9 +95,24 @@ export const supportingTurn = curve([
   [1, 0],
 ]);
 
+// Turn the belt and the loaded foot towards an off-centre mark.
+// The signed fraction stays continuous when a target crosses the
+// belly or circles behind the fighter. A low sweep stays square.
+export function kickTurn(m, contact, t) {
+  if (!contact) return 0;
+  const { position, rotation, scale } = m.root;
+  const x = contact.x - position.x;
+  const z = contact.z - position.z;
+  const height = (contact.y - position.y) / (1.8 * scale.y);
+  const side =
+    (x * Math.cos(rotation.y) - z * Math.sin(rotation.y)) / Math.max(0.22 * scale.y, Math.hypot(x, z));
+  const pivot = smooth((t + 0.22) / 0.55) * (1 - smooth((t - 0.49) / 0.34));
+  return side * (0.91 - 0.162 * side) * smooth((height - 0.12) / 0.295) * pivot;
+}
+
 // Keep the pelvis over the support leg while the kicking hip comes
 // forward. The upper back follows later. The chin stays on the mark.
-export function roundhouseBody(m, t, height, distance, draw) {
+export function roundhouseBody(m, t, height, distance, draw, contact) {
   const { hips, spine, chest, neck, head } = m.bones;
   // The shoulders remain turned toward the last mark through the
   // tell. Settle on the standing leg before the pelvis opens.
@@ -127,7 +142,6 @@ export function roundhouseBody(m, t, height, distance, draw) {
     neck.rotation.z -= 0.115 * sit;
     head.rotation.x -= 0.103 * turn;
     head.rotation.y -= 0.28 * coil;
-    if (!open) return;
   }
   const { transfer, depth, rise, pelvis, ribs, lean, load } = footwork(t, frame);
   const high = smooth((height - 0.28) / 0.53);
@@ -154,6 +168,49 @@ export function roundhouseBody(m, t, height, distance, draw) {
   head.rotation.x += open * (0.18 * lean - 0.132 * load);
   head.rotation.y -= open * (0.52 * ribs);
   head.rotation.z -= open * (0.37 * sideBend);
+  liftHip(m, t, height, distance, kickTurn(m, contact, t));
+}
+
+// Lift the striking hip around the supporting side. The shin solver
+// still aims in root space, so this shares a high kick with the pelvis
+// instead of folding the thigh into the ribs. Turn the plane of the
+// tilt as the knee rolls out of the forward chamber.
+const cant = new Quaternion(),
+  tiltAxis = new V(),
+  standingHip = new V();
+
+function liftHip(m, t, height, distance, yaw) {
+  const chamber = smooth((t + 0.47) / 0.3) * (1 - smooth((t + 0.09) / 0.29));
+  const extend = smooth((t + 0.11) / 0.43) * (1 - smooth((t - 0.49) / 0.35));
+  const hold = smooth((t + 0.4) / 0.36) * (1 - smooth((t - 0.52) / 0.34));
+  const top = smooth((height - 0.29) / 0.46);
+  const close = smooth((0.53 - distance) / 0.29);
+  const tilt = 0.185 * chamber + (0.328 + 0.347 * close) * top * extend + 0.166 * hold;
+  if (!tilt) return;
+  const { hips, spine, neck } = m.bones;
+  const turn = smooth((t + 0.23) / 0.42) * (1 - smooth((t - 0.55) / 0.3));
+  const angle = 0.625 - 0.277 * turn;
+  tiltAxis.set(-Math.sin(angle), 0, Math.cos(angle));
+  cant.setFromAxisAngle(tiltAxis, tilt);
+  const support = m.sides[0].thigh.position;
+  standingHip.copy(support).applyQuaternion(cant).sub(support).applyQuaternion(hips.quaternion);
+  hips.position.addScaledVector(standingHip, -0.9);
+  hips.quaternion.multiply(cant);
+  spine.quaternion.premultiply(cant.setFromAxisAngle(tiltAxis, -0.78 * tilt));
+  neck.quaternion.premultiply(cant.setFromAxisAngle(tiltAxis, -0.09 * tilt));
+  hips.position.z -= 0.093 * smooth((0.34 - distance) / 0.16) * top * extend;
+  if (yaw) {
+    // Circle around the braced hip. Create space to pass the shin
+    // across the centreline without rolling the kneecap inwards.
+    standingHip.copy(support).applyQuaternion(hips.quaternion);
+    hips.quaternion.premultiply(cant.setFromAxisAngle(y, yaw));
+    hips.position.add(standingHip);
+    hips.position.sub(standingHip.copy(support).applyQuaternion(hips.quaternion));
+    hips.position.z -= 0.145 * Math.min(0, yaw) ** 2;
+    // Let the pelvis lead, leaving the guard on the original line.
+    tiltAxis.copy(y).applyQuaternion(cant.copy(hips.quaternion).invert());
+    spine.quaternion.premultiply(cant.setFromAxisAngle(tiltAxis, -0.61 * yaw));
+  }
 }
 
 // Describe the femur and its hinge plane, rather than pulling an ankle
@@ -213,15 +270,15 @@ const sweep = motionTrack({
   fold: [
     [-1, 0.81],
     [-0.45, 1.37],
-    [-0.18, 2.071],
-    [0.041, 2.202],
-    [0.126, 2.12],
-    [0.23, 1.834],
-    [0.312, 0.976],
+    [-0.18, 1.921],
+    [0.041, 2.014],
+    [0.126, 1.932],
+    [0.23, 1.712],
+    [0.312, 0.935],
     [0.38, 0.245],
-    [0.42, 0.206],
+    [0.42, 0.23],
     [0.56, 1.104],
-    [0.683, 1.937],
+    [0.683, 1.846],
     [0.874, 1.214],
     [1, 0.75],
   ],

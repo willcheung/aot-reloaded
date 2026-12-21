@@ -98,9 +98,9 @@ function sweep(m, a, normal, t, low) {
   fold(arm, 0.73 * brake, 0.24, 0.13, 1.32, -0.1);
 }
 
-function kick(m, a, t, height, distance) {
+function kick(m, a, t, height, distance, contact) {
   const { draw, leg, hand, carry } = a;
-  roundhouseBody(m, t, height, distance, draw);
+  roundhouseBody(m, t, height, distance, draw, contact);
   // Duel uses the shoulder-relative guard. The scout hunt solves the
   // wrists separately in figure space to cover a low or flying target.
   fold(m.sides[0], Math.max(draw, leg, hand, carry), 0.79, 0.18, 1.72, -0.33);
@@ -465,7 +465,7 @@ export function signature(m, p) {
     case "armored":
       return charge(m, a, t, low, level);
     case "female":
-      return kick(m, a, t, p.contact ? level : 0.84, distance);
+      return kick(m, a, t, p.contact ? level : 0.84, distance, p.contact);
     case "war":
       return forge(m, a);
     case "beast":

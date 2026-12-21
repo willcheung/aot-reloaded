@@ -1,7 +1,7 @@
 import { clamp, lerp, smooth } from "../shared.mjs";
 import { stanceDepth } from "./clash-motion.mjs";
 import { motionTrack } from "./tracks.mjs";
-import { supportingTurn } from "./roundhouse.mjs";
+import { supportingTurn, kickTurn } from "./roundhouse.mjs";
 import { releaseTime } from "./titan-specials.mjs";
 
 // A long throw, a short scoop, a hammer stroke and a steam pulse each
@@ -306,7 +306,7 @@ export function attackStep(m, p, s, out) {
   }
   if (m.id === "female" && s < 0) {
     const t = releaseTime(p);
-    out.turn = supportingTurn(t);
+    out.turn = supportingTurn(t) - 0.56 * kickTurn(m, p.contact, t);
     // Lighten the heel during the two turns. The ball joint keeps
     // the toes down as the ankle circles their point of support.
     out.pitch = 0.091 * smooth((t + 0.287) / 0.527) * (1 - smooth((t - 0.632) / 0.263));

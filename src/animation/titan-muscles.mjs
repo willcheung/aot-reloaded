@@ -3,12 +3,13 @@ import { V, smooth } from "../shared.mjs";
 import { flightAngle } from "./titan-gait.mjs";
 
 const axis = new V(),
-  roll = new Quaternion();
+  roll = new Quaternion(),
+  lift = new Quaternion();
 
 // Swing and axial rotation have different ranges. A thigh can turn
 // through half a revolution on a high kick. Halving its quaternion
 // would reverse the entire hip halfway through that turn.
-function rotateHip({ s, thigh, femur, hipFold }, radius) {
+function rotateHip({ s, thigh, femur, hipFold }, radius, highKick) {
   const from = femur.axis;
   const q = thigh.quaternion;
   axis.copy(from).applyQuaternion(q);
@@ -18,10 +19,24 @@ function rotateHip({ s, thigh, femur, hipFold }, radius) {
   hipFold.position.copy(hipFold.userData.rest);
   hipFold.position.x += radius * 0.29 * s * Math.max(0, s * (axis.x - from.x));
   hipFold.position.z += radius * 0.38 * Math.max(0, axis.z - from.z);
+  // A high roundhouse closes the hip far beyond a running stride.
+  // Slide the crease along the thigh and lift it perpendicular to
+  // the femur (axis * cos - from). The inner seam stays on the
+  // pelvis and the muscle bellies keep their existing scale.
+  const cosine = from.dot(axis);
+  const fold = highKick ? smooth((0.91 - cosine) / 0.84) * smooth((cosine + 0.86) / 0.37) : 0;
+  if (fold) {
+    const travel = radius * fold;
+    const slide = 1.06 + 0.46 * Math.max(0, -cosine);
+    hipFold.position.addScaledVector(from, -1.49 * travel);
+    hipFold.position.addScaledVector(axis, (slide + 1.49 * cosine) * travel);
+    lift.setFromUnitVectors(from, axis);
+  }
   axis.lerp(from, 0.54);
   axis.x += s * 0.165 * raised;
   axis.z += 0.126 * raised;
   hipFold.quaternion.setFromUnitVectors(from, axis.normalize());
+  if (fold) hipFold.quaternion.slerp(lift, 0.52 * fold);
   const twist = q.x * from.x + q.y * from.y + q.z * from.z;
   const spin = (q.w * twist) / (0.19 + 0.85 * q.w * q.w + 0.318 * twist * twist);
   hipFold.quaternion.multiply(roll.setFromAxisAngle(from, spin));
@@ -127,7 +142,7 @@ export function flexTitan(m, t, p, fall) {
     pectoral.position.z += size * (0.068 * reach + 0.049 * expand);
     pectoral.rotation.set(-0.056 * lift, -s * 0.082 * reach, s * 0.08 * lift);
     // Rigid plates glide with the thigh without squashing into the joint.
-    rotateHip(side, profile.leg[1] * scale);
+    rotateHip(side, profile.leg[1] * scale, id === "female");
     axis.copy(tibia.axis).applyQuaternion(shin.quaternion);
     const flex = smooth((1 - axis.dot(femur.axis)) / 1.46);
     // A kneecap riding on the bisector preserves the front of a
