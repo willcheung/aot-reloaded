@@ -222,3 +222,8 @@ export const roster = [
   { id: "beast", name: "Beast", hp: 4, move: "Boulder throw", color: 0xffad70, delay: 1.45 },
   { id: "colossal", name: "Colossal", hp: 6, move: "Steam blast", color: 0xff8355, delay: 1.62 },
 ];
+
+// Keep original roster indices for giant creation and the selected opening opponent.
+const previews = import.meta.previewTitans ?? [];
+export const previewOnly = (index) => previews.includes(roster[index].id);
+export const huntOrder = [...roster.keys()].filter((index) => !previewOnly(index));

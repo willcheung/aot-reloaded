@@ -87,7 +87,7 @@ async function build(testPage = false) {
   }
   const result = await esbuild.build({
     entryPoints: ["src/main.js"],
-    // Compile the release roster into the menu. No live unlock flag.
+    // Compile the release roster into the menu and hunt rotation. No live unlock flag.
     define: { "import.meta.previewTitans": JSON.stringify(testPage ? [] : ["jaw", "war"]) },
     bundle: true,
     publicPath: web ? "/" : "",

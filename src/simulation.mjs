@@ -23,7 +23,7 @@ import { assistTarget } from "./game/targeting.mjs";
 import { makePractice, lessonContact, practiceFlight, practiceStep } from "./game/training.mjs";
 import { openHunt } from "./animation/stances.mjs";
 import { clamp } from "./shared.mjs";
-import { roster } from "./characters/blueprints.mjs";
+import { huntOrder } from "./characters/blueprints.mjs";
 import { guardNape, stopCut, sweepTime } from "./game/nape.mjs";
 import { pilot, fly } from "./game/scout.mjs";
 import { knockDown, followFall } from "./game/knockdown.mjs";
@@ -199,7 +199,8 @@ export class Run {
       let i = (this.defeated + 3) % locations.length;
       [x, z] = locations[i];
     }
-    let index = (this.start + this.defeated) % roster.length;
+    const first = Math.max(0, huntOrder.indexOf(this.start));
+    const index = huntOrder[(first + this.defeated) % huntOrder.length];
     this.e = giant(index, x, z, Math.atan2(p.pos.x - x, p.pos.z - z));
     this.e.hunt = true;
     if (this.night) {
@@ -472,12 +473,12 @@ export class Run {
         if (this.next) {
           this.next -= q;
           if (this.next <= 0) {
-            const lastInWave = this.swarm ? !this.swarm.alive : this.defeated === roster.length;
+            const lastInWave = this.swarm ? !this.swarm.alive : this.defeated === huntOrder.length;
             if (lastInWave && pendingLanding(this)) this.next = 0.05;
             else if (this.swarm) {
               finishTransfer(this);
               if (this.swarm.interlude) break;
-            } else if (this.practice || this.defeated === roster.length) this.end("won");
+            } else if (this.practice || lastInWave) this.end("won");
             else this.spawn();
           }
         }
