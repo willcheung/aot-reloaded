@@ -247,8 +247,8 @@ function displayMenu() {
         ? "Tap Forge to draw your own creation or choose one of four forms. Use Skill to cast it."
         : "Press R to draw your own creation, or 1–4 to choose a form. Use Space to cast it.",
   };
-  // Lead with the entire first pass. The same two actions work for
-  // every Titan and neither requires a special or a change of target.
+  // Describe one press for an assisted approach. The linked guard
+  // and leg lessons also teach the timing of a manual reel.
   const pad = inputs?.usingPad();
   const grapple = pad ? "RT" : touch ? "Hook" : "Space";
   const strike = pad ? "press X" : touch ? "tap Strike" : "click";
@@ -279,14 +279,15 @@ function displayMenu() {
         ? `${attack} for a long dive from the trees.`
         : "Hunt seven Titans in the forest. " + firstCut;
   if (mode.mode === "hunt" && (ent.id === "armored" || ent.id === "colossal")) {
+    const manual = guardBreak && ent.id === "armored" && !mode.forest && !mode.night;
+    const start = manual ? `Hold ${grapple} and ${strike} on each blue cue.` : `${attack} for each cut.`;
     $("description").textContent = !prefs.grappleAssist
       ? "Turn on Grapple assist in Pause to hook a Titan. Your hook currently catches scenery only."
       : !mode.forest && !mode.night && ent.id === "colossal"
         ? `${attack} for a long dive. Cut the guard, then the weak leg.`
-        : firstCut +
-          (mode.forest
-            ? " Topple this Titan before the final nape cut."
-            : " Target the guarding arm, then the weak leg.");
+        : mode.forest
+          ? firstCut + " Topple this Titan before the final nape cut."
+          : start + " Your Scout targets the guarding arm, then the weak leg.";
   }
   if (legCombo && mode.mode === "hunt" && ent.id === "attack" && !mode.forest && !mode.night) {
     $("description").textContent = prefs.grappleAssist
@@ -310,8 +311,7 @@ function displayMenu() {
     !swarm &&
     !mode.forest &&
     prefs.grappleAssist &&
-    !touch &&
-    !pad &&
+    ((!touch && !pad) || ent.id === "female") &&
     !mode.night &&
     !legCombo &&
     ent.id !== "armored" &&
@@ -319,7 +319,7 @@ function displayMenu() {
   ) {
     const tips = {
       attack: "Click once to dive. Hold W as you click for a fast cross draw.",
-      female: "Click once to launch a split dive from the roof.",
+      female: `${attack} to launch a split dive from the roof.`,
       beast: "Click once to dive. Scroll up to aim for the face and click for a headfirst draw.",
     };
     $("description").textContent = tips[ent.id] || firstCut;
