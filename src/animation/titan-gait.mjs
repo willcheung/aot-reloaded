@@ -1,12 +1,13 @@
 import { clamp, lerp, smooth, tau } from "../shared.mjs";
 import { motionTrack } from "./tracks.mjs";
+import { flightLead, forwardGait, recoverHeel } from "./titan-run.mjs";
 import { streetStep } from "./street-stride.mjs";
 
 // Contact is measured in a continuous stride clock. A walking sole is
 // loaded for half the cycle. A runner lets go earlier and has a brief
 // unsupported interval before landing on the other foot.
 export function flightAngle(p) {
-  return 0.42 * (p.run || 0);
+  return flightLead * (p.run || 0);
 }
 
 // Phase 0 is the middle of the passing step. After the toe pushes off,
@@ -88,9 +89,9 @@ const approach = {
 // The painted atlas has a wide symmetrical stance. Use the distance
 // between the hip sockets for a travelling step. Keep that wider base
 // for lateral movement, blocking and stops.
-export function footLane(m, p) {
+export function footLane(m, p, open = forwardGait(m.id, p)) {
   const { walk = 0, stepZ = 1, run = 0, wind = 0 } = p;
-  if (!approach[m.id] || m.id === "war" || p.normal) return 0;
+  if (!approach[m.id] || p.normal) return 0;
   const stride = smooth((walk - 0.12) / 0.81) * smooth((stepZ - 0.32) / 0.61);
   // The armored charge stays low and wide through shoulder contact.
   // Resume the narrower running stride when the drive leg comes back.
@@ -102,29 +103,34 @@ export function footLane(m, p) {
   const origin = m.root.position;
   const gap = p.focus ? Math.hypot(p.focus.x - origin.x, p.focus.z - origin.z) / (m.root.scale.y * 1.8) : 2;
   const room = smooth((gap - 1.04) / 0.58);
-  return stride * free * smooth((run - 0.24) / 0.655) * room;
+  const space = smooth((gap - 0.56) / 0.58);
+  const runLane = open * (run * (0.8 + 0.2 * space) + 0.91 * (1 - run) * (1 - (p.pursuit || 0)) * space);
+  const lane = m.id === "war" ? 0 : smooth((run - 0.24) / 0.655) * room;
+  return free * Math.max(stride * lane, smooth((walk - 0.12) / 0.81) * runLane);
 }
 
-export function walkingFoot(m, p, angle, out) {
+export function walkingFoot(m, p, angle, out, open = forwardGait(m.id, p)) {
   out.pitch = out.lift = out.pullBack = 0;
   out.width = 1;
   if (p.normal) return streetStep(m, p, angle, out);
   const stride = approach[m.id];
-  if (!stride || !p.pursuit) return;
-  const drive = p.pursuit * (p.walk || 0) * (1 - (p.run || 0));
-  if (!drive) return;
+  if (!stride) return;
+  const advance = (p.walk || 0) * (1 - (p.run || 0));
+  const drive = (p.pursuit || 0) * advance;
+  const walk = open * (advance - drive);
+  if (!drive && !walk) return;
   const { width, lift, pull, tip } = stride;
   const forward = clamp(p.stepZ ?? 1, -1, 1);
   out.width = 1 - (1 - width) * drive * Math.max(0, forward);
   if (Math.cos(angle) <= 0) return;
   const t = 0.5 + Math.asin(Math.sin(angle)) / Math.PI;
   const { heel, trail, pitch } = passing(t, roll);
-  out.pitch = drive * tip * pitch * forward;
-  out.lift = drive * lift * heel;
-  out.pullBack = drive * pull * trail * forward;
+  out.pitch = (drive * tip + 0.64 * walk) * pitch * forward;
+  out.lift = (drive * lift + 0.087 * walk) * heel;
+  out.pullBack = (drive * pull + 0.13 * walk) * trail * forward;
 }
 
-export function runningFoot(p, phase, out, id, lane = 0) {
+export function runningFoot(p, phase, out, id, lane = 0, travel = 0, weight = 0) {
   const run = p.run || 0;
   out.lift = out.pitch = out.pullBack = out.roll = 0;
   if (run <= 0) return;
@@ -136,7 +142,7 @@ export function runningFoot(p, phase, out, id, lane = 0) {
   // single frame of full knee lock at the end of the push.
   const push = angle + edge;
   out.roll = lane * run * 0.236 * smooth((push + 0.263) / 0.523) * (1 - smooth((push - 0.26) / 0.657));
-  if (Math.abs(angle) >= edge) return;
+  if (weight === 1 || Math.abs(angle) >= edge) return recoverHeel(id, p, out, edge, angle, travel, weight);
   const f = (angle / edge + 1) * 0.5;
   const { heel, trail, pitch } = recoverFoot(f, swing);
   const strength = run * p.walk;
@@ -156,6 +162,7 @@ export function runningFoot(p, phase, out, id, lane = 0) {
     out.pullBack *= 1 - flight * (id === "armored" ? 0.159 : 0.287);
     out.pitch *= 1 - flight * 0.109;
   }
+  recoverHeel(id, p, out, edge, angle, travel, weight);
 }
 
 // Let the pelvis settle *after* the sole arrives. The opposite shoulder

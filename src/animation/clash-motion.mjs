@@ -1,6 +1,7 @@
 import { V, lerp, smooth } from "../shared.mjs";
 import { reachArc } from "./limbs.mjs";
 import { motionTrack } from "./tracks.mjs";
+import { forwardGait } from "./titan-run.mjs";
 import { boxingGuard } from "./boxing.mjs";
 
 const goal = new V(),
@@ -379,7 +380,14 @@ export function clashPose(m, p, pressure) {
     { block = 0, punch = 0, contact, kick, link, run = 0, hit = 0 } = p;
   const attack = smooth(punch / 0.246) * (1 - smooth((punch - 0.62) / 0.354));
   const stance = guards[id];
-  const swingWeight = stance?.swing ?? 0.84;
+  let swingWeight = stance?.swing ?? 0.84;
+  if (link !== undefined && stance && run && p.focus) {
+    // Pump the elbows in open running. Post the guard as the gap
+    // closes, before the opponent is inside punching distance.
+    const gap = Math.hypot(p.focus.x - root.position.x, p.focus.z - root.position.z) / (root.scale.y * 1.8);
+    const room = smooth((gap - 0.48) / 0.38) * (p.balance?.pump ?? run);
+    swingWeight = lerp(swingWeight, 0.82, room * forwardGait(id, p));
+  }
   const ready =
     link === undefined ? 0 : freeToFight(p) * (1 - swingWeight * run * (1 - attack)) * (1 - 0.39 * hit);
   const weight = Math.max(block, ready);

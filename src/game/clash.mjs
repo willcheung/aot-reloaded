@@ -236,6 +236,14 @@ function drive(g, a, b, input, dt) {
   const power = you ? 0.72 : fierce ? 0.74 : 1;
   const reachDist = reach(a, b),
     speed = fast ? 14 : a.id === "colossal" ? 7.4 : 11;
+  // Shorten the last stride into guard before either fighter can
+  // connect. A special can force the same brace at longer range.
+  const space = (d - max(reachDist, reach(b, a))) / a.h;
+  const brace = smooth(b.wind / 0.44) * (1 - smooth((b.smash - 0.54) / 0.46));
+  // The long haft sweeps past both guards. Give it more space
+  // than a bare fist before bringing the forearms forward.
+  const armed = a.id === "war" || b.id === "war";
+  a.pose.openStride = (armed ? smooth((space - 0.04) / 0.31) : smooth((space + 0.075) / 0.25)) * (1 - brace);
   a.brace = false;
   for (let k of ["recover", "dodge", "sprint", "special", "invuln", "buffer", "bufferSpecial", "chain"])
     a[k] = max(0, a[k] - dt);
@@ -305,7 +313,7 @@ function drive(g, a, b, input, dt) {
   a.knock.multiplyScalar(Math.exp(-knockDrag * dt));
   a.stamina = min(100, a.stamina + (a.brace ? 0 : a.attackTime || a.light ? 5 : 16) * dt);
 }
-function present(g, a, dt) {
+function present(g, a, dt, x, z) {
   if (!a.hp) return;
   if (horizontal(a.pos, new V()) > 54) {
     let y = a.pos.y;
@@ -313,6 +321,23 @@ function present(g, a, dt) {
     a.pos.setLength(54);
     a.pos.y = y;
   }
+  // Measure the part of the approach that survives body separation
+  // or the edge of the ring. Allow a brief plant while trading blows.
+  const other = a === g.you ? g.e : g.you;
+  const speedSq = a.vel.x ** 2 + a.vel.z ** 2;
+  const free = !(a.light || a.attackTime || a.stun || other.light || other.attackTime);
+  if (dt > 0 && free && !a.low && a.id !== "beast" && speedSq > 0.01) {
+    const along = ((a.pos.x - x) * a.vel.x + (a.pos.z - z) * a.vel.z) / (dt * speedSq);
+    const held = along >= 0 && along < 0.65 ? (a.heldStride || 0) + dt : 0;
+    a.heldStride = held;
+    if (held > 0.16) {
+      const v = (a.groundVelocity ??= {});
+      const progress = lerp(1, max(0, along), smooth((held - 0.16) / 0.13));
+      v.x = a.vel.x * progress;
+      v.z = a.vel.z * progress;
+      v.pending = true;
+    }
+  } else a.heldStride = 0;
   a.pose.punch = a.light;
   a.pose.link = a.link;
   a.pose.groundBodies = g.falls;
@@ -327,6 +352,10 @@ export function duel(g, input, dt) {
     b = g.e;
   contact(a, b, dt);
   contact(b, a, dt);
+  const ax = a.pos.x,
+    az = a.pos.z,
+    bx = b.pos.x,
+    bz = b.pos.z;
   drive(g, a, b, input, dt);
   drive(g, b, a, null, dt);
   // A crouched head leads the hips by almost a third of body height.
@@ -357,8 +386,8 @@ export function duel(g, input, dt) {
     a.pos.addScaledVector(axis, (margin - distance) * portion);
     b.pos.addScaledVector(axis, (distance - margin) * (1 - portion));
   }
-  present(g, a, dt);
-  present(g, b, dt);
+  present(g, a, dt, ax, az);
+  present(g, b, dt, bx, bz);
   checkFighters(a, b, dt);
   finishSpecial(g, a, b);
   finishSpecial(g, b, a);

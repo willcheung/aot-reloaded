@@ -1,5 +1,6 @@
 import { stanceDepth } from "./clash-motion.mjs";
 import { attackStep } from "./attack-steps.mjs";
+import { cuttingStep, forwardGait, strideCadence } from "./titan-run.mjs";
 import { footLane, runningFoot, walkingFoot } from "./titan-gait.mjs";
 import { roundhouseLeg } from "./roundhouse.mjs";
 import { releaseTime } from "./titan-specials.mjs";
@@ -299,19 +300,25 @@ const step = {};
 function plant(m, p) {
   const { root } = m,
     { phase = 0, walk = 0, stepX = 0, stepZ = 1, arc = 0 } = p;
-  const lane = footLane(m, p);
+  const open = forwardGait(m.id, p);
+  const lane = footLane(m, p, open);
+  const cut = cuttingStep(m.id, p);
+  const narrow = Math.max(lane, 0.44 * cut);
+  // A runner drops into a lower defensive stance when changing lanes
+  // or retreating, keeping some knee flexion over the outside foot.
+  m.bones.hips.position.y -= cut * 0.026;
   // The body unfolds from the crouch over two loaded feet. Blending
   // the ankle lock here lets the steep shin drive the toes underground.
   for (const { s, thigh, shin, foot } of m.sides) {
     const rest = foot.userData.ref;
     const phaseStep = phase + (s === 1 ? 0 : pi);
     const swing = Math.max(0, Math.cos(phaseStep));
-    const travel = stepArc(Math.sin(phaseStep), swing) * (1.8 / (m.profile?.cadence ?? 10.1)) * walk;
-    walkingFoot(m, p, phaseStep, passing);
+    const travel = stepArc(Math.sin(phaseStep), swing) * (1.8 / (m.profile?.cadence ?? strideCadence)) * walk;
+    walkingFoot(m, p, phaseStep, passing, open);
     const stance = rest.x * (m.profile?.stance ?? 1) * passing.width;
     const hip = thigh.userData.ref.x;
     const track = hip * (m.id === "armored" || m.id === "colossal" ? 1.21 : 1.04);
-    const x = stance + (track - stance) * lane + travel * stepX * 0.608;
+    const x = stance + (track - stance) * narrow + travel * stepX * 0.608;
     const z = s * stanceDepth(m, p) * (1 - walk) + travel * (stepZ - (arc * rest.x) / 1.8);
     // The rear heel lifts first, the ankle swings past the knee, then
     // the heel leads down. Keep both ends of the motion tangent to the
@@ -319,8 +326,13 @@ function plant(m, p) {
     const sweep = Math.sin(phaseStep);
     const free = walk * swing * swing;
     const recoil = heelLift(p, s);
-    runningFoot(p, phaseStep, running, m.id, lane);
-    const walking = free * (1 - (p.run || 0)) * (1 - (p.pursuit || 0));
+    runningFoot(p, phaseStep, running, m.id, lane, travel, open);
+    // Let the inside ankle pass close to the floor on a lateral cut.
+    // A full rear tuck here would lift the knee into the guard.
+    running.lift *= 1 - 0.54 * cut;
+    running.pitch *= 1 - 0.39 * cut;
+    running.pullBack *= 1 - 0.68 * cut;
+    const walking = free * (1 - (p.run || 0)) * (1 - (p.pursuit || 0)) * (1 - open);
     attackStep(m, p, s, step);
     const mobile = 1 - step.stamp;
     const push = running.roll * mobile;
@@ -600,7 +612,7 @@ export function solvePose(m, p) {
     // for balance as the hips carry the roundhouse through.
     for (let { s, arm, fore, hand } of m.sides) {
       const raised = s === -1;
-      const weight = 1;
+      const weight = 1 - forwardGait(id, p) * (p.run || 0);
       posedPoint(
         root,
         s * (raised ? 0.119 : 0.158),

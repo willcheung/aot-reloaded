@@ -97,8 +97,7 @@ export function flexTitan(m, t, p, fall) {
     pectoral.position.y += size * (0.108 * lift + 0.042 * expand);
     pectoral.position.z += size * (0.068 * reach + 0.049 * expand);
     pectoral.rotation.set(-0.056 * lift, -s * 0.082 * reach, s * 0.08 * lift);
-    // A flexed, loaded knee shortens the front of the thigh. Rigid
-    // plates glide with it but do not squash into the exposed joint.
+    // Rigid plates glide with the thigh without squashing into the joint.
     rotateHip(side, profile.leg[1] * scale);
     axis.copy(tibia.axis).applyQuaternion(shin.quaternion);
     const flex = smooth((1 - axis.dot(femur.axis)) / 1.46);
@@ -106,6 +105,18 @@ export function flexTitan(m, t, p, fall) {
     // folded knee without inheriting the lower leg's axial twist.
     axis.add(tibia.axis).normalize();
     side.patella.quaternion.setFromUnitVectors(tibia.axis, axis);
+    if (side.hamstring) {
+      // Knee flexion shortens the hamstrings. A forward thigh pulls
+      // them long again as the shin unfolds ahead of touchdown.
+      axis.copy(femur.axis).applyQuaternion(side.thigh.quaternion);
+      const forward = axis.z - femur.axis.z;
+      const shortening = (flex - 0.73 * forward) * mobility * alive;
+      const width = 1 + 0.047 * shortening;
+      const muscle = side.hamstring;
+      muscle.position.copy(muscle.userData.rest);
+      muscle.position.z -= profile.leg[1] * scale * 0.038 * shortening;
+      if (!plated) muscle.scale.set(width, 1 / (width * width), width);
+    }
     const amount = flex * mobility;
     quad.position.copy(quad.userData.rest);
     quad.position.y += profile.leg[1] * scale * 0.12 * amount;

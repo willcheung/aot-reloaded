@@ -4,7 +4,8 @@ import { braceGuard, braceArm } from "./nape-cover.mjs";
 import { counterArms } from "./attack-arms.mjs";
 import { titanDetail } from "./titan-detail.mjs";
 import { supportJaw } from "./paw-support.mjs";
-import { travelPose } from "./titan-gait.mjs";
+import { runBody } from "./titan-run.mjs";
+import { flightAngle, travelPose } from "./titan-gait.mjs";
 import { transferWeight } from "./drive.mjs";
 import { follow } from "./limbs.mjs";
 import { articulateArms, setElbow, setKnees } from "./anatomy.mjs";
@@ -228,6 +229,7 @@ export function titanPose(m, t, p = {}) {
   }
   travelPose(m, p, free);
   const pressure = clashBody(m, p, t);
+  runBody(m, p, pi * 0.5 + flightAngle(p), free);
   transferWeight(m, p);
   signature(m, p);
   if (p.intercept) coilIntercept(m, p.intercept);

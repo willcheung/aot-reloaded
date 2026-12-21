@@ -63,6 +63,17 @@ export function titanHinges({ id, bones, sides, profile, addDetail }) {
       side.upperTwist = hinge("upperTwist" + s, bones.chest, s * arm[0], shoulder, 0);
       side.pectoral = hinge("pectoral" + s, bones.chest, x, y, 0);
       side.scapula = hinge("scapula" + s, bones.chest, x, y, 0);
+      if (id !== "beast") {
+        // The posterior muscle belly spans both joints. Its ends
+        // taper into the ordinary thigh weights before the tendons.
+        side.hamstring = hinge(
+          "hamstring" + s,
+          thigh,
+          s * (profile.leg[0] + profile.leg[2]) * 0.5,
+          (hip + knee) * 0.5,
+          -0.46 * profile.leg[1],
+        );
+      }
       side.quad = hinge(
         "quad" + s,
         thigh,
