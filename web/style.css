@@ -1073,6 +1073,12 @@ h1 {
   border-radius: 0.24em;
   margin: 0 0.6em 0.14em 0;
 }
+#hud #cue.technique.solo kbd {
+  margin-right: 0;
+}
+#cue.technique.solo strong {
+  display: none;
+}
 #cue.technique.mouse kbd::before {
   content: "";
   width: 0.62em;
@@ -1085,16 +1091,6 @@ h1 {
   font: 1em/1.2 Title;
   letter-spacing: 0.085em;
   vertical-align: middle;
-}
-#cue.technique.queued kbd {
-  font: bold 1.1em/1 system-ui;
-  padding: 0;
-  color: #92faff;
-  box-shadow: none;
-  background: transparent;
-}
-#cue.technique.queued {
-  color: #b0faff;
 }
 #cue.technique.on {
   background: linear-gradient(90deg, transparent, #9df7ff 12%, #cafff9 88%, transparent);
@@ -1119,12 +1115,6 @@ h1 {
   height: 3px;
   transform: scaleX(var(--power));
   background: #147b89;
-}
-#cue.technique.cut {
-  background: linear-gradient(90deg, transparent, #101b24a8 20%, #101b24a8 80%, transparent);
-}
-#cue.technique.cut strong {
-  color: #fff;
 }
 #cue.hot {
   color: #ffd096;

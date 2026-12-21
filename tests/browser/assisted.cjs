@@ -248,7 +248,7 @@ async function practice(browser, device) {
   const receipts = [];
   for (let i = 0; i < 7; i++) {
     assert.ok(await until("#cue.on:not([hidden])"), device + " contact " + i);
-    if (i === 2) assert.match(await page.textContent("#cue"), /diving slash/i);
+    if (i === 2) assert.doesNotMatch(await page.textContent("#cue"), /diving slash/i);
     const before = Number(await page.textContent("#score"));
     const power = await page.isVisible("#cue.on[data-power]");
     await press(false, power);
@@ -347,14 +347,15 @@ async function clickDive(browser) {
     await frame(42);
     const cue = page.locator("#cue");
     assert.equal(await cue.locator("kbd").textContent(), "Click");
-    assert.equal(await cue.locator("strong").textContent(), "Dive");
+    assert.equal((await cue.textContent()).trim(), "Click");
     await page.mouse.down();
     await frame(2);
+    assert.ok(await cue.isHidden(), "hide the prompt on acceptance");
     await look(page, 2, 0);
     await frame(42);
-    assert.equal(await cue.locator("kbd").textContent(), "✓");
+    assert.ok(await cue.isHidden());
     await frame(53);
-    assert.match(await cue.textContent(), /Split dive/);
+    assert.ok(await cue.isHidden());
     assert.equal((await status()).score, 0);
     await frame(121);
     await page.mouse.up();
@@ -380,12 +381,11 @@ async function autoCut(browser) {
   assert.equal(await cue.locator("kbd").textContent(), "Click");
   await page.keyboard.down("Shift");
   await frame(20);
-  assert.equal(await cue.locator("kbd").textContent(), "✓");
+  assert.ok(await cue.isHidden());
   assert.ok(await waitCue("2× damage", 90, 1000 / 60));
   assert.ok(await page.isVisible("#cue.on"));
   await frame(31);
-  assert.ok(await page.isVisible("#cue.cut"));
-  assert.match(await cue.textContent(), /Split dive/i);
+  assert.ok(await cue.isHidden());
   assert.equal((await status()).score, 0);
   await frame(86);
   assert.equal(await page.locator("#segments .half").count(), 1);

@@ -62,14 +62,19 @@ test("A roof dive stays available while the player reads the cue and the nape cl
     const { p, e } = g;
     for (let i = 0; i < Math.round(hz * 2.42); i++) g.step(1 / hz);
     assert.ok(p.ground && p.dist > 15 && p.dist < 20);
-    assert.equal(strikeCue(g, false, false).title, "Dive");
-    assert.equal(strikeCue(g, true, false).title, "Air cut");
-    assert.equal(strikeCue(g, false, true, { z: 1 }).title, "Cross draw");
+    for (const [touch, pad, key] of [
+      [false, false, "Click"],
+      [true, false, "Strike"],
+      [false, true, "X"],
+    ])
+      assert.deepEqual(strikeCue(g, touch, pad), { key, title: "", phase: "approach" });
     g.step(1 / hz, { strike: true });
+    assert.equal(strikeCue(g, false, false), null);
     assert.ok(p.order?.high);
     for (let i = 0; !p.pass && i < 2 * hz; i++) g.step(1 / hz);
     assert.ok(p.pass?.drive.high && p.dist > 16 && p.pos.y > e.nape.y + 10);
     assert.equal(p.pass.drive.style, "split");
+    assert.equal(strikeCue(g, false, false), null);
     for (let i = 0; i < 2 * hz; i++) g.step(1 / hz);
     assert.equal(g.hits, 1);
     assert.equal(e.hp, e.maxHp - 0.5);

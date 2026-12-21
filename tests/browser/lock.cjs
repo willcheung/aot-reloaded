@@ -190,7 +190,7 @@ async function test(browser) {
   // The manual click can open a high dive. Keep pointer capture through
   // the long draw and check the half bar only after the blade arrives.
   await frame(4, 50);
-  assert.match(await p.textContent("#cue"), /Split dive/);
+  assert.ok(await p.isHidden("#cue"));
   await frame(24, 50);
   await captured(p, true);
   assert.equal((await status()).score, 0, "the draw cannot deal damage");
@@ -209,7 +209,7 @@ async function test(browser) {
     // Let the finishing stroke resolve before looking for another
     // opening. Holding Space through a kill must leave the next target free.
     await frame(9, 50);
-    if ((await p.textContent("#cue")).includes("Finish")) await frame(6, 50);
+    if ((await p.locator("#segments .live").count()) === 1) await frame(6, 50);
     await captured(p, true);
   }
   await frame(55, 50);

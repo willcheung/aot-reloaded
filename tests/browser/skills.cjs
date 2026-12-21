@@ -366,7 +366,7 @@ async function firstCut(browser, mode) {
     assert.match(await page.textContent("#description"), /click once/i);
     await click("#start");
     await frame(52);
-    assert.match((await status()).cue, /Click Dive/i);
+    assert.equal((await status()).cue, "Click");
     await key.down("Space");
     await frame(3);
     assert.equal(await page.locator("#cue kbd").textContent(), "Click");

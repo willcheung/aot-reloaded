@@ -643,8 +643,8 @@ export function HUD() {
       );
       mark(g, cam, needle, p.ready && !keepDodge, hints, defense);
       const attackable = shot === "titan" || returnTarget(g);
-      if (p.pass || counter || armed || warnDodge) {
-        if (hints && p.pass && !counter && !armed && !warnDodge) technique = strikeCue(g, touch, pad);
+      if (p.pass || p.order || counter || armed || warnDodge) {
+        // Keep the reticle clear from the accepted press through the cut.
       } else if (!p.zone && e.guard?.riposte && !e.guard.done && !p.stun && !p.ready && hints) {
         cue = touch || pad ? "Steer to the arm" : "Backhand  ·  A or D to target arm";
         color = "hot";
@@ -659,7 +659,8 @@ export function HUD() {
       ) {
         const part = defense === "hand" ? "Guarding arm" : "Weak leg";
         if (hints && !g.practice && attackable) {
-          technique = { ...strikeCue(g, touch, pad), title: part };
+          technique = strikeCue(g, touch, pad);
+          if (technique) technique.title = part;
         } else
           cue =
             !hints || p.cable === "titan"
@@ -673,12 +674,15 @@ export function HUD() {
             : moves[p.queue.index].name + "  ·  Reeling in";
       } else if (p.ready) {
         color = "on";
-        const strike = p.divingSlash ? "Diving slash" : p.zone ? parts[p.zone] : "Strike";
+        const strike = p.zone ? parts[p.zone] : "Strike";
         cue =
           (touch ? "Strike" : pad ? "X" : "Click") +
           (touch && strike === "Strike" ? "" : "  ·  " + strike) +
           (p.precision || p.aligned ? "  ✦" : "");
-        if (p.technique && hints) technique = strikeCue(g, touch, pad);
+        if (p.technique && hints) {
+          cue = "";
+          technique = strikeCue(g, touch, pad);
+        }
       } else if (!p.gas) {
         cue = "Out of gas";
         color = "hot";
@@ -723,7 +727,7 @@ export function HUD() {
             if (!g.hits) cue = g.forest ? "Aim at a trunk" : "Aim at a roof or wall";
           } else if (attackable) {
             if (g.practice) cue = "Hold " + trigger;
-            else if (!(input.z < -0.4)) technique = strikeCue(g, touch, pad, input);
+            else if (!(input.z < -0.4)) technique = strikeCue(g, touch, pad);
           } else if (first) cue = "Aim at a Titan or anchor";
         }
       }

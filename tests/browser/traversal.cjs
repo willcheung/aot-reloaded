@@ -328,8 +328,8 @@ async function swingHold(browser, device, roof) {
   await frame(22);
   await hold(false, true);
   await frame(19);
-  const prompt = roof ? /feet first/i : /✓.*split dive/i;
-  assert.match(await page.innerText("#cue"), prompt, device);
+  if (roof) assert.match(await page.innerText("#cue"), /feet first/i, device);
+  else assert.ok(await page.isHidden("#cue"), device);
   await hold(false, false);
   await frame(3);
   if (roof) assert.ok(await page.isHidden("#cue"), "releasing the brake hides the roof cue");
