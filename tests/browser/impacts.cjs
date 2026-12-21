@@ -129,14 +129,14 @@ async function check(browser, width, height, touch) {
     let target = await opening();
     if (/arm/i.test(target)) {
       await key.press("j");
-      await frame(7, 50);
+      await frame(14, 50);
       assert.match(await p.textContent("#toast"), /Guard broken/);
       assert.equal(await p.locator("#segments .live").count(), 1);
       target = await opening();
     }
     assert.equal(target, "Nape");
     await key.press("j");
-    await frame(7, 50);
+    await frame(15, 50);
     assert.equal(await p.locator("#segments .live").count(), 0);
     await key.up("Space");
     await frame(17, 50);

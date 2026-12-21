@@ -241,7 +241,12 @@ async function practice(browser, device) {
     if (i === 2) assert.match(await page.textContent("#cue"), /diving slash/i);
     const before = Number(await page.textContent("#score"));
     await press(false);
-    await frame(23);
+    // The toast belongs to physical contact. A long line still has
+    // both blades in flight at the old fixed 23-frame sample.
+    await frame(12);
+    for (let elapsed = 12; elapsed < 55 && Number(await page.textContent("#score")) === before; elapsed += 2)
+      await frame(2);
+    await frame(4);
     const info = await page.locator("#toast").evaluate((el) => {
       const r = el.getBoundingClientRect();
       return {
@@ -270,19 +275,39 @@ async function practice(browser, device) {
   console.log("DRILLS · " + device + " 5/5, 4/4, " + seen.join(" → "));
 }
 
+async function focusRing(browser, swarm) {
+  const { page, frame, click, done, waitCue } = await play(browser);
+  await click(swarm ? "#swarm" : "#hunt");
+  if (!swarm) await click("#faces button:nth-child(2)");
+  await click("#start");
+  await frame(16);
+  await page.keyboard.down("Space");
+  assert.equal(await waitCue("Strike", 160, 1000 / 60), true);
+  const ring = page.locator("#track.open:not([hidden])");
+  const degrees = () => ring.evaluate((el) => parseFloat(el.style.getPropertyValue("--focus-arc")));
+  assert.ok((await degrees()) > 350);
+  const half = swarm ? 21 : 32;
+  await frame(half);
+  assert.ok(Math.abs((await degrees()) - 180) < 8, "half the assisted aim time remains");
+  await frame(half + 1);
+  assert.equal(await degrees(), 0, "the target stays open after slow motion ends");
+  await done();
+}
+
 async function aimedCut(browser) {
-  const { page, frame, click, done } = await play(browser, { width: 1366, height: 768, low: false });
+  const { page, frame, click, done, waitCue } = await play(browser, { width: 1366, height: 768, low: false });
   await click("#hunt");
   await click("#faces button:nth-child(2)");
   await click("#start");
   await frame(16);
   await page.keyboard.down("Space");
-  await frame(122);
+  assert.ok(await waitCue("Strike", 120, 1000 / 60));
+  await frame(3);
   assert.ok(await page.isVisible("#track.open:not(.aligned)"));
   assert.ok(await page.isVisible("#reticle"));
   // A short correction with the mouse during blue. No special input.
-  for (let i = 0; i < 5; i++) {
-    await look(page, -3, -1);
+  for (let i = 0; i < 8 && !(await page.isVisible("#track.open.aligned")); i++) {
+    await look(page, -21, 0);
     await frame();
   }
   assert.ok(await page.isVisible("#track.open.aligned"));
@@ -291,7 +316,7 @@ async function aimedCut(browser) {
   await page.mouse.up();
   await frame(4);
   assert.ok(await page.isHidden("#reticle"));
-  await frame(17);
+  await frame(40);
   const reward = await page.innerText("#toast");
   assert.match(reward, /perfect cut/i);
   assert.match(reward, /\+100 quick strike/i);
@@ -299,16 +324,16 @@ async function aimedCut(browser) {
 }
 
 async function recast(browser) {
-  const { page, frame, click, done } = await play(browser, { width: 1366, height: 768, low: false });
+  const { page, frame, click, done, waitCue } = await play(browser, { width: 1366, height: 768, low: false });
   await click("#hunt");
   await click("#faces button:nth-child(2)");
   await click("#start");
   await frame(16);
   await page.keyboard.down("Space");
-  await frame(116);
+  assert.ok(await waitCue("Strike", 120, 1000 / 60));
   assert.ok(await page.isVisible("#cue.on:not([hidden])"));
   await page.mouse.click(688, 373);
-  await frame(20);
+  await frame(44);
   assert.match(await page.innerText("#toast"), /\+100 quick strike/i);
   await page.keyboard.up("Space");
   await frame(4);
@@ -319,9 +344,11 @@ async function recast(browser) {
   assert.equal(await page.getAttribute("#reticle", "data-hook"), "surface");
   assert.match(await page.innerText("#cue"), /swing/i);
   await page.keyboard.down("Space");
-  await frame(28);
-  assert.equal(await page.getAttribute("#lock", "data-line"), "roof");
-  assert.ok(await page.isHidden("#cue"), "a roof line must not prompt a strike on the guarding arm");
+  for (const frames of [1, 9, 10]) {
+    await frame(frames);
+    assert.equal(await page.getAttribute("#lock", "data-line"), "roof");
+    assert.ok(await page.isHidden("#cue"), "a roof line must not prompt a strike on the guarding arm");
+  }
   await done();
 }
 
@@ -329,6 +356,8 @@ async function recast(browser) {
   const browser = await launch();
   try {
     await point(browser);
+    await focusRing(browser, false);
+    await focusRing(browser, true);
     await aimedCut(browser);
     await recast(browser);
     await crowd(browser);

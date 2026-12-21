@@ -184,6 +184,8 @@ async function test(b) {
   assert.match((await status()).cue, /X/);
   await push([7, 2]);
   await push([7], undefined, 14);
+  assert.equal((await status()).score, 0, "controller release keeps the strike in flight");
+  await push([7], undefined, 8);
   assert.ok((await status()).score > 0, "gamepad cut");
   await p.evaluate(() => {
     window.controller = null;

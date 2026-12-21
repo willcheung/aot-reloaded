@@ -1,8 +1,8 @@
 // A strike is a short transfer between two moving tangents. Enter with
 // the actual line velocity, draw a curve through the contact, then release
 // along a clear lane. Collision still resolves each step of the curve.
-import { aerialCut } from "./strike-drive.mjs";
-import { V, decay, pi, smooth } from "../shared.mjs";
+import { aerialCut, driveBend } from "./strike-drive.mjs";
+import { V, decay, deltaAngle, pi, smooth, tau } from "../shared.mjs";
 import { facing } from "../characters/giant.mjs";
 import { neckLead } from "./pounce.mjs";
 import { followNape, partExit } from "./zones.mjs";
@@ -12,7 +12,10 @@ import { clearArc } from "../animation/corkscrew.mjs";
 function leave(g, pass, at, out) {
   if (pass.direct) return partExit(g, pass, at, out);
   const bank = pass.bankOut || 0;
-  const angle = g.e.yaw - pi * (0.647 + 0.159 * bank) * pass.dir;
+  // A turning shoulder is already off the foot axis. Follow its actual
+  // bearing on release so the blade clears the moving upper back.
+  const twist = pass.drive && pass.heading != null ? deltaAngle(g.e.yaw, pi - pass.heading) : 0;
+  const angle = g.e.yaw + twist - pi * (0.647 + 0.159 * bank) * pass.dir;
   // Shape the tangent before impact. Adding a vertical impulse only
   // after the hit would snap the pelvis up on the first recovery frame.
   // Rise for a return pass. On a takedown, carry through to the next
@@ -169,13 +172,16 @@ export function strikeArc(g, pass, point, dt) {
     pass.reach = 0.165 * turn;
   }
   const aim = point.clone().addScaledVector(axis, 1.04 + (pass.reach || 0));
-  aim.y += pass.low || (e.low && !pass.direct) ? 0.51 : -0.84;
+  aim.y += pass.low || (e.low && !pass.direct) ? (pass.level ?? 0.51) : -0.84;
   const intended = aim.y;
   // If the stance is now behind a wall, let the collision stop the
   // pass. Chasing the roof height would fling the scout into the air.
   const floor = g.forest ? intended : g.district.surface(aim.x, aim.z, 0.33) + 0.64;
   const blocked = prone && floor > intended + 0.21;
-  if (!blocked) aim.y = Math.max(aim.y, floor);
+  // A moving wrist can cross a roof edge during the pull. Steer at
+  // the real surface instead of jumping to the roof and back down.
+  // Scenery and the final lane test still prevent hits through it.
+  if (!blocked && !(pass.drive && pass.zone && floor > intended + 0.21)) aim.y = Math.max(aim.y, floor);
   if (!pass.entry) {
     // The first travel tick runs at full speed after the slow strike
     // window. Align the curve to that interval to avoid a short last step.
@@ -194,6 +200,11 @@ export function strikeArc(g, pass, point, dt) {
     pass.previous = null;
     pass.drift = new V();
     pass.exit = leave(g, pass, aim, new V());
+    if (pass.drive) {
+      pass.bend = driveBend(g, pass, aim, axis);
+      const close = 1 - smooth((pass.start.distanceTo(aim) - 3) / 4.4);
+      pass.transfer = pass.low ? 0 : (pass.direct ? 0.25 : -1) * close * pass.dir;
+    }
     // A climbing cut can reverse almost the whole horizontal velocity.
     // Start driving earlier so the belt never has to catch up with the
     // blades after hitting the flight speed limit.
@@ -212,14 +223,14 @@ export function strikeArc(g, pass, point, dt) {
       .sub(pass.previous)
       .multiplyScalar(1 / dt)
       .clampLength(0, 26);
-    pass.drift.lerp(drift, decay(pass.pounce ? 19 : 49, dt));
+    pass.drift.lerp(drift, decay(pass.pounce ? 19 : pass.drive ? 13 : 49, dt));
   }
   pass.previous = projected;
   const exit = leave(g, pass, aim, new V());
   // Commit to the chosen side over the final 90 ms. A different
   // opening between houses must not pull the belt backwards on contact.
   const turning = pass.direct && pass.zone && !pass.low && !pass.pounce;
-  const steer = turning ? smooth((pass.duration - pass.age) / 0.09) : 1;
+  const steer = turning ? smooth((pass.duration - pass.age) / (pass.drive ? 0.23 : 0.09)) : 1;
   pass.exit.lerp(exit, decay(22, dt) * steer);
   // The velocity measured between two positions belongs to the
   // middle of their interval. Aim for the release tangent half a
@@ -234,7 +245,12 @@ export function strikeArc(g, pass, point, dt) {
   let blend = t * t * t * (10 - 15 * t + 6 * t * t);
   let entry = t * u * u * u * (1 + 3 * t) * duration;
   let leaveBy = u * t * t * t * (1 + 3 * u) * duration;
-  if (pass.reverse || (pass.pounce && duration > 0.21)) {
+  if (pass.drive) {
+    // A long quintic inherits too much of the two end velocities and
+    // doubles back in the middle. Localise each tangent to its own end.
+    entry = t * u ** 6 * (1 + 6 * t) * duration;
+    leaveBy = u * t ** 5 * (1 + 5 * u) * duration;
+  } else if (pass.reverse || (pass.pounce && duration > 0.21)) {
     // On a long dive the quintic would hit the speed limit halfway, then
     // have to catch up. Ease onto a longer cruise between the two ramps.
     const w = pass.reverse ? 0.33 : 0.257,
@@ -247,9 +263,20 @@ export function strikeArc(g, pass, point, dt) {
   }
   const remaining = t === 1 ? 0 : u * duration + lead;
   leaveBy += blend * Math.min(lead, remaining);
+  const horizon = pass.pounce ? 0.043 : pass.drive ? 0.052 : 0;
   const contact = projected
     .clone()
-    .addScaledVector(pass.drift, pass.pounce ? 0.043 * Math.tanh(remaining / 0.043) : remaining);
+    .addScaledVector(pass.drift, horizon ? horizon * Math.tanh(remaining / horizon) : remaining);
+  // Follow the large movement of a shoulder, not each small correction
+  // of the surface normal. The wrists still aim at the live skin. Close
+  // any remaining tracking error progressively over the last 90 ms.
+  if (pass.drive && !pass.pounce) {
+    pass.plan ??= contact.clone();
+    pass.plan.addScaledVector(pass.drift, dt * smooth(remaining / 0.088));
+    pass.plan.lerp(contact, decay(26, dt));
+    const radius = 0.026 + 0.57 * smooth(remaining / 0.133);
+    pass.plan.sub(contact).clampLength(0, radius).add(contact);
+  }
   if (pass.pounce) {
     // When the paws plant, the neck compresses. In the last 35 ms
     // soften corrections so the body keeps the chosen exit tangent.
@@ -261,6 +288,43 @@ export function strikeArc(g, pass, point, dt) {
     .lerp(pass.plan ?? contact, blend)
     .addScaledVector(pass.entry, entry)
     .addScaledVector(pass.exit, -leaveBy);
+  if (pass.drive) {
+    const weight = (4 * t * u) ** 3;
+    target.addScaledVector(pass.bend, weight);
+    // On a tight line, rounding the shoulder can cancel almost all of
+    // the incoming speed. Carry the belt sideways through the apex.
+    const transfer = pass.transfer * Math.sin(tau * t) * weight;
+    target.x -= axis.z * transfer;
+    target.z += axis.x * transfer;
+    if (!pass.direct && !e.low) {
+      // The reel starts alongside the ear. A direct chord to the
+      // cutting plane clips the outer shoulder as the feet trail.
+      // Round that shoulder before dropping to blade height.
+      const corner = smooth(t / 0.68);
+      const arc = (corner * remaining ** 2) / (remaining ** 2 + 0.092 ** 2);
+      const breadth = 0.82 + 1.13 * smooth(((pass.slope || 0) - 0.1) / 0.48);
+      const sweep = (pass.dir * breadth * corner * remaining ** 2) / (remaining ** 2 + 0.067 ** 2);
+      target.addScaledVector(axis, 1.92 * arc);
+      target.x -= axis.z * sweep;
+      target.z += axis.x * sweep;
+      target.y += 1.09 * arc;
+    } else if (pass.zone) {
+      // A forearm or shin can turn across the intended tangent. Keep
+      // the belt outside its cutting plane while threading both wrists.
+      const arc = (smooth(t / 0.76) * remaining ** 2) / (remaining ** 2 + 0.079 ** 2);
+      target.addScaledVector(axis, (pass.zone >= 3 ? 1.24 : 0.72) * arc);
+      // The outside return must go around the upper arm before the
+      // hands close on the wrist. Fade to the same point and tangent.
+      if (pass.drive.guardArc) {
+        const round = pass.drive.guardArc * 0.5 * (arc + weight);
+        target.x += axis.z * round;
+        target.z -= axis.x * round;
+      }
+    }
+    // A steep exit tangent can dip below the street just before a low
+    // contact. Compress that portion of the arc above the paving.
+    if (target.y < 0.64) target.y = 0.2 + 0.44 * Math.exp((target.y - 0.64) / 0.44);
+  }
   // Leave elbow room while reaching across a broad surface. This
   // term peaks before the swing and vanishes at both endpoints.
   if (!pass.low && !pass.pounce) {
@@ -280,12 +344,14 @@ export function strikeArc(g, pass, point, dt) {
       : 0.078 -
         Math.max(0.039 * Math.max(pass.roundBack || 0, pass.sideClear || 0), 0.035 * (pass.bankOut || 0)) -
         (pass.direct ? 0 : (pass.reach || 0) * 0.045);
-    const release = aerialCut(pass)
-      ? clearanceEase(remaining / 0.072)
-      : clearanceEase((remaining - 0.005) / taper);
+    const release = pass.drive
+      ? clearanceEase(remaining / 0.128)
+      : aerialCut(pass)
+        ? clearanceEase(remaining / 0.072)
+        : clearanceEase((remaining - 0.005) / taper);
     target.addScaledVector(axis, room * clearanceEase(t / 0.6) * release);
   }
-  if (turning && t < 1) {
+  if (turning && t < 1 && !pass.drive) {
     pass.bank ??= bankOffset(pass, aim);
     // Vanish with zero slope and curvature at both ends.
     target.addScaledVector(pass.bank, (4 * t * u) ** 4 * (1.5 - t));

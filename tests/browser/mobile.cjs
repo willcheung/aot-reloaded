@@ -55,7 +55,8 @@ async function phone(browser, width, height) {
   await touch(1, "#tStrike");
   await frame(2, 60);
   await release(1);
-  await frame(6, 60);
+  assert.equal((await status()).score, 0, "lifting the strike finger should not skip the approach");
+  await frame(11, 60);
   const result = await status();
   assert.ok(result.score > 0, "two-finger cut failed");
   await release(0);

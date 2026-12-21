@@ -335,7 +335,10 @@ export function readyBlade(m, f, air) {
   // A short reel stays coiled on the striking side. A longer line
   // gives the trailing edge time to clear the hips and fan out.
   const open =
-    w * (f.openGuard || 0) * smooth((f.drawAge - 0.87) / 0.2) * Math.max(0, 1 - low - flank - dive);
+    w *
+    (f.openGuard || 0) *
+    smooth((f.drawAge - (f.assisted ? 0.27 : 0.87)) / 0.2) *
+    Math.max(0, 1 - low - flank - dive);
   if (open > 0.001) openDraw(m, s, open, shift, trail);
   // As the hindquarters rise under the wire, open the free elbow and
   // tuck the trailing heel. The striking hand stays loaded.

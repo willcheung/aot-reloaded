@@ -74,8 +74,19 @@ function gearFits(body, px, py, pz, room) {
 // Select a clear approach before offering the blue prompt.
 export function proneOpening(p, e, district, travel) {
   const body = e.fall;
-  if (!body) return true;
+  if (!body) {
+    // The neck can travel several stories as a large grounded body
+    // rolls onto its supporting hand. Keep reeling, but wait for the
+    // shoulder to come over the base before promising a blade hit.
+    const rise = e.pose.rise;
+    if (!p.driveWindow || !rise || rise.age >= 0.35 * rise.duration) return true;
+    return Math.hypot(e.nape.x - e.pos.x, e.nape.z - e.pos.z) < 8;
+  }
   if (body.age < 0.45 || e.nape.y < 0.19) return false;
+  // A tumbling head can roll right through a valid line before the
+  // follow-up arrives. Reserve two belt widths for lateral travel over
+  // the shortest return. A vertical drop alone leaves the lane open.
+  if (p.driveWindow && !p.ready && Math.hypot(body.neck.v.x, body.neck.v.z) * 0.28 > 2.02) return false;
   tmp.set(0, 0, -1).transformDirection(e.model.bones.neck.matrixWorld);
   // A side-on nape can roll back behind the shoulder during one swing.
   // Wait for it to slow to within the gear clearance. From overhead,
@@ -107,18 +118,20 @@ export function proneOpening(p, e, district, travel) {
   return false;
 }
 
-// A rolling shoulder or roof corner can block an open approach
-// between the click and contact. Swing clear of the obstruction,
-// staying on the exposed side and within half a step of the entry.
+// On a rolling shoulder the short swing can slip half a step sideways.
+// The longer approach can round the shoulder by a full step. Keep the
+// same turn rate and cutting radius, and reject lanes behind the neck.
+const closeOffsets = [0.12, -0.12, 0.24, -0.24, 0.36, -0.36, 0.48, -0.48];
+const lineOffsets = [...closeOffsets, 0.6, -0.6, 0.72, -0.72, 0.84, -0.84, 0.96, -0.96];
 export function followNape(e, pass, district, dt, nape = e.nape) {
   const { fall } = e;
-  const y = nape.y + 0.51;
+  const y = nape.y + (pass.level ?? 0.51);
   const x = nape.x + 1.04 * pass.axis.x,
     z = nape.z + 1.04 * pass.axis.z;
   if (district.surface(x, z, 0.45) <= y - 0.64 && gearFits(fall, x, y, z, 0.33)) return;
   const start = (pass.approach ??= pass.heading);
   tmp.set(0, 0, -1).transformDirection(e.model.bones.neck.matrixWorld);
-  for (const offset of [0.12, -0.12, 0.24, -0.24, 0.36, -0.36, 0.48, -0.48]) {
+  for (const offset of pass.drive ? lineOffsets : closeOffsets) {
     const a = start + offset;
     const dx = -Math.sin(a),
       dz = Math.cos(a);
@@ -189,11 +202,21 @@ export function locatePart(p, e) {
     // elbow-wrist line. Use the same section as the posed figure. Blend
     // back to the wrist when it folds behind a guarded neck.
     const projection = e.normal ? axis.dot(tmp) / Math.max(0.01, tmp.length()) : 0;
+    // The raised plate is thicker on the outside of the forearm.
+    // Project onto its cross section even when the arm swings up.
+    const plate =
+      e.id === "armored"
+        ? axis
+            .clone()
+            .addScaledVector(tmp, -axis.dot(tmp) / Math.max(0.01, tmp.lengthSq()))
+            .normalize()
+        : null;
     const center = tmp
       .set(sign * (q.arm[4] - q.arm[2]) * 0.83, (q.joints[7] - q.joints[8]) * 0.27, 1.4)
       .multiplyScalar(m.scale)
       .applyMatrix4(a.matrixWorld);
     center.addScaledVector(axis, q.arm[5] * radius * (1 + 0.46 * projection ** 2) - 0.045);
+    if (plate) center.addScaledVector(plate, 0.16 * q.arm[5] * radius);
     target.lerp(center, 1 - smooth(guard));
   }
 }
@@ -351,8 +374,11 @@ export function partExit(g, pass, pos, vel) {
     heading = -pass.heading;
   // A flailing hand can fold back across the exit. Keep the selected
   // side and trade some sideways travel for a wider berth around it.
-  let turn = 1;
-  if (g.e.normal && (pass.zone === 3 || pass.zone === 4)) {
+  const arm = pass.zone === 3 || pass.zone === 4;
+  // Turn a little farther out around a free armored wrist. A braced
+  // forearm needs the full sweep to clear the shoulder behind it.
+  let turn = pass.drive && arm && g.e.id === "armored" && !blocksWith(g.e, pass.zone) ? 0.86 : 1;
+  if (g.e.normal && arm) {
     const hand = pass.zone === 3 ? g.e.palm : g.e.handL;
     const { x, z } = pass.axis;
     for (const joint of [hand, g.e.face]) {
@@ -363,7 +389,12 @@ export function partExit(g, pass, pos, vel) {
     }
     turn = Math.max(0.15, turn);
   }
-  for (const offset of [1.11, -1.11, 0.64, -0.64, 0.13]) {
+  // Keep an open exit on the same side. A newly visible distant alley
+  // should not reverse the belt in the middle of an arm cut.
+  const preferred = pass.exit || (blocksWith(g.e, pass.zone) && pass.entry);
+  const keeping = pass.drive && preferred;
+  const side = keeping && pass.dir * (pass.axis.z * preferred.x - pass.axis.x * preferred.z) < 0 ? -1 : 1;
+  for (const offset of [1.11 * side, -1.11 * side, 0.64 * side, -0.64 * side, 0.13]) {
     const angle = -pass.heading + offset * pass.dir * (offset > 0 ? turn : 1);
     const dx = Math.sin(angle),
       dz = Math.cos(angle);
@@ -379,7 +410,7 @@ export function partExit(g, pass, pos, vel) {
       best = span;
       heading = angle;
     }
-    if (span === 14) break;
+    if (span === 14 || (keeping && span >= 8)) break;
   }
   const rate = Math.min(speed, Math.max(7.6, best * 2.14));
   return vel.set(Math.sin(heading) * rate, height, Math.cos(heading) * rate);

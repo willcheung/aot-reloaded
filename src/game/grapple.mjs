@@ -3,6 +3,8 @@ import { V, clamp } from "../shared.mjs";
 import { castLine, clearShot, nearestAnchor } from "../world/anchors.mjs";
 
 export const titanReach = 42;
+// Preview a visible limb about half a fast reel before a hook can catch.
+export const targetRange = 60;
 const ray = new Ray(),
   gear = new V(),
   a = new V(),

@@ -1,7 +1,7 @@
-import { turnNeedle, aimGuide } from "./sightline.mjs";
+import { turnNeedle, aimGuide, showBearing } from "./sightline.mjs";
 import { bladeReward, pulseReward, showReward } from "./reward.mjs";
 import { coach } from "./school.js";
-import { focusSeconds } from "../game/blade.mjs";
+import { focusRemaining } from "../game/blade.mjs";
 import { timeLeft } from "../game/openings.mjs";
 import { canRefuel } from "../game/supply.mjs";
 import { sat } from "../shared.mjs";
@@ -115,14 +115,14 @@ function mark(g, cam, needle, ready = g.p.ready, hints = false, defense = "") {
   // The reticle is authoritative. When a fresh hook would catch a Titan,
   // don't tell the player to turn toward another one or its hidden nape.
   const guide = hints && !cutting && aimGuide(g);
-  arrow.hidden = cutting || (!outside && !guide) || e?.hp <= 0 || !!p.preview?.titan;
+  const bearing = hints && showBearing(g, cam, point);
+  arrow.hidden = cutting || (!outside && !guide && !bearing) || e?.hp <= 0 || !!p.preview?.titan;
   if (!target.hidden) {
     target.style.transform =
       "translate(" + ((1 + point.x) * innerWidth) / 2 + "px," + ((1 - point.y) * innerHeight) / 2 + "px)";
     target.classList.toggle("open", ready);
     target.classList.toggle("aligned", ready && p.aligned);
-    if (ready)
-      target.style.setProperty("--focus-arc", Math.round(360 * (1 - p.focus / focusSeconds)) + "deg");
+    if (ready) target.style.setProperty("--focus-arc", Math.round(360 * focusRemaining(p)) + "deg");
     const guarded = !p.zone && (defense === "hand" || defense === "stance");
     target.classList.toggle("covered", guarded);
     // Leave the actual hand visible. Put the shield opposite the elbow,

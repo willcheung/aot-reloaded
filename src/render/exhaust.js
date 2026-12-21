@@ -110,7 +110,8 @@ export function exhaust(scene) {
   function event(g, { type, data }) {
     if (g.you) return;
     // The last paid charge still fires if the tank just ran dry.
-    if (type === "slash" && data?.launch) pending = 1.29;
+    if (type === "propel") pending = 0.81;
+    if (type === "slash" && data?.launch && !data.drive) pending = 1.29;
     if (!g.p.gas) return;
     if (type === "sling" || type === "dash") pending = type === "sling" ? 1.23 : 1.1;
     if ((type === "jet" || type === "grapple" || type === "roof") && g.time - last > 0.4)
@@ -157,6 +158,7 @@ export function exhaust(scene) {
         forward,
         t,
         scale: pending,
+        strike: !!p.pass?.drive,
       });
       if (fronts.length > 2) fronts.shift();
       pending = 0;
@@ -190,12 +192,19 @@ export function exhaust(scene) {
     if (!hero || g.you || g.down || g.swarm?.shift || g.swarm?.failure) return reset();
     const speed = p.vel.length();
     const a = p.flightState?.action;
+    const valve = a?.drive
+      ? smooth((a.age - a.drive.burst + 0.025) / 0.045) *
+        (1 - smooth((a.age - a.drive.burst - 0.087) / 0.195))
+      : 1;
     const burst =
       a?.launch && a.cancel == null && (p.pass || a.exit)
-        ? (1 - smooth((a.age - a.duration + 0.046) / 0.213)) * (reduced ? 0.47 : 1)
+        ? valve * (1 - smooth((a.age - a.duration + 0.046) / 0.213)) * (reduced ? 0.47 : 1)
         : 0;
     const drive = p.gas && p.air && (p.cable || p.jet || p.boost) ? 1 : 0;
-    const power = max(burst, drive * (p.jet || p.dash ? 1 : 0.29 + 0.71 * sat(speed / 25)));
+    const power = max(
+      burst,
+      drive * (a?.drive && p.pass ? 0.19 : p.jet || p.dash ? 1 : 0.29 + 0.71 * sat(speed / 25)),
+    );
     record(hero, p, t, power, burst);
     const eye = cam.position;
     sight.subVectors(p.pos, eye);
@@ -247,14 +256,14 @@ export function exhaust(scene) {
     }
     for (let j = fronts.length - 1; j >= 0; j--) {
       const k = fronts[j],
-        u = (t - k.t) / 0.365;
+        u = (t - k.t) / (k.strike ? 0.23 : 0.365);
       if (u >= 1 || u < 0) {
         fronts.splice(j, 1);
         continue;
       }
       if (reduced) continue;
       const radius = (0.21 + u * (3.36 - 1.2 * u)) * k.scale;
-      const fade = smooth((u + 0.04) / 0.15) * (1 - smooth((u - 0.17) / 0.8));
+      const fade = smooth((u + 0.04) / 0.15) * (1 - smooth((u - 0.17) / 0.8)) * (k.strike ? 0.54 : 1);
       for (let i = 0; i <= segments; i++) {
         const a = (tau * i) / segments;
         const p0 = 5 * a + k.t * 6.71;

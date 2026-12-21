@@ -7,7 +7,7 @@ import { V } from "../../src/shared.mjs";
 import { poseGiant } from "../../src/characters/giant.mjs";
 import { PerspectiveCamera } from "three";
 import { cameraRig } from "../../src/render/camera.mjs";
-import { sightline, turnNeedle, aimGuide } from "../../src/ui/sightline.mjs";
+import { sightline, turnNeedle, aimGuide, showBearing } from "../../src/ui/sightline.mjs";
 import { trees } from "../../src/world/grove.mjs";
 import { blocks, topAt } from "../../src/world/ward.mjs";
 
@@ -129,6 +129,33 @@ test("The aiming hint clears on gold, in precision mode, without gas and out of 
   enemy(g, 0, -72);
   sightline(g, cam);
   assert.equal(aimGuide(g), null);
+});
+
+test("A flying approach can show a bearing before the line reaches, without steering or authorizing a hook", () => {
+  const g = setup({ assisted: true });
+  const { p } = g;
+  const cam = new PerspectiveCamera(58, 1.6, 0.065, 800);
+  place(g, 0, 18, 25);
+  enemy(g, 0, -30);
+  p.dist = p.pos.distanceTo(g.e.nape);
+  cam.position.copy(p.pos);
+  cam.lookAt(cam.position.clone().add(new V(-0.53, 0, -1)));
+  cam.updateMatrixWorld();
+  const yaw = p.view;
+  sightline(g, cam);
+  const edge = g.e.nape.clone().project(cam);
+  assert.ok(Math.abs(edge.x) < 0.93 && Math.abs(edge.y) < 0.84);
+  assert.equal(showBearing(g, cam, edge), true);
+  assert.equal(aimGuide(g), null);
+  assert.ok(!p.preview?.titan && !p.cable && p.view === yaw);
+  cam.lookAt(g.e.nape);
+  cam.updateMatrixWorld();
+  assert.equal(showBearing(g, cam, g.e.nape.clone().project(cam)), false);
+  p.grappleAssist = false;
+  assert.equal(showBearing(g, cam, edge), false);
+  p.grappleAssist = true;
+  p.ground = true;
+  assert.equal(showBearing(g, cam, edge), false);
 });
 
 test("The aiming hint respects obstructions at both the belt and camera", () => {

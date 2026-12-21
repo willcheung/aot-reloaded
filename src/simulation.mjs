@@ -110,6 +110,7 @@ export class Run {
     splits = null,
     forest = false,
     assisted = false,
+    strikes = null,
     practice = "",
   } = {}) {
     this.practice = makePractice(practice);
@@ -130,7 +131,7 @@ export class Run {
       mode === "trial" ? null : this.forest ? new Woodland(glade) : new District(mode === "clash");
     this.falls = [];
     this.night = night;
-    this.p = pilot();
+    this.p = pilot(strikes);
     if (this.forest) {
       this.p.pos.copy(clearingStart);
       this.p.surface = this.p.floor = clearingStart.y;
@@ -283,7 +284,7 @@ export class Run {
     }
     if (follow) gain += follow.points;
     this.score += gain;
-    const pair = this.swarm ? rewardCut(this, perfect) : 0;
+    const pair = this.swarm ? rewardCut(this, perfect, pass?.drive) : 0;
     this.emit(e.hp ? "hit" : "break", point, gain, perfect ? "perfect" : e.id, {
       blade: true,
       quick,
@@ -313,8 +314,24 @@ export class Run {
     input.aimed = input.strike && this.p?.ready && this.p.aligned ? this.e : null;
     // Use the blue cue the player saw, before targeting or substeps advance.
     // An early buffered slash may still connect, but earns no reaction bonus.
+    const wasReady = this.p?.ready;
+    // Releasing Hook on the same frame as Strike spends the tension
+    // already on screen. A release on an earlier frame has no such line.
+    if (
+      input.strike &&
+      wasReady &&
+      this.p.driveWindow &&
+      !input.dash &&
+      !input.skill &&
+      !input.part &&
+      !input.nape
+    )
+      input.hook = true;
     input.quick =
-      input.strike && this.p?.ready && !this.p.zone && this.p.focus <= quickStrikeSeconds + 1e-8
+      input.strike &&
+      wasReady &&
+      !this.p.zone &&
+      this.p.focus <= quickStrikeSeconds + this.p.firstFocus + 1e-8
         ? this.e
         : null;
     if (input.tap) maneuver(this, input);
@@ -486,5 +503,9 @@ export class Run {
       input.skill = 0;
       if (this.mode !== "clash") input.jump = false;
     }
+    // A cue that opened between substeps was not yet visible. Give the
+    // player the full 350 ms from the first frame that actually showed it.
+    if (!wasReady && this.p?.ready)
+      this.p.firstFocus = this.p.driveWindow ? Math.min(dt - slice, this.p.focus) : 0;
   }
 }

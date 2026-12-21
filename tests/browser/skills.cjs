@@ -374,7 +374,9 @@ async function firstCut(browser, mode) {
     assert.match((await status()).cue, /Click.*Strike/);
     await frame(18); // 300 ms to react to the blue cue.
     await page.mouse.click(560, 343);
-    await frame(22);
+    await frame(12);
+    assert.equal((await status()).score, 0, "a wire attack scores on contact");
+    await frame(28);
     const end = await status();
     assert.ok(end.score > 0 && end.health === "100");
     if (mode === "swarm") {

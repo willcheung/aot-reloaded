@@ -333,6 +333,9 @@ async function checkBlades(browser) {
   assert.deepEqual(await meter(), [0, 1], "only the steel ready cue should play before a hit");
   await key.press("j");
   await frame(12, 33);
+  assert.equal((await status()).score, 0, "no score during the draw");
+  assert.deepEqual(await meter(), [0, 1], "thrust precedes the steel sweep");
+  await frame(10, 33);
   await key.up("Space");
   assert.ok((await status()).score > 0);
   assert.deepEqual(await meter(), [0, 1, 2, 3, 4], "alternate sweep, edge and impact on contact");

@@ -400,7 +400,13 @@ export function viewport(canvas, playSound) {
         opening.copy(p.zone ? p.zonePoint : e.nape).applyMatrix4(cam.matrixWorldInverse);
       }
       const bright = p.ready || p.pass;
-      const intensity = bright ? 1.13 : p.cable === "titan" ? 0.96 : 0.72;
+      const intensity = p.pass?.drive
+        ? 1.13 - 0.77 * smooth(p.pass.age / 0.13)
+        : bright
+          ? 1.13
+          : p.cable === "titan"
+            ? 0.96
+            : 0.72;
       if (bright) rim.set(0.19, 1.46, 2.09, 0);
       else rim.set(1.94, 0.92, 0.27, 0);
       rim.multiplyScalar(intensity);

@@ -305,7 +305,7 @@ export function performMove(g, dt, collision, survey) {
   p.yaw += deltaAngle(p.yaw, direction) * decay(a.move === "vault" ? 8 : 16, dt);
   p.hookTime += dt;
   p.lean = lerp(p.lean, a.dir * 0.5, decay(8, dt));
-  survey(p, e, g.district);
+  survey(g);
   const first = firstContactFraction(a);
   const stroke = a.double && prev >= first ? 3 * first : first;
   if (a.move !== "vault" && prev < stroke && t >= stroke && e.hp) {
@@ -330,6 +330,6 @@ export function performMove(g, dt, collision, survey) {
   p.ready = p.precision = false;
   if (t >= 1) {
     finish(g, a);
-    if (a.move === "vault") survey(p, e, g.district);
+    if (a.move === "vault") survey(g);
   }
 }

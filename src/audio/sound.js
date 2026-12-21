@@ -321,13 +321,18 @@ export function mix(ctx) {
         noiseSweep(390, 5250, 0.21, 0.46, 0.92);
         noiseSweep(5100, 740, 0.689, 0.52, 1.18, 0.068);
         break;
+      case "draw":
+        noiseSweep(1700, 6150, 0.095, 0.22, 1.31);
+        tone(1140, 1810, 0.095, 0.042, "triangle");
+        break;
+      case "propel":
       case "slash":
-        if (event?.data?.launch) {
+        if (event?.type === "propel" || (event?.data?.launch && !event.data.drive)) {
           // Short valve crack, widening hiss, then leave room for steel.
           noiseSweep(5750, 1280, 0.092, 0.44, 1.13);
           noiseSweep(2180, 276, 0.274, 0.52, 0.92, 0.016);
         }
-        blades.sweep(Boolean(event?.id));
+        if (event?.type !== "propel") blades.sweep(Boolean(event?.id));
         break;
       case "counter":
         blades.metal(0.65);

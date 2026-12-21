@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PerspectiveCamera } from "three";
+import { Line3, PerspectiveCamera } from "three";
 import { Run } from "../../src/simulation.mjs";
 import { rig } from "../../src/animation/rig.mjs";
 import { pilotMotion } from "../../src/animation/acrobatics.mjs";
@@ -253,6 +253,49 @@ test("The nape pass keeps the pilot framed while the lens crosses the gable behi
   }
 });
 
+test("The camera leads a rising guard without losing the wrist or the Scout", () => {
+  for (const aspect of [16 / 9, 390 / 844]) {
+    const g = Run.play({ start: 5, intro: true });
+    const cam = new PerspectiveCamera(58, aspect, 0.065, 800);
+    const lens = cameraRig(cam);
+    const hits = [];
+    let samples = 0;
+    for (let i = 0; i < 215; i++) {
+      g.step(1 / 60, { hook: i >= 16, x: i >= 16 ? 1 : 0, strike: i === 90 || i === 172 });
+      lens.update(g);
+      sightline(g, cam);
+      for (const e of g.take()) if (e.data?.cut) hits.push(e.data.cut.zone);
+      const p = g.p;
+      if (p.zone !== 4 || !(p.ready || p.pass)) continue;
+      samples++;
+      const scout = new V(0, 1.05, 0).add(p.pos);
+      for (const point of [p.zonePoint, scout]) {
+        const { x, y, z } = point.clone().project(cam);
+        assert.ok(
+          z < 1 && z > 0 && Math.max(Math.abs(x), Math.abs(y)) < 0.89,
+          "lost the return at frame " + i,
+        );
+      }
+      if (!p.pass) continue;
+      // Both points can project to the center while the upper arm
+      // fills the picture. Check the view all the way to the harness.
+      const m = g.e.model;
+      const { arm, fore } = m.sides[0];
+      const shoulder = new V().setFromMatrixPosition(arm.matrixWorld);
+      const elbow = new V().setFromMatrixPosition(fore.matrixWorld);
+      const radius = m.profile.arm[1] * m.scale * m.root.scale.x;
+      const view = new Line3(cam.position, scout);
+      for (const t of [0.2, 0.4, 0.6, 0.8]) {
+        const center = shoulder.clone().lerp(elbow, t);
+        const gap = view.closestPointToPoint(center, true, new V()).distanceTo(center);
+        assert.ok(gap > radius + 0.24, "upper arm obscures the pass at frame " + i);
+      }
+    }
+    assert.ok(samples > 20);
+    assert.deepEqual(hits, [0, 4]);
+  }
+});
+
 test("Precision needs a correction on this cable, with or without camera follow", () => {
   for (const follow of [true, false]) {
     const g = Run.play({ intro: true });
@@ -281,8 +324,8 @@ test("A penultimate Swarm cut keeps the next grapple in a wide view through reco
     const g = Run.play({ mode: "swarm" });
     const cam = new PerspectiveCamera(58, 16 / 9, 0.065, 800);
     const lens = cameraRig(cam);
-    let strike;
-    for (let i = 0; i < 360; i++) {
+    let strike, contact;
+    for (let i = 0; i < 420; i++) {
       lens.update(g);
       sightline(g, cam);
       if (!strike && g.p.ready) {
@@ -292,7 +335,8 @@ test("A penultimate Swarm cut keeps the next grapple in a wide view through reco
         g.swarm.alive = remaining;
         strike = i + 10;
       }
-      if (i === strike + 34) {
+      if (g.p.flightState.action?.exit) contact ??= i;
+      if (i === contact + 14) {
         assert.equal(g.swarm.alive, remaining - 1);
         assert.ok(g.p.flightState.action.exit);
         return cam.fov;

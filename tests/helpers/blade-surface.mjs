@@ -212,14 +212,16 @@ function drivenPasses(scout) {
       const game = Run.play({ ...options, intro: true });
       actor ??= createActor(game.e.id);
       let waiting = 0,
-        press;
+        press,
+        contact;
       for (let i = 0; i < 610; i++) {
         const strike = game.p.ready && waiting++ === delay;
         if (strike) press = i;
         game.step(1 / 120, { hook: i >= 32, strike });
         const hit = game.take().find((ev) => ev.data?.cut);
         if (press == null || i - press < 6) continue;
-        if (i - press > 48) break;
+        if (hit) contact = i;
+        if (i - contact > 29) break;
         pose(game, actor, scout);
         probe(actor.mesh, scout, hit, id + " delay " + delay + " at " + i, stats, street, !hit);
       }

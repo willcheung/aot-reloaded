@@ -1,3 +1,6 @@
+import { V, clamp, smooth } from "../shared.mjs";
+import { blocksWith } from "./zones.mjs";
+
 // One short valve opening on a live Titan line. The choice belongs to
 // this pass, so a second Scout, a retarget or a delayed render cannot
 // change its takeoff. Clearance is checked again at actual contact.
@@ -15,4 +18,186 @@ export function launchStyle(p, pass, input) {
 // or a diving cut keeps its own line and body mechanics.
 export function aerialCut(action) {
   return !!action?.launch && action.launch !== "drive";
+}
+
+// Only a line already loaded on this opponent can pull the Scout around
+// a shoulder. A running cut or a queued special keeps its own reach.
+export function onAttackLine(p, e) {
+  return (
+    p.cable === "titan" &&
+    p.hooked === e &&
+    !p.ground &&
+    !p.dash &&
+    !p.queue &&
+    !p.assist &&
+    !p.relay &&
+    !p.grip
+  );
+}
+
+// The physical range of a free slash and the capture radius of a reeled
+// attack are independent of the grapple range and the precision bonus.
+export function attackRange(p, e, direct, line) {
+  const close = direct ? 4.06 : e.low ? 4.3 : 4.65 + e.h * 0.033;
+  const grace = p.ready ? (direct ? 0.45 : 0.62) : 0;
+  if (!line) return close + grace;
+  if (direct && !p.zone) return 6.2 + grace;
+  // A street Titan has a smaller shoulder and a single nape bar.
+  // Save a little more of the orbit for lining up the next threat.
+  if (e.normal && !direct) return close * 1.56 + grace;
+  return close * (direct ? 2.48 : 2.08) + grace;
+}
+
+// Geometry, timing and presentation meet at a small set of authored beats.
+// Arc dimensions are metres, times are seconds. Each run owns its choice.
+// prettier-ignore
+const rider = {
+  cross:  { bank: 1.48, lift: 0.64, load: 0.12, min: 0.47, exit: "flip" },
+  spiral: { bank: 2.18, lift: 1.13, load: 0.10, min: 0.68, exit: "drive" },
+  dive:   { bank: 0.93, lift: 1.55, load: 0.11, min: 0.48, exit: "drive" },
+  rise:   { bank: 2.34, lift: -1.02, load: 0.12, min: 0.52, exit: "wheel" },
+  shear:  { bank: 1.57, lift: -1.34, load: 0.10, min: 0.43, exit: "drive" },
+  sweep:  { bank: 1.93, lift: 0.23, load: 0.09, min: 0.43, exit: "drive" },
+  wheel:  { bank: 1.74, lift: 0.88, load: 0.11, min: 0.51, exit: "wheel" },
+  finish: { bank: 0.82, lift: 1.72, load: 0.13, min: 0.55, exit: "split" },
+};
+
+function choose(p, e, pass, input, point, clear) {
+  const height = p.pos.y + 0.92 - point.y;
+  if (!p.zone && (pass.direct || (e.hp === 1 && !e.normal && !e.low))) return "finish";
+  if (pass.diving || height > 5.1 || (input.dive && height > 1.1)) return "dive";
+  if (p.zone === 1 || p.zone === 2) return "sweep";
+  if (p.zone === 3 || p.zone === 4) return "shear";
+  if (!e.low && !p.zone && (height < -1.35 || (p.vel.y - e.vel.y > 7 && height < -0.45))) return "rise";
+  if (e.low || p.zone === 5) return "dive";
+  if (pass.wide) return "cross";
+  const dx = point.x - p.pos.x,
+    dz = point.z - p.pos.z;
+  const across =
+    Math.abs((p.vel.x - e.vel.x) * dz - (p.vel.z - e.vel.z) * dx) / Math.max(1, Math.hypot(dx, dz));
+  if (
+    clear &&
+    p.dist > 7.3 &&
+    across > 12 &&
+    (Math.abs(input.x) > 0.34 || (!e.normal && p.lastStrike === "cross"))
+  )
+    return "spiral";
+  if (clear && (p.lastStrike === "cross" || (!pass.quick && p.lastStrike !== "wheel"))) return "wheel";
+  return "cross";
+}
+
+export function returningFromCut(g) {
+  return g.time - g.p.lastContact < 1.45;
+}
+
+export function planStrike(g, pass, input, point) {
+  const { p, e, district } = g;
+  const clearance = p.pos.y - p.floor;
+  const clear = clearance > 2.1 && point.y - district.surface(point.x, point.z, 0.55) > 2.6;
+  const name = choose(p, e, pass, input, point, clear);
+  // A Scout can change a single move without forking the controller.
+  // Resolve overrides here so later input cannot edit a cut in flight.
+  const cut = p.strikes?.[name] ? { ...rider[name], ...p.strikes[name] } : rider[name];
+  const powered = !!pass.launch;
+  const combo = returningFromCut(g);
+  const close = smooth((6.4 - p.dist) / 4.5);
+  // Keep the final edge quick even on the longest wire. Shorten the
+  // gather for a return down the same line and for tight street corners.
+  const minimum = cut.min - close * (combo ? 0.115 : 0.066);
+  const travel = 0.255 + p.dist / 30 + Math.max(0, 2.2 - Math.abs(p.angle)) * (pass.direct ? 0 : 0.058);
+  // Take an exposed rolling neck before its far shoulder lands.
+  // The short return stays close to the cable and skips the full climb.
+  const rolling = pass.low && pass.direct && e.fall?.temporary;
+  const returnTime = rolling ? 0.325 + p.dist / 42 - 0.114 * smooth(e.fall.neck.v.length() / 7) : 0;
+  const duration = Math.ceil(120 * clamp(rolling ? returnTime : Math.max(minimum, travel), 0.28, 0.89)) / 120;
+  const burst = Math.min(cut.load, duration * 0.24);
+  const release = name === "spiral" ? burst + 0.054 : duration - Math.min(0.174, duration * 0.37);
+  const size = (0.48 + 0.52 * smooth((p.dist - 2.3) / 5.1)) * (powered ? 1 : 0.57) * (rolling ? 0.66 : 1);
+  pass.duration = duration;
+  if (pass.low) pass.level = 0.446;
+  pass.drive = {
+    name,
+    burst,
+    release,
+    bank: cut.bank * size,
+    lift: cut.lift * size,
+    recovery: combo ? 0.38 : 0.46,
+    rearm: combo ? 0.395 : 0.465,
+  };
+  // A guarding wrist sits above the shoulder. Drop over it, then turn
+  // the hands up into the cut. A free forearm is approached from below.
+  if (name === "shear" && e.pose.cover > 0.35) {
+    pass.drive.lift = 1.18 * size;
+    // A wide guard turns the wrist in front of the upper arm. Allow
+    // space to round the elbow only when starting outside that shoulder.
+    if (blocksWith(e, pass.zone)) {
+      const side = e.guard.side;
+      const m = e.model;
+      const radius = m.profile.arm[1] * m.scale * m.root.scale.x;
+      const shoulder = new V().setFromMatrixPosition(m.sides[side > 0 ? 1 : 0].arm.matrixWorld);
+      const offset = p.pos.clone().sub(shoulder);
+      const outside = side * (offset.x * Math.cos(e.yaw) - offset.z * Math.sin(e.yaw));
+      const room = smooth((radius - 1.08) / 0.47) * smooth(outside / 2.7);
+      pass.drive.guardArc = side * room * (0.55 + 2.65 * smooth((0.87 - e.pose.cover) / 0.32));
+    }
+  }
+  // At the end of a short return the line has already lifted the belt
+  // to cutting height. A second full climb would stop it in midair.
+  if (pass.zone && pass.drive.lift > 0) pass.drive.lift *= 0.1 + 0.9 * smooth((p.dist - 4.5) / 3.8);
+  if (powered && !pass.direct && !e.low) pass.launch = pass.wide ? "split" : clear ? cut.exit : "drive";
+  if (name === "cross" || name === "shear" || (name === "finish" && !pass.low)) pass.paired = true;
+  if (name === "rise") pass.form = "rise";
+  if (name === "dive" && !e.low && p.zone !== 5) pass.form = "dive";
+}
+
+// Keep the incoming velocity during the gather. The cable changes the
+// direction of travel, then a short powered draw closes the remaining gap.
+// The offsets and their first two derivatives vanish at contact.
+export function driveBend(g, pass, aim, axis) {
+  const { bank, lift } = pass.drive;
+  const across = new V(axis.z, 0, -axis.x).multiplyScalar(-pass.dir);
+  const side = pass.direct ? across : axis.clone();
+  if (pass.direct) {
+    // Load the side opposite the planned release. On a reversing limb
+    // pass, start rounding the elbow instead of stopping in front of it.
+    if (side.dot(pass.exit) > 0) side.negate();
+    side.addScaledVector(axis, 0.38);
+    if (pass.zone) {
+      // A diagonal reel can put that side almost exactly behind the
+      // rider. Remove the backwards pull and arc around the visible
+      // face of the limb instead of slowing to a halt and reversing.
+      const approach = aim.clone().sub(pass.start).setY(0).normalize();
+      const back = side.dot(approach);
+      if (back < 0) {
+        side.addScaledVector(approach, -back);
+        if (side.dot(axis) < 0) side.negate();
+        side.multiplyScalar(1 / Math.max(0.34, side.length()));
+      }
+    }
+  } else side.addScaledVector(across, 0.32);
+  const bend = side.multiplyScalar(bank);
+  bend.y += lift;
+  const sample = new V();
+  for (const t of [0.22, 0.42, 0.62, 0.82]) {
+    sample.lerpVectors(pass.start, aim, t).addScaledVector(bend, 4 * t * (1 - t));
+    const floor = g.district.surface(sample.x, sample.z, 0.53);
+    if (floor > sample.y + 1) {
+      bend.x *= 0.4;
+      bend.z *= 0.4;
+    } else if (floor > sample.y - 0.85) bend.y += floor + 0.85 - sample.y;
+  }
+  return bend;
+}
+
+export function stepDrive(g, pass) {
+  const { drive, age, duration } = pass;
+  if (pass.launch && !pass.fired && age >= drive.burst) {
+    pass.fired = true;
+    g.emit("propel", g.p.pos);
+  }
+  if (age >= drive.release) g.p.cable = "";
+  if (!pass.swept && age >= duration - 0.105) {
+    pass.swept = true;
+    g.emit("slash", g.p.pos, 0, "", { launch: pass.launch, drive: true });
+  }
 }

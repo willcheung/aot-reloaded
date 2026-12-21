@@ -1,6 +1,7 @@
 import { braced, disabledArm } from "./vulnerability.mjs";
 import { downed, locatePart, sideOf } from "./zones.mjs";
 import { timeLeft } from "./openings.mjs";
+import { returningFromCut } from "./strike-drive.mjs";
 import { clamp } from "../shared.mjs";
 
 function nearSide(p, e) {
@@ -11,12 +12,19 @@ function nearSide(p, e) {
 function available(e, zone) {
   return !(e.refractory?.[zone] > 0);
 }
+// Read the rising guard as soon as the hand starts moving. Waiting for
+// the palm to get halfway up advertises a nape that will already be
+// covered when a full wire attack arrives. Intercepts are separate.
+function guarding(e) {
+  const a = e.guard;
+  return a && !a.done && (e.covered || e.pose.cover > 0.42 || (!a.check && a.age > 0.13 && a.age < a.rise));
+}
 export function approachPart(g) {
   const { p, e } = g;
   const side = nearSide(p, e);
   if (downed(e)) return 0;
   if (braced(e)) return side;
-  if (e.guard && !e.guard.done && (e.covered || e.pose.cover > 0.42)) return e.guard.side > 0 ? 3 : 4;
+  if (guarding(e)) return e.guard.side > 0 ? 3 : 4;
   // Read height and approach once, at line acquisition. Flying through
   // waist height on the way to a chosen arm must not redirect the reel.
   if (e.stun || e.openTime) return 0;
@@ -88,13 +96,19 @@ export function assistTarget(g, input, dt) {
     a.source = "auto";
   }
   const hover = input.hover;
+  // Preview the far side of the selected body while approaching.
+  // Swapping opponents and firing the hook each check actual reach.
   const live = hover?.unit === e && hover.zone >= 0 && available(e, hover.zone);
   const fresh = live && stamp !== a.stamp;
   const linked = input.hook && p.hooked === e;
   // A click commits the blue cue the player actually saw. Movement sent
   // with the click (or under a stationary mouse as the camera banks)
   // is not a separate command to move the blades off the opening.
-  if (linked && (!live || (input.strike && p.ready))) {
+  // During a Swarm exit, give a flick one displayed frame to land.
+  // Then discard an empty pick before a passing wrist can claim it.
+  // Ordinary aiming keeps the full dwell time as the lens settles.
+  const settled = g.swarm && returningFromCut(g) && !input.dx && !input.dy;
+  if ((linked || settled) && (!live || (input.strike && p.ready))) {
     a.stamp = stamp;
     a.candidate = null;
     if (input.strike && p.ready) return;
@@ -131,8 +145,7 @@ export function assistTarget(g, input, dt) {
   if (p.zone && e.wounds?.[p.zone] && available(e, p.zone) && linked) return;
   if (linked || p.cable === "titan") {
     if (braced(e)) return use(g, p.zone === 1 || p.zone === 2 ? p.zone : nearSide(p, e), "stance");
-    if (e.guard && !e.guard.done && (e.covered || e.pose.cover > 0.42))
-      return use(g, e.guard.side > 0 ? 3 : 4, "guard");
+    if (guarding(e)) return use(g, e.guard.side > 0 ? 3 : 4, "guard");
     // Only the two fortified necks require a broken stance. On a lighter
     // opponent the cleared hand is already an opening to the nape.
     if (

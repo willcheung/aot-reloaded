@@ -99,6 +99,8 @@ async function hunt(browser, night) {
   await p.mouse.down();
   await p.mouse.up();
   await frame(7, 50);
+  assert.equal((await status()).score, 0, "the Scout is still travelling");
+  await frame(8, 50);
   assert.ok((await status()).score > 0, "left click while reeling");
   await key.up("Space");
   await key.press("p");

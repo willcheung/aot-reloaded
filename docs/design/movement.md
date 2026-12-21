@@ -30,6 +30,29 @@ The [GDC traversal session](https://www.gdcvault.com/play/1026084/Concrete-Jungl
 
 The [fencing biomechanics review](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0171578) describes coordinated weapon-arm extension and rear-leg drive in a lunge. That relationship applies to the planted cut. In the air, the loaded line or an existing rotation supplies the impulse. The opposite boot and free arm counterbalance the reach. [Parkour precision landings](https://pubmed.ncbi.nlm.nih.gov/29690830/) informed the separation of foot contact, knee flexion and recovery. [Gymnastics gaze research](https://pubmed.ncbi.nlm.nih.gov/33307374/) informed the timing of reacquiring a landmark after the turn. The [parkour kinematics study, Table 2](https://pmc.ncbi.nlm.nih.gov/articles/PMC7126243/) distinguishes flexion on arrival from the deepest knee bend. After a flip, watch the lead knee bend before contact. The pelvis and shoulders follow as the Scout absorbs the landing. These sources informed the staging and timing. All poses in the game are generated locally.
 
+## Cutting from a loaded line
+
+Hold the hook and press Strike once when the marker turns blue. An early press on the first straight approach crosses both guards. Steer across the shoulder at speed for a corkscrew. To arrive from below, hold Dive during the reel, release it before the opening, then strike as the line pulls up. A later click leaves less room for the approach and can produce a cartwheel. Keep watching the target through the release.
+
+| Situation | Visible action |
+| --- | --- |
+| Straight approach or a wide neck | Cross the guards, separate the hands, close both edges and tuck on the way out. |
+| Fast lateral approach with clearance | Wind the hips, release the cable early and open out of a corkscrew into the cut. |
+| Above the target or descending on a knee | Fold over the leading shoulder and extend the edge down. |
+| Climbing under a shoulder | Raise one knee, trail the other heel and draw the blade upward. |
+| Forearm | Split the wrists high and low, then close them across the moving arm. |
+| Level approach to a knee | Bank sideways and extend the outside boot opposite the blade. |
+| Passing alongside a shoulder | Separate the legs and carry the turn through a side aerial if the exit is clear. |
+| Exposed neck or final upright boss bar | Gather both knees, then reach down over the neck. Shorten the return for a rolling body. |
+
+The [reticle](../../src/ui/body-aim.mjs) can preview a body surface at 60 m. The [hook](../../src/game/grapple.mjs) still needs a clear shot within 42 m. In Swarm, hovering over a distant limb cannot switch opponents. The [strike planner](../../src/game/strike-drive.mjs) gives a loaded line around twice the ordinary nape reach on a boss and less on a street Titan. The approach angle, guard, altitude and clear path still matter. Letting go a frame before Strike gives up the long reach.
+
+The first 350 ms of visible blue earn Quick on a nape hit. [Focus](../../src/game/blade.mjs) eases back to normal speed by 1.08 s on a boss line and 0.70 s on a street Titan. An opening can close earlier or stay available after focus ends. A click starts the draw. A powered cut spends one short gas charge and opens the valve about a tenth of a second later. The final swing begins 105 ms before contact. Damage, sound, marks and reactions follow the actual contact check. After a hit the next hook is available in 0.38–0.46 s of simulation time, or 0.22 s after a kill with other Swarm targets alive. Release and press Hook again to change targets. Free look can take over during the cut.
+
+Keep timing, lift and side travel in the pilot's strike data. A Scout can override individual entries through `Run.play({ strikes })`. The [approach poses](../../src/animation/scout-commit.mjs) sample the belt, ribs and heels at different phases. They yield the last 70 ms to the existing [sword choreography](../../src/animation/choreography.mjs). The [trajectory](../../src/game/pass.mjs) follows the moving surface and tests scenery at each step. Check the [strike tests](../../tests/unit/strike-drive.test.mjs) before changing the valve, release or return of control.
+
+Against a wide guard, a Scout outside the shoulder rounds the upper arm on the way to the wrist. The [camera](../../src/render/camera.mjs) follows the same bend toward the open side. To check the return, hold Space and D against Beast, strike on the first blue cue and strike again as the right arm rises. Both hands should stay visible as the blades close. Run `node tests/camera/framing.mjs --assisted` to check the assisted approach in landscape and portrait.
+
 ## How the pose reaches the screen
 
 | Layer | Responsibility |

@@ -34,12 +34,12 @@ import { livingLegs } from "../animation/stride-contact.mjs";
 import { sweepScenery } from "../world/scenery.mjs";
 import { guidedPoint, strikeAxis, locatePart, reelPart, downed, proneOpening, clearLane } from "./zones.mjs";
 import { strikeArc, releasePose } from "./pass.mjs";
-import { launchStyle, strikeGas } from "./strike-drive.mjs";
+import { attackRange, launchStyle, onAttackLine, planStrike, stepDrive, strikeGas } from "./strike-drive.mjs";
 import { hitPart } from "../animation/injury.mjs";
 import { stopCut } from "./nape.mjs";
 import { napeDefense } from "./vulnerability.mjs";
 const { sin, cos, abs, atan2, max, min } = Math;
-export function pilot() {
+export function pilot(strikes = null) {
   const p = {
     pos: launch.clone(),
     vel: new V(),
@@ -77,6 +77,11 @@ export function pilot() {
     dir: 1,
     ready: false,
     precision: false,
+    strikes,
+    driveWindow: false,
+    lastStrike: null,
+    lastContact: -Infinity,
+    firstFocus: 0,
     focus: 0,
     contact: 0,
     dist: 0,
@@ -92,13 +97,17 @@ export function pilot() {
   return p;
 }
 const eye = new V();
-function survey(p, e, district) {
+function survey({ p, e, district, assisted }) {
   const x = p.pos.x - e.pivot.x,
     z = p.pos.z - e.pivot.z;
   p.angle = deltaAngle(e.yaw, atan2(x, z));
   const point = guidedPoint(p, e);
   const height = p.pos.y + 0.92 - point.y;
   p.dist = Math.hypot(p.pos.x - point.x, height, p.pos.z - point.z);
+  const direct = p.zone || downed(e);
+  const line = assisted && onAttackLine(p, e);
+  const reach = attackRange(p, e, direct, line);
+  p.driveWindow = line;
   const knee = (p.zone === 1 || p.zone === 2) && p.cable === "titan";
   const descending = height > 0.45 && p.vel.y < -7 && (knee || (p.plunge && p.ready));
   // The line can level out a few ticks before the knee enters reach.
@@ -112,19 +121,19 @@ function survey(p, e, district) {
     !p.assist &&
     p.dist < 11 &&
     (descending || (p.divingSlash && (leveling || (p.ready && (knee || p.plunge)))));
-  if (p.zone || downed(e)) {
+  if (direct) {
     const front = (p.pos.x - point.x) * p.zoneAxis.x + (p.pos.z - point.z) * p.zoneAxis.z;
     // A tumbling neck can cross the reticle and drop away before the
     // click. Reserve its next 160 ms of travel in focus time plus one
     // 30 Hz frame of scout motion. Close passes still work in midair.
     const travel = e.fall && !p.ready ? 0.16 * e.fall.neck.v.length() : 0;
     const reserve = e.fall && !p.ready ? Math.min(1.16, travel + 0.033 * p.vel.length()) : 0;
-    const inRange = p.ready ? p.dist < 4.51 : p.dist + reserve < 4.06;
+    const inRange = p.dist + reserve < reach;
     // Test the projected skin separately. The cable and the aim cue
     // still follow the neck joint during an exposed roll.
     const at = !p.zone && inRange ? napeSurface(e) : point;
     const origin = eye.set(p.pos.x, p.pos.y + 0.92, p.pos.z);
-    const active = inRange && (!e.fall || proneOpening(p, e, district, travel));
+    const active = inRange && (p.zone || proneOpening(p, e, district, travel));
     p.ready =
       active &&
       !!e.hp &&
@@ -135,7 +144,7 @@ function survey(p, e, district) {
       // A rising neck can skim a wall. The open ray excludes its
       // endpoint, but the blade still needs room at the contact itself.
       (p.zone || district.surface(at.x, at.z, 0.085) < at.y) &&
-      origin.distanceTo(at) + reserve < (p.ready ? 4.51 : 4.06) &&
+      origin.distanceTo(at) + reserve < reach &&
       clearLane(district, origin, at) &&
       (at === point ||
         (district.surface(point.x, point.z, 0.085) < point.y && clearLane(district, origin, point)));
@@ -143,14 +152,15 @@ function survey(p, e, district) {
     return;
   }
   // Hysteresis keeps the prompt stable when a crouching target suddenly lifts its head.
-  const grace = p.ready ? 0.62 : 0;
+  const flank = line ? (e.normal ? 2.04 : e.low ? 1.59 : 1.46) : e.low ? 1.92 : 2.07;
   p.ready =
     e.hp > 0 &&
     !napeDefense(e, p) &&
     p.stun === 0 &&
     p.reload === 0 &&
-    p.dist < (e.low ? 4.3 : 4.65 + e.h * 0.033) + grace &&
-    abs(p.angle) > (e.low ? 1.92 : 2.07) - grace * 0.15;
+    p.dist < reach &&
+    abs(p.angle) > flank - (p.ready ? 0.093 : 0) &&
+    (!line || clearLane(district, eye.set(p.pos.x, p.pos.y + 0.92, p.pos.z), point, 0.22));
   p.precision = p.ready && abs(p.angle) > 2.66 && p.dist < 3.48 + e.h * 0.014;
 }
 // A target can crouch or pull the nape away when its chest folds.
@@ -207,8 +217,14 @@ function hook(g, p, e, input, dt) {
   // Rise on the way in. Near the anchor use the swing's momentum to clear the shoulder.
   let target = e.nape.y - 0.94 + sin(min(1, p.hookTime / 1.32) * pi) * 2.43;
   target += (1 - rear) * near * (e.low ? 2.88 : 1.48);
+  if (g.assisted && e.id === "beast" && !p.queue && !p.assist)
+    target += 0.46 * smooth((abs(p.angle) - 1.45) / 0.72);
   if (e.low) target += rear * 1.69 + near * neckLead(e, 0.155);
   if (r > 13) target = max(target, min(18.5, 4.2 + (r - 11) * 1.41));
+  // Holding Dive on a live reel takes the lower line under the arm.
+  // Let go to climb again. The roof probes below always have priority.
+  if (g.assisted && input.dive && !input.rise && !e.low && !p.queue && !p.assist)
+    target -= 5.65 * smooth((26 - p.dist) / 12);
   let safe = target;
   if (g.forest) g.district.skirt(pos, vel, p.dir);
   else
@@ -527,7 +543,7 @@ function cameraHeading(g, input, dt) {
   const pitch = clamp(atan2(y, Math.hypot(x, z)), -0.96, 1.06);
   // In a crowd, snapping the heading to the dying Titan can carry the
   // next hook past the rest of the wave. Keep following the swing.
-  if (p.ready && !g.swarm) {
+  if (p.ready && !p.driveWindow && !g.swarm) {
     p.view += deltaAngle(p.view, yaw);
     p.pitch = pitch;
   } else {
@@ -595,6 +611,7 @@ function steer(g, input, dt) {
   if (p.pass) {
     const pass = p.pass;
     pass.age += dt;
+    if (pass.drive) stepDrive(g, pass);
     const point = pass.direct && !pass.zone ? napeSurface(e, pass) : guidedPoint(p, e);
     const { target, aim, intended, blocked, done } = strikeArc(g, pass, point, dt);
     vel
@@ -606,6 +623,11 @@ function steer(g, input, dt) {
     if (pass.direct && !pass.zone && e.pose.rise) vel.sub(pass.drift).clampLength(0, 60).add(pass.drift);
     else vel.clampLength(0, 60);
     collision(g, p, e, dt, true);
+    if (pass.drive)
+      p.dist = eye
+        .copy(pos)
+        .setY(pos.y + 0.92)
+        .distanceTo(point);
     p.yaw += deltaAngle(p.yaw, atan2(point.x - pos.x, pos.z - point.z)) * decay(21, dt);
     p.air = p.ground ? 0 : 1;
     if (done) {
@@ -618,8 +640,9 @@ function steer(g, input, dt) {
             !clearLane(g.district, eye.set(pos.x, pos.y + 0.92, pos.z), point)));
       const obstructed =
         pass.direct && (Math.abs(intended - pos.y) > 0.21 || Math.hypot(pos.x - aim.x, pos.z - aim.z) > 0.2);
-      if (sealed || pos.distanceTo(aim) > 1.24 || obstructed) {
-        if (pass.direct) {
+      const screened = pass.drive && !clearLane(g.district, eye.set(pos.x, pos.y + 0.92, pos.z), point);
+      if (sealed || screened || pos.distanceTo(aim) > (pass.drive ? 0.19 : 1.24) || obstructed) {
+        if (pass.direct || pass.drive) {
           p.grip = 0.1;
           p.invuln = Math.min(0.102, p.invuln);
         }
@@ -637,6 +660,14 @@ function steer(g, input, dt) {
       p.pass = null;
       const landed = pass.zone ? hitPart(g, pass) : g.critical(pass.crit, pass.speed, pass);
       if (landed) {
+        if (pass.drive) {
+          p.lastStrike = pass.drive.name;
+          p.lastContact = g.time;
+          // Swarm can offer a fresh hook before the next blade swing.
+          p.grip = g.swarm?.alive && !e.hp ? g.next : pass.drive.recovery;
+          p.reload = pass.drive.rearm;
+          p.invuln = 0.29;
+        }
         // A side swing already in progress keeps its recovery. It must not
         // catch the same rooftop again simply because Q or E is still down.
         p.afterCut = !input.left && !input.right && !input.pin;
@@ -647,7 +678,7 @@ function steer(g, input, dt) {
     }
     return;
   }
-  if (e) survey(p, e, g.district);
+  if (e) survey(g);
   // Leave 200 ms for an early assisted press. The target still has to
   // enter the same blue window and the player still needs one press per cut.
   if (e && input.strike && p.stun === 0) p.intent = g.assisted && p.cable === "titan" ? 0.304 : 0.24;
@@ -783,7 +814,7 @@ function steer(g, input, dt) {
     p.yaw += release * settle * clamp(turn, -pace, pace);
   }
   if (!e) return;
-  survey(p, e, g.district);
+  survey(g);
   if (beginMove(g)) return;
   if (p.ready) {
     p.contact += dt;
@@ -791,7 +822,12 @@ function steer(g, input, dt) {
     p.contact = 0;
     if (p.dist > 8) p.focus = 0;
   }
-  if (p.intent && p.reload === 0 && !p.stun && (p.ready || p.intent < 0.104 || p.dist > 9)) {
+  if (
+    p.intent &&
+    p.reload === 0 &&
+    !p.stun &&
+    (p.ready || p.intent < 0.104 || p.dist > (p.driveWindow ? 14 : 9))
+  ) {
     p.swing = 0.01;
     p.intent = 0;
     p.reload = 0.37;
@@ -844,9 +880,16 @@ function steer(g, input, dt) {
       p.pass.wide = p.pass.form === "cross" && e.id === "beast";
       p.pass.paired = p.pass.wide || (crit && !(p.pass.direct ? p.pass.low : e.low));
       p.pass.launch = launchStyle(p, p.pass, input);
-      p.cable = "";
+      if (p.driveWindow) {
+        planStrike(g, p.pass, input, guidedPoint(p, e));
+        p.grip = p.reload = p.pass.duration + 0.29;
+        p.invuln = p.pass.duration + 0.2;
+        g.emit("draw", pos);
+      } else {
+        p.cable = "";
+        g.emit("slash", pos, 0, "", { launch: p.pass.launch });
+      }
       if (p.pass.launch) spendGas(g, strikeGas);
-      g.emit("slash", pos, 0, "", { launch: p.pass.launch });
     } else {
       g.emit("slash", pos);
       if (p.zone && e.refractory?.[p.zone] > 0) g.emit("resist", p.zonePoint, p.zone);

@@ -187,7 +187,9 @@ async function test(browser) {
   assert.equal(await waitCue("Strike", 160, 50), true);
   await p.mouse.down();
   await p.mouse.up();
-  await frame(9, 50);
+  await frame(4, 50);
+  assert.equal(await p.locator("#segments .live").count(), 3, "the draw cannot deal damage");
+  await frame(10, 50);
   assert.equal(await p.locator("#segments .live").count(), 2);
   for (let i = 0; i < 8 && (await p.locator("#segments .live").count()); i++) {
     const cue = await waitOpening(50);

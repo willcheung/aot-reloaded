@@ -15,6 +15,7 @@ import { pickupStone, stoneFrame, stoneFlight } from "../animation/boulder.mjs";
 import { footprintOf } from "../game/forge.mjs";
 import * as T from "three";
 import { V, pi, tau, clamp, smooth, sat, lerp, random } from "../shared.mjs";
+import { targetRange } from "../game/grapple.mjs";
 import { attackRadius } from "../game/rival.mjs";
 const { abs, min, max, pow, cos, sin } = Math;
 const UP = new V(0, 1, 0),
@@ -438,11 +439,18 @@ export function effects(host, scoutSight) {
           : 0;
       // A cold, narrow wake from the tips. Reserve the wide gold trail
       // and sparks for a real cut, even if it interrupts the roll.
+      const arc =
+        a?.drive && !a.cancel
+          ? smooth((a.age - a.drive.burst) / 0.082) * smooth((a.duration - a.age - 0.049) / 0.09)
+          : 0;
       const airTrail = reduced
         ? 0
-        : (a?.form ? 0.46 : 0.24) *
-          smooth((spinPhase - 0.07) / 0.29) *
-          (1 - smooth((spinPhase - 0.61) / 0.27));
+        : max(
+            arc * (a?.drive?.name === "spiral" ? 0.48 : 0.26),
+            (a?.form ? 0.46 : 0.24) *
+              smooth((spinPhase - 0.07) / 0.29) *
+              (1 - smooth((spinPhase - 0.61) / 0.27)),
+          );
       for (let i = 0; i < 2; i++) {
         const side = hero.sides[i];
         const move = a?.move;
@@ -480,7 +488,7 @@ export function effects(host, scoutSight) {
         !closeUp &&
         !g.swarm?.shift &&
         e?.hp &&
-        p.dist < 36 &&
+        p.dist < (p.aim?.over ? targetRange : 36) &&
         !p.pass &&
         !(t - e.cuts?.at(-1)?.time < 0.38)
       ) {

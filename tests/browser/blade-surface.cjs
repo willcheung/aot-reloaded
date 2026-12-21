@@ -25,8 +25,8 @@ const assert = require("node:assert/strict");
     assert.ok(collar.maxError < 0.008, "skin error " + collar.maxError);
     assert.equal(shoulder.passes, 3);
     assert.equal(driven.passes, 18);
-    // Three Beast entries and the late precision pair on Female.
-    assert.equal(driven.contacts, 22);
+    // Thirteen paired approaches, five single-edge variations.
+    assert.equal(driven.contacts, 31);
     // Two single Armored approaches and both edges on the wide Beast cut.
     assert.equal(shoulder.contacts, 4);
     assert.ok(shoulder.maxError < 0.08 && shoulder.minHand > 0.085);

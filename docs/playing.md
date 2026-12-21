@@ -96,9 +96,11 @@ The game includes [*Bells of Vesper*](../assets/audio/bells-of-vesper.mp3). Its 
 
 ![A scout evading a Titan between the trees](images/forest.jpg)
 
-Choose **Scout hunt → Begin hunt**. Aim at a nearby Titan and hold **Space** until you swing behind the neck. Click or press **J** as soon as the blue ring appears. Its arc shows how much slow motion remains, up to **1.38 seconds**. You can still strike after the arc runs out if the cue stays blue. A guard, a wall or a moving target can close the opening earlier. The **✦** marks a precision bonus. You can earn it through timing or by steering the white dot onto the target until the ring turns red. You can still hit on blue.
+Choose **Scout hunt → Begin hunt**. Aim at a nearby Titan and hold **Space**. Click or press **J** as soon as the blue ring appears. Keep the line attached until you strike. The Scout can start the cut while still rounding the shoulder.
 
-The Scout picks the move when you attack. Expect a crossing cut on a standing nape, a tight diagonal cut against Jaw or the face, a rising cut under a guarding arm, a sweep at a level knee and an overhead cut on a dive or a fallen neck. The Scout rolls away when there’s room. No extra keys are required.
+The ring drains as the game returns to full speed. On a Titan line this takes up to **1.08 seconds** against a boss or **0.70 seconds** against a street Titan. You can still strike with an empty ring if the cue stays blue. A guard, a wall or a moving target can close the opening earlier. The **✦** marks a precision bonus. Earn it through timing or by steering the white dot onto the target until the ring turns red.
+
+Your Scout picks the move. For a crossing cut, strike early on a straight approach. For a corkscrew, steer across the shoulder at speed with room to turn. Hold **X** during the reel and release it below the shoulder to cut upward on the climb. Watch the hands split around a forearm or the outside boot swing wide on a knee sweep. Against a fallen Titan, the Scout can finish with a short overhead cut.
 
 Keep holding the line for another pass. A disabled arm or leg only buys time. Cut the nape to finish the Titan, then release, aim and press again.
 

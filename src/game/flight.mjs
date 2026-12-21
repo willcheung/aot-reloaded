@@ -171,6 +171,7 @@ function advanceStroke(f, p, e, dt) {
       paired: !!pass?.paired,
       form: pass?.form,
       launch: pass?.launch,
+      drive: pass?.drive,
       wide: !!pass?.wide,
       crowd: !!pass?.crowd,
       diving: !!pass?.diving,
@@ -244,8 +245,9 @@ export function strokeWeight(a) {
   if (!a) return 0;
   // A free slash out of an inverted power dive must first bring the
   // shoulders back over the belt. Finish before the original hit tick.
-  const enter =
-    a.move === "strike"
+  const enter = a.drive
+    ? 0.105
+    : a.move === "strike"
       ? 0.129 + 0.013 * (a.corner || 0) + 0.02 * (a.inverted || 0)
       : a.move === "crosscut"
         ? 0.173
@@ -645,7 +647,7 @@ export function advanceFlight(p, e, dt, district, input) {
   // few metres of line, not time spent waiting for the player's click.
   const guard =
     onLine && !p.zone && !p.divingSlash
-      ? smooth((10 - p.dist) / 3.4) * (1 - smooth((p.focus - 0.17) / 0.21))
+      ? smooth(((p.driveWindow ? 13 : 10) - p.dist) / 3.4) * (1 - smooth((p.focus - 0.17) / 0.21))
       : 0;
   f.highGuard = lerp(f.highGuard, guard, decay(p.pass ? 11 : 21, dt));
   // A longer look lets the swords separate before the click. Let the
@@ -658,7 +660,7 @@ export function advanceFlight(p, e, dt, district, input) {
   f.brace = lerp(f.brace, onLine ? smooth((9 - p.dist) / 5) : 0, decay(12, dt));
   // Load the back shoulder before committing to the pass. Maintain
   // that side for the first frames after letting go of the cable.
-  const close = onLine ? smooth((10.5 - p.dist) / 5.5) : 0;
+  const close = onLine ? smooth(((p.driveWindow ? 13.25 : 10.5) - p.dist) / 4.5) : 0;
   // Anticipate the selected target but keep the committed swing on its
   // original line. Cycling zones can happen right in the middle of a draw.
   const zone = p.zone;

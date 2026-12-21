@@ -33,10 +33,29 @@ const up = new V(0, 1, 0);
 // still stops the effect immediately. It never extends reach or forces a hit.
 export const focusSeconds = 1.38;
 export const quickStrikeSeconds = 0.35;
+const street = { release: 0.4, fade: 0.3 };
+const boss = { release: 0.77, fade: 0.31 };
+
+// The ring measures the remaining slowdown. The target can stay open
+// after the clock has run out, or move away before the ring is empty.
+export function focusRemaining(p) {
+  const { release, fade } = p.hooked?.normal ? street : boss;
+  return Math.max(0, 1 - p.focus / (p.driveWindow ? release + fade : focusSeconds));
+}
+
 export function focusStep(p, dt) {
   if (!p.ready || p.swing || p.focus >= focusSeconds) return dt;
   const t = p.focus + dt * 0.5;
   p.focus = Math.min(focusSeconds, p.focus + dt);
+  // Keep moving toward the precision window in a crowd. The next
+  // defender may already be attacking the bell.
+  if (p.driveWindow) {
+    const { release, fade } = p.hooked?.normal ? street : boss;
+    const resume = smooth((t - release) / fade);
+    if (p.hooked?.normal) return dt * (0.79 + 0.21 * resume);
+    const hold = smooth((t - 0.16) / 0.23);
+    return dt * (0.68 - 0.19 * hold + 0.51 * resume);
+  }
   const hold = smooth((t - 0.32) / 0.2);
   const release = smooth((t - (focusSeconds - 0.2)) / 0.2);
   return dt * (0.39 - 0.08 * hold + 0.69 * release);
@@ -155,5 +174,6 @@ export function registerCut(g, point, zone, speed, pass) {
   cuts.push(cut);
   if (pass?.diving) cut.diving = true;
   if (pass?.form) cut.form = pass.form;
+  if (pass?.drive) cut.technique = pass.drive.name;
   return cut;
 }

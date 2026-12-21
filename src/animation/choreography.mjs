@@ -2,6 +2,7 @@ import { aerialCut } from "../game/strike-drive.mjs";
 import { motionTrack } from "./tracks.mjs";
 import { flyingCut } from "./scout-sabre.mjs";
 import { drawStrike } from "./scout-crossing.mjs";
+import { committedPose } from "./scout-commit.mjs";
 import { followThrough } from "./airborne.mjs";
 import { V, lerp, smooth } from "../shared.mjs";
 import { armPose, joint, legs, makeSpin, propPoint } from "./articulation.mjs";
@@ -467,8 +468,9 @@ function play(m, a, turn, air) {
     // Get the ribs around before the hand. Leave the blade clock
     // and the moment of contact unchanged.
     const lead = aerialCut(a) ? dt * (1 - 0.27 * pulse(dt, -0.133, -0.068, 0.016, 0.134)) : dt;
-    if (reverse < 1) cut(m, a, lead, d, w, false);
-    if (a.form) drawStrike(m, a, dt, d, w);
+    const stroke = a.drive ? w * ramp(dt, -0.231, -0.119) : w;
+    if (reverse < 1 && stroke) cut(m, a, lead, d, stroke, false);
+    if (a.form && stroke) drawStrike(m, a, dt, d, stroke);
     if (reverse > 0) cut(m, a, dt - interval * 2, -d, w * reverse, true);
   }
   return weight;
@@ -520,6 +522,7 @@ export function choreograph(m, p, turn) {
   const out = Math.max(play(m, f.outgoing, turn, f.weight), followThrough(m, f, f.outgoing, turn));
   const action = Math.max(play(m, f.action, turn, f.weight), followThrough(m, f, f.action, turn));
   if (f.raisedBlade > 0.001 || f.action?.diving || f.action?.form === "dive") divingSlash(m, f);
+  committedPose(m, f.action, turn, action);
   return out * (1 - action) + action;
 }
 
@@ -569,11 +572,14 @@ export function matchContact(m, p) {
   const dt = strokeTime(a) - leadTime;
   // Pass over the shoulder with the belt held back. The point reaches
   // down first. Bring the hips through as the edges meet the nape.
-  if (aerialCut(a)) {
+  if (aerialCut(a) || (a.drive && !a.zone && !a.low)) {
     const t = strokeTime(a);
     const hover = pulse(t, -0.158, -0.081, -0.06, 0.051) * (a.crowd || a.wide ? 1 : 0.46);
+    const tuck = a.drive ? pulse(t, -0.155, -0.073, -0.032, 0) : 0;
     const rise = smooth(((a.slope || 0) - 0.2) / 0.4) * pulse(t, 0, 0.06, 0.11, 0.22);
-    goal.set(0, 0.136 * hover + 0.08 * rise, -0.215 * hover).applyAxisAngle(up, p.yaw - a.heading);
+    goal
+      .set(0, 0.136 * hover + 0.08 * rise + 0.067 * tuck, -0.215 * hover - 0.195 * tuck)
+      .applyAxisAngle(up, p.yaw - a.heading);
     m.bones.hips.position.addScaledVector(goal, 1 / m.root.scale.y);
   }
   // Give the return wrist another frame to meet the incoming shoulder

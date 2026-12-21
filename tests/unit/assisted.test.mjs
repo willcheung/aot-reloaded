@@ -26,19 +26,30 @@ test("Every playable Scout starts in free look with automatic targeting in comba
   assert.ok(clash.you && !clash.p.free && !clash.assisted);
 });
 
-test("An open line accepts an immediate cut or a late cut during focus, then the incoming kick wins", () => {
-  for (const hz of [30, 60, 120]) {
-    for (const delay of [0, 1.32, 1.55]) {
+test("A clear line stays live after focus ends until the incoming kick reaches the Scout", () => {
+  // The straight reel can clear the heel. Steer left until blue to
+  // put the return in its path, then try either side of the impact.
+  const trials = [
+    [0, 0, true],
+    [0, 1.32, true],
+    [0, 1.55, true],
+    [-1, 1.7, true],
+    [-1, 1.8, false],
+  ];
+  for (const hz of [30, 60, 120, 144]) {
+    for (const [steer, delay, shouldHit] of trials) {
       const g = Run.play({ start: 1, intro: true });
       const initial = g.e.hp;
-      for (let i = 0; i < 4 * hz && !g.p.ready; i++)
-        g.step(1 / hz, { hook: i >= Math.round((16 * hz) / 60) });
+      for (let i = 0; i < 4 * hz && !g.p.ready; i++) {
+        const hook = i >= Math.round((16 * hz) / 60);
+        g.step(1 / hz, { hook, x: hook ? steer : 0 });
+      }
       assert.ok(g.p.ready && !g.p.zone);
       for (let i = 0; i < Math.round(delay * hz); i++) g.step(1 / hz, { hook: true });
-      const shouldHit = delay < 1.38;
       assert.equal(g.p.ready, shouldHit, hz + " Hz, " + delay + " s");
+      assert.equal(g.p.health < 100, !shouldHit);
       g.step(1 / hz, { hook: true, strike: true });
-      for (let i = 0; i < hz / 2; i++) g.step(1 / hz, { hook: true });
+      for (let i = 0; i < 0.75 * hz; i++) g.step(1 / hz, { hook: true });
       assert.equal(g.e.hp, initial - Number(shouldHit));
       assert.equal(g.p.health < 100, !shouldHit);
       const hit = g.take().find((e) => e.type === "hit");
@@ -88,13 +99,17 @@ test("A single strike chooses the approach, keeps one contact and only damages a
 });
 
 test("Quick Strike rewards the press through 350 ms, once, only for a confirmed nape cut", () => {
+  const cue = Run.play({ start: 1, intro: true });
+  let first = 0;
+  while (!cue.p.ready && first < 180) cue.step(dt, { hook: first++ >= 16 });
+  assert.ok(cue.p.ready && cue.p.dist > 8);
   for (const [frames, bonus] of [
     [-1, 0],
     [21, 100],
     [22, 0],
   ]) {
     const g = Run.play({ start: 1, intro: true });
-    for (let i = 0; i < 185; i++) g.step(dt, { hook: i >= 16, strike: i === 132 + frames });
+    for (let i = 0; i < first + frames + 60; i++) g.step(dt, { hook: i >= 16, strike: i === first + frames });
     const hit = g.take().find((e) => e.type === "hit");
     assert.equal(hit.data.quick, bonus);
     assert.equal(g.style.points, bonus);
@@ -129,7 +144,8 @@ test("A fresh grapple catches during recoil without resetting the blade cooldown
 test("Holding a hook keeps the next opening framed through recoil until the player steers", () => {
   const g = Run.play({ start: 3, intro: true });
   const { p } = g;
-  for (let i = 0; i < 415; i++) g.step(1 / 120, { hook: i >= 32, strike: i === 336 });
+  for (let i = 0; i < 450 && !g.hits; i++) g.step(1 / 120, { hook: i >= 32, strike: p.ready });
+  for (let i = 0; i < 64 && !p.zone; i++) g.step(1 / 120, { hook: true });
   assert.equal(g.hits, 1);
   assert.ok(p.grip && p.guided);
   assert.equal(p.zone, 3);
@@ -145,6 +161,30 @@ test("An unreachable Swarm target cannot take focus from a clear shot", () => {
   g.p.preview = { titan: first };
   g.step(dt, { aimStamp: 1, hover: { unit: other, zone: 5, reachable: false } });
   assert.equal(g.e, first);
+  g.step(dt, { aimStamp: 2, hover: { unit: first, zone: 4, reachable: false } });
+  assert.equal(g.p.zone, 4);
+  assert.ok(g.p.aim.over && !g.p.aim.reachable && !g.p.hooked && !g.p.cable);
+});
+
+test("A Swarm limb drifting under an idle reticle needs fresh aim, including after a flick", () => {
+  const g = Run.play({ mode: "swarm" });
+  const hand = { unit: g.e, zone: 4, reachable: true };
+  g.p.lastContact = g.time;
+  assistTarget(g, { aimStamp: 1, dx: 0.15 }, dt);
+  assistTarget(g, { aimStamp: 1 }, dt);
+  assistTarget(g, { aimStamp: 1, hover: hand }, dt);
+  assert.equal(g.p.zone, 0);
+  // The input is sampled using the previous frame's lens. Only the
+  // next frame sees the actual endpoint of this flick.
+  assistTarget(g, { aimStamp: 2, dx: -0.13 }, dt);
+  assistTarget(g, { aimStamp: 2, hover: hand }, dt);
+  assert.equal(g.p.zone, 4);
+  // Outside the short recovery, a slower camera pan still reaches its endpoint.
+  g.time += 2;
+  assistTarget(g, { aimStamp: 3, dx: -0.17 }, dt);
+  for (let i = 0; i < 6; i++) assistTarget(g, { aimStamp: 3 }, dt);
+  assistTarget(g, { aimStamp: 3, hover: { ...hand, zone: 1 } }, dt);
+  assert.equal(g.p.zone, 1);
 });
 
 test("Hover is a suggestion, never a hit or a change mid-swing", () => {
@@ -306,9 +346,13 @@ test("Finish bonuses require actual consecutive airborne finishes. Damage and la
   assert.equal(cutStyle(g, true, true), null);
 });
 test("A click up to 200 ms early can catch a real opening, without auto-fire or an extra hit", () => {
+  const cue = new Run({ start: 3, assisted: true, intro: true });
+  let first = 0;
+  while (!cue.p.ready && first < 180) cue.step(dt, { hook: first++ >= 16 });
+  assert.ok(cue.p.ready);
   for (const [press, hits] of [
-    [145, 1],
-    [143, 0],
+    [first - 12, 1],
+    [first - 13, 0],
     [null, 0],
   ]) {
     const g = new Run({ start: 3, assisted: true, intro: true });

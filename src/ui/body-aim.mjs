@@ -1,6 +1,6 @@
 import { Ray, Vector3 } from "three";
 import { clearShot } from "../world/anchors.mjs";
-import { bodySegments, titanReach } from "../game/grapple.mjs";
+import { bodySegments, targetRange, titanReach } from "../game/grapple.mjs";
 import { downed } from "../game/zones.mjs";
 
 const ray = new Ray();
@@ -36,7 +36,9 @@ export function pickBody(g, cam, input, height) {
   function hit(unit, a, b, radius, zone = -1) {
     const d2 = ray.distanceSqToSegment(a, b, null, contact);
     const d = shoulder.subVectors(contact, ray.origin).dot(ray.direction);
-    if (d < 0.1 || d > titanReach + unit.h + 18) return;
+    if (d < 0.1 || d > targetRange + unit.h + 18) return;
+    const range = gear.distanceTo(contact) - radius;
+    if (range > targetRange) return;
     const miss = Math.sqrt(d2) - radius;
     if (miss > Math.min(0.57, pixel * d * (zone < 0 ? 1 : 7))) return;
     const entry = d - Math.sqrt(Math.max(0, radius * radius - d2));
@@ -50,12 +52,12 @@ export function pickBody(g, cam, input, height) {
       if (ray.direction.dot(front) > 0.1) part = 0;
     }
     if (downed(unit)) part = 0;
-    const reachable = gear.distanceTo(contact) - radius <= titanReach && clearShot(g.district, gear, contact);
+    const reachable = range <= titanReach && clearShot(g.district, gear, contact);
     depth = rank;
     best = { unit, zone: part, reachable };
   }
   function visit(e) {
-    if (!e?.hp || e.heart.distanceToSquared(gear) > (titanReach + e.h + 10) ** 2) return;
+    if (!e?.hp || e.heart.distanceToSquared(gear) > (targetRange + e.h) ** 2) return;
     bodySegments(e, hit);
   }
   if (g.swarm && !g.p.hooked && g.p.cable !== "titan") {

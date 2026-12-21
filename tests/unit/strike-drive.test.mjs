@@ -1,19 +1,48 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { Matrix4 } from "three";
 import { Run } from "../../src/simulation.mjs";
 import { V } from "../../src/shared.mjs";
 import { launchStyle, strikeGas } from "../../src/game/strike-drive.mjs";
 import { releasePose } from "../../src/game/pass.mjs";
-import { strikeDuration } from "../../src/game/flight.mjs";
+import { followNape } from "../../src/game/zones.mjs";
 import { rig } from "../../src/animation/rig.mjs";
 import { scoutPose } from "../../src/animation/scout-pose.mjs";
 import { pilotMotion } from "../../src/animation/acrobatics.mjs";
 import { propPoint } from "../../src/animation/articulation.mjs";
 
-function pass({ hz = 120, start = 0, wait = 0, reserve, observe } = {}) {
-  const g = Run.play({ intro: true, start }),
+test("A loaded finish steers around a rolling shoulder without extending blade reach", () => {
+  const shoulder = new V(0, 1.5, 0);
+  const e = {
+    nape: new V(0.92, 0, -0.915),
+    fall: { contacts: [{ at: shoulder, r: 1.72 }] },
+    model: { bones: { neck: { matrixWorld: new Matrix4().makeRotationX(Math.PI / 2) } } },
+  };
+  const start = -0.59;
+  const approach = () => ({
+    heading: start,
+    axis: new V(-Math.sin(start), 0, Math.cos(start)),
+    drive: { name: "finish" },
+  });
+  const pass = approach();
+  const wall = approach();
+  for (let i = 0; i < 24; i++) {
+    const previous = pass.heading;
+    followNape(e, pass, { surface: () => -2 }, 1 / 120);
+    followNape(e, wall, { surface: () => 2 }, 1 / 120);
+    assert.ok(Math.abs(pass.heading - previous) <= 7 / 120 + 1e-9);
+  }
+  const stance = e.nape.clone().addScaledVector(pass.axis, 1.04);
+  assert.ok(Math.abs(stance.distanceTo(e.nape) - 1.04) < 1e-9);
+  assert.ok(stance.setY(shoulder.y).distanceTo(shoulder) >= 1.72 + 0.33);
+  assert.equal(wall.heading, start, "never turn through a building to reach the nape");
+});
+
+function pass({ hz = 120, start = 0, wait = 0, reserve, observe, strikes } = {}) {
+  const g = Run.play({ intro: true, start, strikes }),
     { p } = g;
-  const launches = [];
+  const launches = [],
+    beats = [];
   let open = 0,
     press,
     cost,
@@ -29,23 +58,58 @@ function pass({ hz = 120, start = 0, wait = 0, reserve, observe } = {}) {
       cost = before - p.gas;
     }
     for (const k of g.take()) {
+      if (["draw", "propel", "slash", "hit"].includes(k.type)) beats.push([k.type, frame - press]);
       if (k.type === "slash" && k.data?.launch) launches.push(k.data.launch);
       if (k.data?.cut) {
-        const { launch, exit } = p.flightState.action;
-        hit = { launch, exit, tick: frame - press, y: p.pos.y, paired: !!k.data.cut.second };
+        const { launch, exit, duration, drive } = p.flightState.action;
+        hit = { launch, exit, duration, drive, tick: frame - press, y: p.pos.y, paired: !!k.data.cut.second };
       }
     }
     observe?.(g, press == null ? -1 : frame - press);
     if (hit) apex = Math.max(apex, p.pos.y - hit.y);
-    if (press != null && frame - press > hz) break;
+    if (hit && frame - press - hit.tick > hz) break;
   }
   assert.equal(g.hits, 1);
   assert.ok(hit, "expected a real blade contact");
-  return { hit, cost, launches, apex, score: g.score };
+  return { hit, cost, launches, apex, beats, score: g.score };
 }
 
+test("A Scout can change the gather without changing another pilot or an attack in flight", () => {
+  const strikes = { cross: { load: 0.075 } };
+  const modified = pass({
+    strikes,
+    observe(g, age) {
+      if (age === 0) strikes.cross.load = 0.16;
+    },
+  });
+  const normal = pass();
+  assert.equal(modified.hit.drive.burst, 0.075);
+  assert.equal(normal.hit.drive.burst, 0.12);
+  assert.ok(modified.beats[1][1] < normal.beats[1][1]);
+  assert.equal(modified.hit.tick, normal.hit.tick);
+});
+
+test("Release with Strike spends the visible tension. Release a frame earlier breaks the attack line", () => {
+  for (const hz of [30, 60, 120, 144]) {
+    for (const delay of [0, 1]) {
+      const g = Run.play({ intro: true });
+      const { p } = g;
+      let frame = 0;
+      while (!p.ready && frame < hz * 3) g.step(1 / hz, { hook: frame++ >= hz / 4 });
+      assert.ok(p.ready && p.dist > 8 && p.cable === "titan");
+      if (delay) g.step(1 / hz);
+      g.step(1 / hz, { strike: true });
+      assert.equal(!!p.pass?.drive, !delay);
+      for (let i = 0; i < hz; i++) g.step(1 / hz);
+      assert.equal(g.hits, Number(!delay));
+      assert.equal(g.take().filter((e) => e.type === "propel").length, Number(!delay));
+      assert.equal(p.hooked, null);
+    }
+  }
+});
+
 test("The jet opens once on a live line. A near-empty tank still gets the same hit and score", () => {
-  for (const hz of [30, 60, 120]) {
+  for (const hz of [30, 60, 120, 144]) {
     const powered = pass({ hz });
     const dry = pass({ hz, reserve: strikeGas / 2 });
     assert.deepEqual(powered.launches, ["flip"]);
@@ -53,7 +117,18 @@ test("The jet opens once on a live line. A near-empty tank still gets the same h
     assert.ok(Math.abs(powered.cost - dry.cost - strikeGas) < 1e-6);
     assert.equal(powered.score, dry.score);
     assert.equal(powered.hit.tick, dry.hit.tick);
-    assert.ok(Math.abs(powered.hit.tick / hz - strikeDuration) <= 1 / hz);
+    assert.ok(Math.abs(powered.hit.tick / hz - powered.hit.duration) <= 1 / hz);
+    assert.ok(powered.hit.duration > 0.55 && powered.hit.duration < 0.7);
+    assert.deepEqual(
+      powered.beats.map(([event]) => event),
+      ["draw", "propel", "slash", "hit"],
+    );
+    assert.deepEqual(
+      dry.beats.map(([event]) => event),
+      ["draw", "slash", "hit"],
+    );
+    assert.ok(Math.abs(powered.beats[1][1] / hz - powered.hit.drive.burst) <= 1 / hz);
+    assert.ok(Math.abs((powered.hit.tick - powered.beats[2][1]) / hz - 0.105) <= 1 / hz);
     assert.ok(powered.apex > dry.apex + 1.5);
   }
 });
@@ -81,14 +156,15 @@ test("The first click crosses the swords, folds head below belt and opens uprigh
         );
         if (l.x > 0.1 && r.x < -0.05 && p.pos.y + Math.min(l.y, r.y) > head.y) crossed++;
       }
-      if (age > 19) {
+      if (p.flightState.action?.exit) {
         const up = head.clone().sub(at(m.bones.hips)).normalize().y;
         if (up < -0.55 && m.sides.every((b) => at(b.foot).y > head.y)) inverted++;
         if (inverted && up > 0.7) recovered = true;
       }
     },
   });
-  assert.equal(hit.tick, 19);
+  assert.equal(hit.drive.name, "cross");
+  assert.equal(hit.tick, Math.round(120 * hit.duration));
   assert.ok(crossed > 12 && inverted > 5 && recovered, JSON.stringify({ crossed, inverted, recovered }));
 });
 

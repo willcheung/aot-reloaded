@@ -373,7 +373,7 @@ export function fastestThreat(g) {
   return warning;
 }
 
-export function rewardCut(g, perfect) {
+export function rewardCut(g, perfect, drive) {
   const { p, swarm: s, e } = g;
   if (!s.used && s.charge < fullCharge) {
     s.charge = Math.min(fullCharge, s.charge + (perfect ? 2 : 1));
@@ -381,7 +381,9 @@ export function rewardCut(g, perfect) {
   }
   if (!e.hp) {
     s.alive--;
-    g.next = s.alive ? 0.42 : 2.2;
+    // Let the player fire a new line during a powered escape. A kill
+    // never hooks the next opponent automatically.
+    g.next = s.alive ? (drive ? 0.22 : 0.42) : 2.2;
     if (s.alive) {
       p.grip = 0.41;
       p.reload = 0.46;

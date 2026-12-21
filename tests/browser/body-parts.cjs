@@ -72,17 +72,31 @@ async function targeting(browser, name) {
     );
     assert.ok(found, selector + " " + JSON.stringify(await status()));
   };
-  const strike = async (reaction = 5, waitFrames = 19) => {
+  const strike = async (reaction = 5, waitForHit = true) => {
     await until("#cue.on:not([hidden])");
     await frame(reaction);
     assert.ok(await page.isVisible("#cue.on"), name + " lost the blue cue before the press");
+    const before = [await bars(), await hp()];
     if (touch) {
       await down(1, "#tStrike");
       await frame();
       await release(1);
     } else if (pad) await button(2);
     else await k.press("j");
-    if (waitFrames) await frame(waitFrames);
+    if (waitForHit) {
+      // Observe the damage on the HUD, including a knee cut that
+      // changes the stance without removing a nape segment.
+      await page.evaluate(([parts, hp]) => {
+        for (let i = 0; i < 60; i++) {
+          window.advance(1);
+          if (
+            document.querySelector("#partBars").textContent !== parts ||
+            document.querySelectorAll("#segments .live").length !== hp
+          )
+            break;
+        }
+      }, before);
+    }
   };
   try {
     await click("#hunt");
@@ -151,10 +165,10 @@ async function targeting(browser, name) {
     const arm = await part();
     assert.match(arm, /arm/);
     assert.equal(await bars(), "◆");
-    await strike(5, 0);
+    await strike(5, false);
     // A player can tap again during the impact freeze. Act on the first
     // frame of the opening, without waiting for the exit spin to finish.
-    await until("#followUp:not([hidden])", 30);
+    await until("#followUp:not([hidden])", 60);
     if (touch) assert.ok(await page.isEnabled("#targetName"));
     assert.equal(await hp(), 3);
     assert.equal(await part(), "Nape");

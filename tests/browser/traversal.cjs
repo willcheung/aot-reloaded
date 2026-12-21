@@ -236,9 +236,10 @@ async function desktop(browser) {
   assert.equal(await waitForCut(page), true);
   await frame(9);
   await keys.press("j");
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 55; i++) {
     await frame();
     assert.ok(await page.isHidden("#danger.urgent"), "dodge unavailable during a protected strike");
+    if ((await status()).score) break;
   }
   await keys.up("Space");
   assert.ok((await status()).score > 500);
