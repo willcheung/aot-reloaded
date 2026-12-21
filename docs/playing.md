@@ -11,18 +11,18 @@
 **Jaw and War Hammer** are preview only. Select either gray portrait and choose **Inspect** to view the Titan. Choose an unlocked portrait to start a match. Both Titans can still appear later in a hunt.
 
 1. Choose **Scout hunt → Elderwood** and leave Attack selected. Hold **Space** when the ring turns gold. Steer with **A** or **D**. Use the pointer to select a body part, or leave the mouse alone for automatic targeting.
-2. Swing past the shoulder. Click or press **J** on **blue**. The Scout performs the whole cut. A star marks a precision bonus. A hand over the neck becomes the next target. Cut it on blue or press **Shift** to dodge the backhand.
-3. Try a counter in **Scout hunt → Vesper Ward → Beast**. Stay on the starting roof. Wait for the boulder to leave his hand, then click or press **J** on **gold**. Break the stone for 150 points. Press **2** to follow with Crosscut.
+2. Swing past the shoulder. Click on **blue**. The Scout performs the whole cut. A star marks a precision bonus. A hand over the neck becomes the next target. Cut it on blue or press **Shift** to dodge the backhand.
+3. Try a counter in **Scout hunt → Vesper Ward → Beast**. Stay on the starting roof. Wait for the boulder to leave his hand, then click on **gold**. Break the stone for 150 points. Press **2** to follow with Crosscut.
 
 Gold also works against some frontal swipes. A red **Dodge** prompt means press **Shift**. Attacks such as Colossal’s steam cannot be parried. Each location and lighting choice has its own best score.
 
 ### Flying between fights
 
-Tap **C** to jump or push off a wall. Hold it for a powered climb. Tap again in open air for a short lift. Hold **X** to dive, keep it down through a fast landing to slide, then jump out of the slide. Aim up or down and press **Shift** to dash along your view.
+Right-click to jump or push off a wall. Hold it for a powered climb. Tap again in open air for a short lift. Hold **S**, then hold the **right mouse button** to dive. Keep the button down through a fast landing to slide, then jump out of the slide. Aim up or down and press **Shift** to dash along your view.
 
 In **Scout hunt** and **Swarm**, aim before you fire. With **Grapple assist** on, a **gold ring** means a visible Titan is within 42 m of your gear. Follow the small gold arrow beside the crosshair to line up a new shot. It disappears when the ring turns gold. A near miss beside a limb still counts. A **cyan diamond** means **Space** will catch scenery within 78 m. A solid diamond marks a direct hit. A dashed diamond offers a nearby surface in the direction you’re facing. A white dot means there’s no shot. Missing costs no gas.
 
-Tap **C** to jump, then hold **E** for one right-hand swing or **Q** for one on the left. Let go early to coast, then press again to keep moving. Each hand gets one anchor per press. Passing the anchor, losing tension or breaking the roof releases the cable. Without another line, gravity brings you down.
+Right-click to jump, then hold **E** for one right-hand swing or **Q** for one on the left. Let go early to coast, then press again to keep moving. Each hand gets one anchor per press. Passing the anchor, losing tension or breaking the roof releases the cable. Without another line, gravity brings you down.
 
 **Choose your posture.** Hold a grapple to swing upright from the hips. Hold **W** or push the stick forward to lean into a faster pass. Release forward to sit back into the swing. On an open swing, hold **Shift** (gamepad **B**, touch **Dash**) to slide feet first. Land with enough speed to skid across the roof. Release to recover. A tap still dashes, and a dodge warning takes priority.
 
@@ -30,7 +30,7 @@ Tap **C** to jump, then hold **E** for one right-hand swing or **Q** for one on 
 
 **Chain grapples.** Release **Space** after a cut, aim for a roof or another Titan and press **Space** again. You can fire while the blades recover. Keep holding to reel back to the same living Titan. Let go near the top of a fast swing to trade some forward speed for extra airtime.
 
-**Change speed in the air.** Double-tap **W** to burst along your path or **S** to brake and lift. Up close, a double-tap to either side dodges. Powered moves share **Shift**’s half-point gas cost and cooldown. A corkscrew needs no extra gas. On a controller or touchscreen, flick the movement stick twice in the same direction, returning to centre between flicks.
+**Change speed in the air.** Hold **S** or pull back on the stick to brake on a cable. You can keep **W** held while braking. Release to reel in again. Braking leaves the line attached and costs no extra gas. Double-tap **W** to burst along your path or **S** to brake and lift. Up close, a double-tap to either side dodges. Powered moves share **Shift**’s half-point gas cost and cooldown. A corkscrew needs no extra gas. On a controller or touchscreen, flick the movement stick twice in the same direction, returning to centre between flicks.
 
 **Carry your speed.** Keep holding forward and Space as you pass a roof or tree. The spare hook can catch one more clear anchor ahead. A missed shot, broken anchor or stall ends the line. A fast forward landing can lead into a short slide. Release forward to stop the slide.
 
@@ -48,7 +48,7 @@ Both drills use assistance and a finite tank. They skip the leaderboard, persona
 
 ![The timed course through Elderwood](images/flight.jpg)
 
-Fly the 581 m Elderwood course through **20 gates**. The clock starts on movement. Hold **Space** to reel in, add **W** for speed and tap **J** or click as each gate turns gold. A timed boost adds speed and builds your chain. Rewinding a gate keeps your remaining gas. **R** returns you to the last gate for a 1.5 second penalty. On a controller use RT, left stick, X and D-pad left or right. On touch use Hook, Move, Boost and Reset.
+Fly the 581 m Elderwood course through **20 gates**. The clock starts on movement. Hold **Space** to reel in, add **W** for speed and click as each gate turns gold. A timed boost adds speed and builds your chain. Rewinding a gate keeps your remaining gas. **R** returns you to the last gate for a 1.5 second penalty. On a controller use RT, left stick, X and D-pad left or right. On touch use Hook, Move, Boost and Reset.
 
 Flight trial has its own controls. **Space** always reels toward the gate. Hold **G** or the **middle mouse button** to catch a tree trunk under the reticle.
 
@@ -62,11 +62,11 @@ On the next attempt, the violet scout flies your fastest route. The ghost fades 
 | --- | --- | --- |
 | W A S D | Run or steer in flight. Hold W while grappling to approach faster. A and D choose the side. | Approach, retreat, or circle the rival. |
 | Space | Hold to grapple. Release and press again for a new line. | Cast the current skill. K also works. |
-| J or left mouse | Strike on blue. Parry on gold. | Punch. Tap again to chain. |
+| Left click | Strike on blue. Add Shift on early blue for power. Parry on gold. | Punch. Tap again to chain. |
 | Q / E | Q hooks left, E hooks right. One swing per press. | — |
 | G | Toggle grapple assist. Turn it off for exact scenery shots. | |
-| C | Jump, kick off a wall, or hold to rise | Hold to guard |
-| X | Dive or slide | |
+| Right mouse | Jump, kick off a wall, or hold to rise | Hold to guard |
+| S + right mouse | Dive or slide | |
 | Shift | Tap to dodge for 0.5 gas. Hold on an open swing to slide feet first. | Dodge |
 | 1 / 2 / 3 | Vault, Crosscut, Cyclone | — |
 | Mouse or arrows | Look around and aim. In Hunt the wheel cycles body parts. | |
@@ -96,11 +96,15 @@ The game includes [*Bells of Vesper*](../assets/audio/bells-of-vesper.mp3). Its 
 
 ![A scout evading a Titan between the trees](images/forest.jpg)
 
-Choose **Scout hunt → Begin hunt**. Aim at a nearby Titan and hold **Space**. Click or press **J** as soon as the blue ring appears. Keep the line attached until you strike. The Scout can start the cut while still rounding the shoulder.
+Choose **Scout hunt → Begin hunt**. Aim at a nearby Titan and hold **Space**. Click as soon as the blue ring appears. Keep the line attached until you strike. The Scout can start the cut while still rounding the shoulder.
 
 The ring drains as the game returns to full speed. On a Titan line this takes up to **1.08 seconds** against a boss or **0.70 seconds** against a street Titan. You can still strike with an empty ring if the cue stays blue. A guard, a wall or a moving target can close the opening earlier. The **✦** marks a precision bonus. Earn it through timing or by steering the white dot onto the target until the ring turns red.
 
-Your Scout picks the move. For a crossing cut, strike early on a straight approach. For a corkscrew, steer across the shoulder at speed with room to turn. Hold **X** during the reel and release it below the shoulder to cut upward on the climb. Watch the hands split around a forearm or the outside boot swing wide on a knee sweep. Against a fallen Titan, the Scout can finish with a short overhead cut.
+**Try the dive against Female.** Hold **Space** from the starting roof. Leave the movement keys alone and click as soon as the ring turns blue. With height and space above the nape, the Scout folds over the shoulder, dives and cuts. Hold **W** into the strike for a faster crossing cut or bank with **A** or **D** at speed for a corkscrew. To cut upward, hold **S + right mouse** during the approach and release below the shoulder.
+
+**Choose your moment.** A regular cut on a grapple takes **½ HP** from a standing boss. Hold **Shift** as you reel in, then click in the first **0.35 seconds** of blue to spend **2 gas** and deal **1 HP**. Release Shift and press it again for each power cut. On a controller use **B + X**. On touch use **Dash + Strike**. A late click or an almost empty tank still gives a regular cut if the opening is there. Street Titans, fallen bosses and close cuts off the line take full damage without a modifier.
+
+**Read the hand.** The Scout targets the first guard for you. Repeated light cuts can draw a backhand. Tap **A** or **D** or aim at the raised arm and strike on blue. You can also dodge on red. Watch the hands split around a forearm or the outside boot swing wide on a knee sweep. Against a fallen Titan, the Scout can finish with a short overhead cut.
 
 Keep holding the line for another pass. A disabled arm or leg only buys time. Cut the nape to finish the Titan, then release, aim and press again.
 
@@ -123,16 +127,16 @@ A warning bar shows when a Titan is about to attack. Dash just before it fills. 
 
 ### Target a body part
 
-**Aim the crosshair at a limb or the face. Hold the grapple and click or press J on blue.** Gold shows the selected area. The camera can follow the swing without changing the target. If you leave the choice to your Scout, the approach height and the Titan’s pose determine the target. An exposed back favors the nape.
+**Aim the crosshair at a limb or the face. Hold the grapple and click on blue.** Gold shows the selected area. The camera can follow the swing without changing the target. If you leave the choice to your Scout, the approach height and the Titan’s pose determine the target. An exposed back favors the nape.
 
 In Scout hunt you can also cycle with the wheel or return to the nape with **R**. Left and right belong to the Titan. The marker on the selected part shows the remaining hits as diamonds or a countdown during recovery. Only a nape cut can finish a Titan.
 
 | Target | Hits | Effect |
 | --- | --- | --- |
 | Left or right leg | 1 on a street Titan, 2 on most bosses, 3 on Armored and Colossal | The knee folds on the injured side. Momentum and nearby walls, roofs or trees affect where the body lands. A surviving Titan pushes back up. |
-| Left or right arm | 1, or 2 on Armored and Colossal | Interrupt the arm and buy time for a follow-up. A covering arm takes just one hit. Your Scout targets the covering arm automatically. |
+| Left or right arm | 1, or 2 on Armored and Colossal | Interrupt the arm and buy time for a follow-up. A covering arm takes just one hit. Your Scout targets the first guard. Bank to target a backhand. |
 | Face | 1 | Briefly daze the Titan and interrupt its attack. |
-| Nape | 1 HP per connected cut | Only a nape cut takes the last HP. Get behind the target and wait for a clear path. A covering hand blocks the cut. |
+| Nape | ½ HP for a regular grapple cut on a standing boss, 1 HP for a power cut or an exposed neck | Only a nape cut takes the last HP. Get behind the target and wait for a clear path. A covering hand blocks the cut. |
 
 **[Break Armored’s guard](https://aot-reloaded.vibecodingdad.com/#guard-break).** Hold the grapple and click on blue each time. Your Scout picks the covering hand and then the knee on that side. Cutting the knee while the arm is disabled drops the Titan onto its shoulder and adds 0.65 seconds to the follow-up.
 
@@ -182,7 +186,7 @@ A neutral **Shift** dodge while hooked close behind a Titan follows the cable. H
 
 Choose **Swarm**, pick the boss you want to face, and press **Defend the bell**. Watch the side streets. Runners can reach the tower while you’re still swinging around a Heavy.
 
-1. Hold **Space** to grapple. The camera follows the swing. Strike with **left mouse** or **J** when the cue turns blue. You can hold through another pass at the same Titan. Release and press again for the next one.
+1. Hold **Space** to grapple. The camera follows the swing. Click when the cue turns blue. You can hold through another pass at the same Titan. Release and press again for the next one.
 2. Point at a visible Titan before hooking, or use **R** or the **mouse wheel** to switch. The grapple stays with that Titan until you release it.
 3. The map shows the bell in gold, the scout in blue, and enemies in red and orange. A white diamond marks the current target. A pulsing circle warns of an attack on the tower. **Shift** lets you dodge an incoming attack on the scout.
 4. Aim for the **✦** in the blue strike cue. The first pair of perfect cuts in each wave restores up to 8 bell strength and awards 475 points.
@@ -217,7 +221,7 @@ You briefly become War Hammer, cast your last equipped Forge drawing or **Starfa
 
 ## Titan clash
 
-Pick a portrait and an opponent. Five Titans can enter the arena. Jaw and War Hammer are available in **Inspect**. Move or attack to skip the transformation. Approach with **W**, tap **J** for a three-hit combination, and mix in a special. A held guard reduces damage at the cost of stamina. A timed dodge avoids a hit entirely. Nightfall gives your rival more health and shorter attack delays.
+Pick a portrait and an opponent. Five Titans can enter the arena. Jaw and War Hammer are available in **Inspect**. Move or attack to skip the transformation. Approach with **W**, click three times for a combination, and mix in a special. A held guard reduces damage at the cost of stamina. A timed dodge avoids a hit entirely. Nightfall gives your rival more health and shorter attack delays.
 
 | Titan | Signature move | What to try |
 | --- | --- | --- |

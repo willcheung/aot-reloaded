@@ -78,7 +78,7 @@ test("a held line clears the rising hips from both shoulders without moving the 
 });
 
 test("the draw stays clear of the outer hip on a slower, wider reel", () => {
-  // The 1.38 s focus curve reaches the precision mark 66 ticks after blue.
-  follow(false, -1, -1, 267, 333);
-  follow(false, 1, -1, 294, 322);
+  // Feather the brake. Full back holds the Scout outside the leap.
+  follow(false, -1, -0.62, 284, 316);
+  follow(false, 1, -0.62, 288, 319);
 });

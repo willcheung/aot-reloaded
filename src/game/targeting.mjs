@@ -17,7 +17,12 @@ function available(e, zone) {
 // covered when a full wire attack arrives. Intercepts are separate.
 function guarding(e) {
   const a = e.guard;
-  return a && !a.done && (e.covered || e.pose.cover > 0.42 || (!a.check && a.age > 0.13 && a.age < a.rise));
+  return (
+    a &&
+    !a.riposte &&
+    !a.done &&
+    (e.covered || e.pose.cover > 0.42 || (!a.check && a.age > 0.13 && a.age < a.rise))
+  );
 }
 export function approachPart(g) {
   const { p, e } = g;
@@ -131,7 +136,11 @@ export function assistTarget(g, input, dt) {
     return;
   }
   a.candidate = null;
-  if (p.intent) return;
+  // A buffered click on the retreat must not pin automatic targeting
+  // to a neck that has since disappeared behind a hand. A deliberate
+  // aim still wins. Changing the target clears that old click in use().
+  const autoGuard = linked && a.source === "auto" && !p.zone && (guarding(e) || e.guard?.riposte);
+  if (p.intent && !autoGuard) return;
   if (a.source === "manual") {
     // A manual pick survives the first launch, then expires on a
     // deliberate detach. Releasing Space restores assisted selection.
@@ -145,7 +154,11 @@ export function assistTarget(g, input, dt) {
   if (p.zone && e.wounds?.[p.zone] && available(e, p.zone) && linked) return;
   if (linked || p.cable === "titan") {
     if (braced(e)) return use(g, p.zone === 1 || p.zone === 2 ? p.zone : nearSide(p, e), "stance");
-    if (guarding(e)) return use(g, e.guard.side > 0 ? 3 : 4, "guard");
+    // A repeat counter needs a deliberate bank or a manual arm pick.
+    // Carry that bank through the click, even after the stick centres.
+    const counter = e.guard?.riposte && !e.guard.done;
+    const bank = counter && (a.source === "guard" || Math.abs(input.x) > 0.4);
+    if (bank || guarding(e)) return use(g, e.guard.side > 0 ? 3 : 4, "guard");
     // Only the two fortified necks require a broken stance. On a lighter
     // opponent the cleared hand is already an opening to the nape.
     if (

@@ -1,4 +1,4 @@
-const { launch, play } = require("../helpers/chrome.cjs");
+const { pressMouse, launch, play } = require("../helpers/chrome.cjs");
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
 
@@ -128,14 +128,14 @@ async function check(browser, width, height, touch) {
     };
     let target = await opening();
     if (/arm/i.test(target)) {
-      await key.press("j");
+      await pressMouse(p);
       await frame(14, 50);
       assert.match(await p.textContent("#toast"), /Guard broken/);
       assert.equal(await p.locator("#segments .live").count(), 1);
       target = await opening();
     }
     assert.equal(target, "Nape");
-    await key.press("j");
+    await pressMouse(p, { power: true });
     await frame(15, 50);
     assert.equal(await p.locator("#segments .live").count(), 0);
     await key.up("Space");

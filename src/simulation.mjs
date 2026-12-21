@@ -1,5 +1,6 @@
 // World units are metres. Fixed substeps keep presses, contacts and the
 // time-slowing strike window consistent over different rendering frame rates.
+import { powerInput } from "./game/strike-drive.mjs";
 import { maneuver } from "./game/maneuvers.mjs";
 import { makeStyle, groundStyle, trackStyle, cutStyle } from "./game/style.mjs";
 import { takeFollowUp } from "./game/openings.mjs";
@@ -237,8 +238,9 @@ export class Run {
   }
   damageTarget(e, cut = null, approachSpeed = 0) {
     // Limb injuries and War Hammer impacts cannot remove the last bar.
-    if (!e.hp || (cut ? cut.zone !== 0 : e.hp === 1)) return;
-    e.hp--;
+    if (!e.hp || (cut ? cut.zone !== 0 : e.hp <= 1)) return;
+    const damage = Math.min(e.hp, cut?.damage ?? 1);
+    e.hp -= damage;
     if (cut) {
       if (e.hp || e.fall) respond(e, cut);
     } else e.hit = 1;
@@ -258,7 +260,7 @@ export class Run {
       if (!this.swarm || e === this.swarm.captain) this.stones.length = 0;
     }
     cancel(e, cut ? 0.68 : 1.31);
-    guardNape(this, e);
+    guardNape(this, e, damage);
     if (e.dropSpeed == null && e.hp && !e.fall) e.pos.y = 0;
   }
   critical(perfect, speed, pass = this.p.pass) {
@@ -267,11 +269,14 @@ export class Run {
     const binding = {};
     const point = napeSurface(e, pass, binding);
     const cut = registerCut(this, point, 0, speed, pass);
+    cut.damage = Math.min(e.hp, pass?.damage ?? 1);
     if (binding.rest) cut.skin = binding;
     const follow = takeFollowUp(this, perfect);
     this.damageTarget(e, cut, speed);
     if (perfect) this.precise++;
     let gain = 200 + Math.floor(Math.min(speed, 40) * 4) + (perfect ? 175 : 0) + Math.min(this.combo, 9) * 25;
+    // Do not double the base score by farming two half cuts per bar.
+    gain = Math.round(gain * cut.damage);
     bladeStop(this, e.hp ? 8 : 12);
     const style = cutStyle(this, perfect, !e.hp, follow);
     if (style) gain += style.points;
@@ -287,6 +292,8 @@ export class Run {
     const pair = this.swarm ? rewardCut(this, perfect, pass?.drive) : 0;
     this.emit(e.hp ? "hit" : "break", point, gain, perfect ? "perfect" : e.id, {
       blade: true,
+      power: !!pass?.power,
+      damage: cut.damage,
       quick,
       combo: this.combo,
       speed,
@@ -315,6 +322,7 @@ export class Run {
     // Use the blue cue the player saw, before targeting or substeps advance.
     // An early buffered slash may still connect, but earns no reaction bonus.
     const wasReady = this.p?.ready;
+    if (!this.you && !this.down) powerInput(this, input);
     // Releasing Hook on the same frame as Strike spends the tension
     // already on screen. A release on an earlier frame has no such line.
     if (

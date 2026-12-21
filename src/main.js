@@ -255,10 +255,10 @@ function displayMenu() {
     ? notes[ent.id]
     : swarm
       ? mode.night
-        ? "Protect the bell against three faster waves. The boss takes an extra hit at night."
+        ? "Protect the bell against three faster waves. The boss has one more HP at night."
         : "Defend the bell for three waves. " + firstCut
       : mode.night
-        ? "Defeat all seven before the clock runs out. Each Titan needs an extra strike at night."
+        ? "Defeat all seven before the clock runs out. Each Titan has one more HP at night."
         : "Hunt all seven Titans. " + firstCut;
   $("dayTime").querySelector("span").textContent = mode.night ? "Nightfall" : "Daylight";
   $("dayTime")

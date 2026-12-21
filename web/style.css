@@ -593,8 +593,13 @@ h1 {
 #segments .live {
   background: linear-gradient(180deg, #ffc881, #f49150);
 }
+#segments .half {
+  background-size: 50% 100%;
+  background-repeat: no-repeat;
+  background-color: #1916128a;
+}
 #segments.guarded .live {
-  background: repeating-linear-gradient(115deg, #ece7d8 0 4px, #9b9f9c 4px 6px);
+  background-image: repeating-linear-gradient(115deg, #ece7d8 0 4px, #9b9f9c 4px 6px);
 }
 #hud #targetName {
   color: inherit;
@@ -2990,7 +2995,8 @@ body.touch:not(.controller) #skills :is([data-state="cooling"], [data-state="emp
     width: 96vw;
   }
   #guide dl {
-    gap: 0.23em 0.62em;
+    margin: 0.44em 0;
+    gap: 0.15em 0.55em;
   }
 }
 @media (max-height: 540px) and (min-aspect-ratio: 1/1) {

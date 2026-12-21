@@ -1,7 +1,7 @@
 // Play through the bundled game. These checks only observe the public HUD
 // and use real pointer / keyboard events, CDP touch and a standard test pad.
 const assert = require("node:assert/strict");
-const { launch, play, fingersFor } = require("../helpers/chrome.cjs");
+const { launch, play, fingersFor, pressMouse } = require("../helpers/chrome.cjs");
 
 // Mouse look receives relative deltas while the browser owns the pointer.
 const look = (page, x, y) =>
@@ -25,7 +25,7 @@ async function point(browser) {
   await click("#faces button:nth-child(4)");
   await click("#learn");
   const keys = await page.locator("#bindings dt").allTextContents();
-  assert.deepEqual(keys.slice(0, 3), ["Mouse / arrows", "Space", "Click / J"]);
+  assert.deepEqual(keys.slice(0, 3), ["Mouse / arrows", "Space", "Click"]);
   assert.ok(!keys.includes("T") && !keys.includes("F"));
   await click("#resume");
   await click("#start");
@@ -136,7 +136,12 @@ async function practice(browser, device) {
     await finger.touch(2, [x, y]);
     await finger.touch(2, [x + 41, y], "touchMove");
   };
-  const press = async (dodge) => {
+  const press = async (dodge, power = false) => {
+    if (power) {
+      if (pad) await button(1, true);
+      else if (touch) await finger.touch(4, "#tDash");
+      else await held("Shift", true);
+    }
     if (pad) {
       await button(dodge ? 1 : 2, true);
       await button(dodge ? 1 : 2, false);
@@ -148,6 +153,11 @@ async function practice(browser, device) {
     else {
       await page.mouse.down();
       await page.mouse.up();
+    }
+    if (power) {
+      if (pad) await button(1, false);
+      else if (touch) await finger.release(4);
+      else await held("Shift", false);
     }
   };
   const until = (selector, limit = 360) =>
@@ -240,11 +250,18 @@ async function practice(browser, device) {
     assert.ok(await until("#cue.on:not([hidden])"), device + " contact " + i);
     if (i === 2) assert.match(await page.textContent("#cue"), /diving slash/i);
     const before = Number(await page.textContent("#score"));
-    await press(false);
+    const power = (await page.textContent("#cue")).includes("2× damage");
+    await press(false, power);
     // The toast belongs to physical contact. A long line still has
     // both blades in flight at the old fixed 23-frame sample.
     await frame(12);
-    for (let elapsed = 12; elapsed < 55 && Number(await page.textContent("#score")) === before; elapsed += 2)
+    // A topple awards no points. Sample it before the feedback fades.
+    const limit = i === 2 ? 55 : 102;
+    for (
+      let elapsed = 12;
+      elapsed < limit && Number(await page.textContent("#score")) === before;
+      elapsed += 2
+    )
       await frame(2);
     await frame(4);
     const info = await page.locator("#toast").evaluate((el) => {
@@ -269,10 +286,56 @@ async function practice(browser, device) {
     /3 hit combo/,
   ].entries())
     assert.match(receipts[i], pattern, device + " " + receipts.join(", "));
+  assert.match(receipts[0], /Power cut/);
   assert.match(receipts[6], /Titan down/);
   await hook(false);
   await done();
   console.log("DRILLS · " + device + " 5/5, 4/4, " + seen.join(" → "));
+}
+
+async function grappleControls(browser) {
+  for (const power of [false, true]) {
+    const { page, frame, click, done, waitCue, status } = await play(browser);
+    const key = page.keyboard;
+    const speed = async () => parseInt(await page.textContent("#pace"), 10);
+    await click("#hunt");
+    await click("#faces button:nth-child(2)");
+    await click("#start");
+    await frame(4);
+    for (const code of ["c", "j", "x"]) await key.down(code);
+    await frame(8);
+    for (const code of ["c", "j", "x"]) await key.up(code);
+    assert.equal(await speed(), 0);
+    await frame(4);
+    await key.down("Space");
+    await frame(29);
+    if (power) {
+      await key.down("Shift");
+    } else {
+      assert.ok((await speed()) > 20);
+      await key.down("w");
+      await key.down("s");
+      await frame(15);
+      assert.equal((await status()).lock, "Braking");
+      assert.ok((await speed()) <= 5);
+      await key.up("s");
+      await frame(12);
+      assert.ok((await speed()) > 15);
+      await key.up("w");
+    }
+    assert.equal(await waitCue(power ? "2× damage" : "Strike", 125, 1000 / 60), true);
+    await frame(3);
+    await pressMouse(page);
+    // Releasing the modifier in the click frame must still count.
+    if (power) await key.up("Shift");
+    await frame(60);
+    assert.equal((await status()).score, 0, "the dive has not made contact yet");
+    await frame(34);
+    assert.ok((await status()).score > 0);
+    assert.equal(await page.locator("#segments .half").count(), power ? 0 : 1);
+    assert.match(await page.textContent("#toast"), power ? /power cut/i : /½/);
+    await done();
+  }
 }
 
 async function focusRing(browser, swarm) {
@@ -316,7 +379,7 @@ async function aimedCut(browser) {
   await page.mouse.up();
   await frame(4);
   assert.ok(await page.isHidden("#reticle"));
-  await frame(40);
+  await frame(92);
   const reward = await page.innerText("#toast");
   assert.match(reward, /perfect cut/i);
   assert.match(reward, /\+100 quick strike/i);
@@ -333,7 +396,7 @@ async function recast(browser) {
   assert.ok(await waitCue("Strike", 120, 1000 / 60));
   assert.ok(await page.isVisible("#cue.on:not([hidden])"));
   await page.mouse.click(688, 373);
-  await frame(44);
+  await frame(96);
   assert.match(await page.innerText("#toast"), /\+100 quick strike/i);
   await page.keyboard.up("Space");
   await frame(4);
@@ -355,6 +418,7 @@ async function recast(browser) {
 (async () => {
   const browser = await launch();
   try {
+    await grappleControls(browser);
     await point(browser);
     await focusRing(browser, false);
     await focusRing(browser, true);

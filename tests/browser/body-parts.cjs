@@ -1,4 +1,4 @@
-const { launch, play, fingersFor } = require("../helpers/chrome.cjs");
+const { pressMouse, launch, play, fingersFor } = require("../helpers/chrome.cjs");
 const assert = require("node:assert/strict");
 
 // The clock runs at 60 Hz. Read prompts directly off the rendered HUD.
@@ -56,7 +56,10 @@ async function targeting(browser, name) {
     if (on) await k.down("Space");
     else await k.up("Space");
   };
-  const hp = () => page.locator("#segments .live").count();
+  const hp = () =>
+    page
+      .locator("#segments")
+      .evaluate((el) => el.querySelectorAll(".live").length - el.querySelectorAll(".half").length * 0.5);
   const part = () => page.textContent("#partLabel");
   const bars = () => page.textContent("#partBars");
   const until = async (selector, limit = 220) => {
@@ -82,16 +85,18 @@ async function targeting(browser, name) {
       await frame();
       await release(1);
     } else if (pad) await button(2);
-    else await k.press("j");
+    else await pressMouse(page);
     if (waitForHit) {
       // Observe the damage on the HUD, including a knee cut that
       // changes the stance without removing a nape segment.
       await page.evaluate(([parts, hp]) => {
-        for (let i = 0; i < 60; i++) {
+        for (let i = 0; i < 104; i++) {
           window.advance(1);
           if (
             document.querySelector("#partBars").textContent !== parts ||
-            document.querySelectorAll("#segments .live").length !== hp
+            document.querySelectorAll("#segments .live").length -
+              document.querySelectorAll("#segments .half").length * 0.5 !==
+              hp
           )
             break;
         }
@@ -157,7 +162,7 @@ async function targeting(browser, name) {
     await grapple(true);
     await strike();
     await until("#segments.guarded");
-    assert.equal(await hp(), 3);
+    assert.equal(await hp(), 3.5);
     assert.ok(!(await page.isVisible("#cue.on")));
     assert.equal(await page.locator("#partSelect, #partAction").count(), 0);
     await shot("guard-" + name);
@@ -170,7 +175,7 @@ async function targeting(browser, name) {
     // frame of the opening, without waiting for the exit spin to finish.
     await until("#followUp:not([hidden])", 60);
     if (touch) assert.ok(await page.isEnabled("#targetName"));
-    assert.equal(await hp(), 3);
+    assert.equal(await hp(), 3.5);
     assert.equal(await part(), "Nape");
     assert.match(await page.textContent("#toast"), /Guard broken.*arm disabled/);
     assert.ok(!(await page.isVisible("#segments.guarded")));
@@ -185,7 +190,7 @@ async function targeting(browser, name) {
     assert.equal(await bars(), "Down");
     assert.equal(await part(), "Nape");
     assert.ok(parseFloat(await page.textContent("#followTime")) > 3.6);
-    assert.equal(await hp(), 3);
+    assert.equal(await hp(), 3.5);
     await grapple(false);
     if (touch) await click("#pauseGame");
     else if (pad) await button(9);

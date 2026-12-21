@@ -1,10 +1,41 @@
 import { V, clamp, smooth } from "../shared.mjs";
-import { blocksWith } from "./zones.mjs";
+import { blocksWith, downed } from "./zones.mjs";
+import { quickStrikeSeconds } from "./blade.mjs";
 
 // One short valve opening on a live Titan line. The choice belongs to
 // this pass, so a second Scout, a retarget or a delayed render cannot
 // change its takeoff. Clearance is checked again at actual contact.
 export const strikeGas = 0.05; // Roughly 64 ms at the Hunt reel's normal flow.
+export const powerGas = 2;
+
+// Time only the click. A fresh modifier can be held through the approach,
+// but cannot carry over to the next exchange.
+export function powerWindow({ p, e }) {
+  return !!(
+    e?.hp > 0.5 &&
+    !e.normal &&
+    !downed(e) &&
+    p.ready &&
+    p.driveWindow &&
+    !p.zone &&
+    p.gas >= powerGas &&
+    p.focus <= p.firstFocus + quickStrikeSeconds + 1e-8
+  );
+}
+
+export function powerInput(g, input) {
+  const { p, e } = g;
+  const line = e?.hp && p.cable === "titan" && p.hooked === e && !p.pass && !p.stun;
+  const primed = line && !e.normal && (input.dash || (input.dashHeld && p.powerState === "primed"));
+  if (line && input.strike && p.driveWindow) {
+    // Keep an early click in the normal buffer. Missing the bonus or
+    // choosing a limb or a street Titan must never turn a cut into a dash.
+    input.power = !!primed && powerWindow(g);
+    input.dash = false;
+  }
+  p.powerState = !input.dashHeld ? "" : primed && !input.strike ? "primed" : "spent";
+}
+
 export function launchStyle(p, pass, input) {
   if (p.cable !== "titan" || p.ground || p.gas < strikeGas) return null;
   if (pass.form !== "cross" || input.dive || Math.abs(input.x) > 0.8) return "drive";
@@ -64,7 +95,7 @@ const rider = {
 
 function choose(p, e, pass, input, point, clear) {
   const height = p.pos.y + 0.92 - point.y;
-  if (!p.zone && (pass.direct || (e.hp === 1 && !e.normal && !e.low))) return "finish";
+  if (!p.zone && (pass.direct || (e.hp <= pass.damage && !e.normal && !e.low))) return "finish";
   if (pass.diving || height > 5.1 || (input.dive && height > 1.1)) return "dive";
   if (p.zone === 1 || p.zone === 2) return "sweep";
   if (p.zone === 3 || p.zone === 4) return "shear";
@@ -94,12 +125,28 @@ export function planStrike(g, pass, input, point) {
   const { p, e, district } = g;
   const clearance = p.pos.y - p.floor;
   const clear = clearance > 2.1 && point.y - district.surface(point.x, point.z, 0.55) > 2.6;
-  const name = choose(p, e, pass, input, point, clear);
+  // Let the first long, unsteered wire spend its height on the turnover.
+  // A bank still asks for a spiral, W for the fast crossing. Short returns
+  // keep their momentum. The finishing stroke owns the last opening.
+  const combo = returningFromCut(g);
+  const powered = !!pass.launch;
+  const high = p.pos.y + 0.92 > point.y + 1.1 && p.dist > 5.6;
+  const neutral = Math.abs(input.x) < 0.35 && input.z < 0.35 && p.contact <= 0.31;
+  const overhead =
+    powered &&
+    clear &&
+    high &&
+    !pass.direct &&
+    !pass.zone &&
+    !pass.crowd &&
+    !e.low &&
+    !e.normal &&
+    e.hp > pass.damage &&
+    (input.dive || (!pass.wide && !combo && (neutral || (pass.power && Math.abs(input.x) < 0.35))));
+  const name = overhead ? "dive" : choose(p, e, pass, input, point, clear);
   // A Scout can change a single move without forking the controller.
   // Resolve overrides here so later input cannot edit a cut in flight.
   const cut = p.strikes?.[name] ? { ...rider[name], ...p.strikes[name] } : rider[name];
-  const powered = !!pass.launch;
-  const combo = returningFromCut(g);
   const close = smooth((6.4 - p.dist) / 4.5);
   // Keep the final edge quick even on the longest wire. Shorten the
   // gather for a return down the same line and for tight street corners.
@@ -109,19 +156,6 @@ export function planStrike(g, pass, input, point) {
   // The short return stays close to the cable and skips the full climb.
   const rolling = pass.low && pass.direct && e.fall?.temporary;
   const returnTime = rolling ? 0.325 + p.dist / 42 - 0.114 * smooth(e.fall.neck.v.length() / 7) : 0;
-  // An explicit dive over a clear nape spends the rise of the reel
-  // on a turnover. Keep reactive drops, limbs and crowded lines short.
-  const overhead =
-    name === "dive" &&
-    input.dive &&
-    powered &&
-    clear &&
-    !pass.direct &&
-    !pass.zone &&
-    !pass.crowd &&
-    !e.low &&
-    p.dist > 5.6 &&
-    p.pos.y + 0.92 > point.y + 1.1;
   const seconds = overhead
     ? 1.32 + Math.min(0.21, p.dist / 60)
     : clamp(rolling ? returnTime : Math.max(minimum, travel), 0.28, 0.89);
@@ -138,7 +172,9 @@ export function planStrike(g, pass, input, point) {
     release,
     bank: overhead ? 4.1 * size : cut.bank * size,
     lift: overhead ? Math.max(6, 12 - (p.pos.y + 0.92 - point.y) * 0.48) * size : cut.lift * size,
-    recovery: combo ? 0.38 : 0.46,
+    // Catch a held line before downward momentum carries the rider
+    // below the defending hand. Blade recovery stays independent.
+    recovery: overhead ? 0.29 : combo ? 0.38 : 0.46,
     rearm: combo ? 0.395 : 0.465,
   };
   // A guarding wrist sits above the shoulder. Drop over it, then turn

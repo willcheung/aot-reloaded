@@ -10,15 +10,19 @@ Play as Mikasa Ackerman. Defend the bell in Vesper Ward, hunt seven Titans or ra
 
 Aim at a Titan until the ring turns gold. **Hold Space to grapple. Click on blue to strike.** Your Scout picks an opening. To choose one yourself, put the crosshair over a face, arm or leg. The part lights up gold. Release Space before hooking the next opponent.
 
-**WASD** steers. **Shift** dodges a red warning. Try the optional moves when you want a different approach. **1** vaults behind a Titan, **2** cuts twice and **3** breaks a guard.
+**WASD** steers. Hold **S** to brake on a line. **Shift** dodges a red warning. Try the optional moves when you want a different approach. **1** vaults behind a Titan, **2** cuts twice and **3** breaks a guard.
 
 **Train first.** Open **Flight trial → Air drills** for five flying moves, then **Blade drills** to take down Armored. Both drills are unranked. Choose **Race** to return to the timed course.
 
-**Break a guard.** Keep holding Space. When a hand covers the nape, the Scout picks the arm. Strike on blue. Against Armored and Colossal the next target is the weakened leg. Drop the Titan, then cut the exposed nape.
+**Try a dive.** Choose **Scout hunt → Female**. Hold **Space**, leave the stick or movement keys centred and click as the ring turns blue. With height and room, the Scout turns upside down, slices and swings back for another pass.
+
+**Hit harder.** A regular grapple cut takes half a point off a standing boss. Press **Shift + click** as blue appears for a full point at a cost of 2 gas. Release Shift between hits.
+
+**Break a guard.** Keep holding Space. The Scout targets the first raised arm. If repeated light cuts provoke a backhand, tap **A** or **D** to pick the arm and strike on blue, or dodge on red. Against Armored and Colossal the next target is the weakened leg. Drop the Titan, then cut the exposed nape.
 
 **Try a corkscrew.** Hold **Space** and double-tap **A** or **D** as you lift off. You can also hold a steady bank on a fast, high line. Release Space to glide. In flight, double-tap **W** to burst forward or **S** to brake and lift. **Shift** still dodges.
 
-**Try a roof swing.** Jump with **C** and hold **E** for one right-hand swing. Let go early to coast. Press **Q** to catch a roof on the left. These two hooks always take one swing per press.
+**Try a roof swing.** Right-click to jump and hold **E** for one right-hand swing. Let go early to coast. Press **Q** to catch a roof on the left. These two hooks always take one swing per press.
 
 | [Scout hunt in Elderwood](docs/playing.md#scout-hunt) | [Flight trial at night](docs/playing.md#flight-trial) |
 | --- | --- |
@@ -31,7 +35,7 @@ Aim at a Titan until the ring turns gold. **Hold Space to grapple. Click on blue
 | [Swarm](docs/playing.md#defend-the-bell) | Survive three waves. The last brings nine street Titans and the boss you picked. | Build 12 charges with successful cuts. Press **V** near a group to shift into War Hammer once per defense. |
 | [Scout hunt](docs/playing.md#scout-hunt) | Clear all seven bosses in the city or forest. Nightfall adds one HP per boss and gives you 130 seconds. | Target one leg until the knee folds. A roof or tree can catch the falling Titan, so watch where the nape lands. |
 | [Titan clash](docs/playing.md#titan-clash) | Choose from five playable Titans. Jaw and War Hammer are available in Inspect. | Close in as Female and use **Space** for a spinning kick. |
-| [Flight trial](docs/playing.md#flight-trial) | Fly through 20 gates. Beat your own ghost or go for gold in 18 seconds. | Hold **Space** and **W**, then tap **J** as a gate turns gold. Steer through the feathers for extra speed. |
+| [Flight trial](docs/playing.md#flight-trial) | Fly through 20 gates. Beat your own ghost or go for gold in 18 seconds. | Hold **Space** and **W**, then click as a gate turns gold. Steer through the feathers for extra speed. |
 
 **Watch a perfect cut.** On the title screen, press **I**, **6**, then **8**. Choose **Leg** and turn on **Wide view** to see the knee fold on the second hit. Pause with **Space** and step with **,** and **.** to see the blades pass. For a rooftop collapse, open **Inspect** and press **5**. [Viewer controls](docs/playing.md#inspect-the-characters)
 
@@ -41,10 +45,11 @@ Aim at a Titan until the ring turns gold. **Hold Space to grapple. Click on blue
 | --- | --- | --- |
 | **W A S D** | Run or steer. Hold W to lean into a swing. | Approach, retreat or circle |
 | **Space** | Hold to grapple a nearby Titan or swing to scenery | Use a skill |
-| **J** or left mouse | Strike on blue, parry on gold | Punch or chain a combo |
+| Left click | Strike on blue, parry on gold. Add **Shift** on early blue for power. | Punch or chain a combo |
 | **Mouse** or arrows | Look around and aim | — |
 | **Q** / **E** | Q hooks left, E hooks right. Both catch roofs, walls and tall trees. | — |
-| **C** / **Shift** | Jump or climb / tap to dash, hold to slide feet first in the air | Guard / dodge |
+| Right mouse | Jump or hold to climb. Press with **S** to dive. | Hold to guard |
+| **Shift** | Tap to dash, hold to slide feet first in the air | Dodge |
 | **P** or **Esc** | Pause and release the mouse | Pause |
 
 Scouts always use free look. In Hunt the wheel cycles body parts and **R** returns to the nape. In Swarm both switch Titans. Turn off **Grapple assist** in Pause for exact scenery shots. See [all controls](docs/playing.md#controls) for touch and gamepads.

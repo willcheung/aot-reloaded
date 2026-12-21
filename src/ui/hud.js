@@ -1,6 +1,7 @@
 import { turnNeedle, aimGuide, showBearing } from "./sightline.mjs";
 import { bladeReward, pulseReward, showReward } from "./reward.mjs";
 import { coach } from "./school.js";
+import { powerGas, powerWindow } from "../game/strike-drive.mjs";
 import { focusRemaining } from "../game/blade.mjs";
 import { timeLeft } from "../game/openings.mjs";
 import { canRefuel } from "../game/supply.mjs";
@@ -270,7 +271,7 @@ export function HUD() {
       padKnown = pad;
       $("actionKeys").innerHTML = keys([
         [pad ? "RT" : "Space", "Hook"],
-        [pad ? "X" : "J", "Boost"],
+        [pad ? "X" : "Click", "Boost"],
         [pad ? "B" : "Shift", "Dash / slide"],
         [pad ? "← →" : "R", "Reset"],
       ]);
@@ -307,7 +308,7 @@ export function HUD() {
     write("lock", p.pin ? "Anchored" : "Free look");
     tank(p.gas);
     const launch = touch ? "Hold Hook" : pad ? "Hold RT" : "Hold Space";
-    const boost = touch ? "Boost" : pad ? "X  ·  Boost" : "Click or J  ·  Boost";
+    const boost = touch ? "Boost" : pad ? "X  ·  Boost" : "Click  ·  Boost";
     const timely = p.gas > 0 && (t.ready || (t.late && !t.cooldown)) && !t.armed;
     const prompt = timely
       ? boost
@@ -383,9 +384,9 @@ export function HUD() {
       $("actionKeys").innerHTML = keys(
         you
           ? [
-              [pad ? "X" : "J", "Punch"],
+              [pad ? "X" : "Click", "Punch"],
               [pad ? "RT" : "Space", "Skill"],
-              [pad ? "A" : "C", "Guard"],
+              [pad ? "A" : "Right click", "Guard"],
               [pad ? "B" : "Shift", "Dodge"],
             ]
           : [
@@ -629,32 +630,41 @@ export function HUD() {
       }
       const defense = napeDefense(e, p);
       const lock = partStatus(g, touch, defense);
-      for (let i = 0; i < e.maxHp; i++) $("segments").children[i].classList.toggle("live", i < e.hp);
+      for (let i = 0; i < e.maxHp; i++) {
+        const bar = $("segments").children[i];
+        bar.classList.toggle("live", i < e.hp);
+        bar.classList.toggle("half", i + 0.5 === e.hp);
+      }
       write("hp", Math.ceil(p.health));
       bar("hpBar", p.health * 0.01);
       tank(p.gas);
       write("pace", Math.round(p.vel.length()) + " M/S");
       write(
         "lock",
-        p.pin && !p.primaryPin
-          ? "Anchored"
-          : p.primaryPin
-            ? p.pin.wall
-              ? "Wall line"
-              : p.pin.tree
-                ? "Tree line"
-                : "Roof line"
-            : p.cable === "roof"
-              ? g.forest
-                ? "Tree line"
-                : "Roof line"
-              : p.cable === "titan"
-                ? "Grappled"
-                : "Free look",
+        p.lineBrake > 0.4 && p.cable
+          ? "Braking"
+          : p.pin && !p.primaryPin
+            ? "Anchored"
+            : p.primaryPin
+              ? p.pin.wall
+                ? "Wall line"
+                : p.pin.tree
+                  ? "Tree line"
+                  : "Roof line"
+              : p.cable === "roof"
+                ? g.forest
+                  ? "Tree line"
+                  : "Roof line"
+                : p.cable === "titan"
+                  ? "Grappled"
+                  : "Free look",
       );
       mark(g, cam, needle, p.ready && !keepDodge, hints, defense);
       if (p.pass || counter || armed || warnDodge) {
         cue = "";
+      } else if (!p.zone && e.guard?.riposte && !e.guard.done && !p.stun && !p.ready && hints) {
+        cue = touch || pad ? "Steer to the arm" : "Backhand  ·  A or D to target arm";
+        color = "hot";
       } else if (lock && !p.pass && !p.stun) {
         cue = parts[p.zone] + " recovering";
       } else if (
@@ -682,6 +692,14 @@ export function HUD() {
           (touch ? "Strike" : pad ? "X" : "Click") +
           (touch && strike === "Strike" ? "" : "  ·  " + strike) +
           (p.precision || p.aligned ? "  ✦" : "");
+        if (powerWindow(g) && hints) {
+          const modifier = touch ? "Dash" : pad ? "B" : "Shift";
+          const chord = touch ? "Dash + Strike" : pad ? "B + X" : "Shift + Click";
+          const button = touch ? "Strike" : pad ? "X" : "Click";
+          if (p.powerState === "primed") cue = button + "  ·  2× damage";
+          else if (p.powerState === "spent") cue += "  ·  Release " + modifier + " to reset power";
+          else cue += "   /   " + chord + "   2× damage";
+        }
       } else if (!p.gas) {
         cue = "Out of gas";
         color = "hot";
@@ -701,15 +719,22 @@ export function HUD() {
       ) {
         // Forward motion will not close a vertical gap. Give this hint
         // even while climbing so the pilot can cut thrust in time.
-        cue = touch ? "Dive into range" : (pad ? "R3" : "X") + "  ·  Dive into range";
+        cue = touch ? "Dive into range" : (pad ? "R3" : "S + Right click") + "  ·  Dive into range";
       } else if (p.braking && hints && !p.ground && !p.ready && !p.pass) {
-        cue = "Feet first";
+        cue =
+          p.powerState === "primed" && !p.zone && p.gas >= powerGas && e.hp > 0.5 && !downed(e)
+            ? "Power ready  ·  Wait for blue"
+            : "Feet first";
       } else if (p.pin || p.jet || p.dash || p.plunge || p.skate || p.kick) {
         cue = "";
       } else if (!p.grip && !p.stun && e.hp > 0 && hints && !p.swing) {
         if (p.cable === "titan") {
-          if (!g.hits && !g.partHits && !p.flightState?.cork && !p.flightState?.rollAngle)
+          if (p.lineBrake > 0.4) cue = "Braking";
+          else if (!g.hits && !g.partHits && !p.flightState?.cork && !p.flightState?.rollAngle) {
+            const modifier = touch ? "Dash" : pad ? "B" : "Shift";
             cue = "Wait for blue";
+            if (!p.zone && !e.normal && p.gas >= powerGas) cue += "  ·  Hold " + modifier + " for power";
+          }
         } else if (!p.cable && g.total > 0.38) {
           const trigger = touch ? "Hook" : pad ? "RT" : "Space";
           const first = g.hits + g.partHits < 2;
@@ -757,7 +782,11 @@ export function HUD() {
         !you.light &&
         you.pos.distanceTo(e.pos) > 14
       )
-        cue = touch ? "Move in and punch" : pad ? "Move in and press X" : "Hold W to close in  ·  J to punch";
+        cue = touch
+          ? "Move in and punch"
+          : pad
+            ? "Move in and press X"
+            : "Hold W to close in  ·  Click to punch";
       $("tHook").classList.toggle("ready", !you.special && you.stamina >= 26);
     }
     if (g.practice) coach(g, touch, pad, write);

@@ -32,11 +32,12 @@ The [fencing biomechanics review](https://journals.plos.org/plosone/article?id=1
 
 ## Cutting from a loaded line
 
-Hold the hook and press Strike once when the marker turns blue. An early press on the first straight approach crosses both guards. Steer across the shoulder at speed for a corkscrew. To arrive from below, hold Dive during the reel, release it before the opening, then strike as the line pulls up. A later click leaves less room for the approach and can produce a cartwheel. Keep watching the target through the release.
+Hold the hook and press Strike once when the marker turns blue. On a high, clear first approach, leave the movement keys centred to let the hips turn over the shoulder. Hold forward through the click for a faster crossing cut. Hold back on the cable to brake with the feet forward. Release back to reel in again. Steer across the shoulder at speed for a corkscrew. To arrive from below, hold Dive during the reel, release it before the opening, then strike as the line pulls up. A later click leaves less room for the approach and can produce a cartwheel. Keep watching the target through the release.
 
 | Situation | Visible action |
 | --- | --- |
-| Straight approach or a wide neck | Cross the guards, separate the hands, close both edges and tuck on the way out. |
+| High, open approach on a fresh line | Tuck, invert, lengthen through the dive, then open the arms into the cut. |
+| Forward input or a wide neck | Cross the guards, separate the hands, close both edges and tuck on the way out. |
 | Fast lateral approach with clearance | Wind the hips, release the cable early and open out of a corkscrew into the cut. |
 | Above the target or descending on a knee | Fold over the leading shoulder and extend the edge down. |
 | Climbing under a shoulder | Raise one knee, trail the other heel and draw the blade upward. |
@@ -47,7 +48,7 @@ Hold the hook and press Strike once when the marker turns blue. An early press o
 
 The [reticle](../../src/ui/body-aim.mjs) can preview a body surface at 60 m. The [hook](../../src/game/grapple.mjs) still needs a clear shot within 42 m. In Swarm, hovering over a distant limb cannot switch opponents. The [strike planner](../../src/game/strike-drive.mjs) gives a loaded line around twice the ordinary nape reach on a boss and less on a street Titan. The approach angle, guard, altitude and clear path still matter. Letting go a frame before Strike gives up the long reach.
 
-The first 350 ms of visible blue earn Quick on a nape hit. [Focus](../../src/game/blade.mjs) eases back to normal speed by 1.08 s on a boss line and 0.70 s on a street Titan. An opening can close earlier or stay available after focus ends. A click starts the draw. A powered cut spends one short gas charge and opens the valve about a tenth of a second later. The final swing begins 105 ms before contact. Damage, sound, marks and reactions follow the actual contact check. After a hit the next hook is available in 0.38–0.46 s of simulation time, or 0.22 s after a kill with other Swarm targets alive. Release and press Hook again to change targets. Free look can take over during the cut.
+The first 350 ms of visible blue earn Quick on a nape hit. [Focus](../../src/game/blade.mjs) eases back to normal speed by 1.08 s on a boss line and 0.70 s on a street Titan. An opening can close earlier or stay available after focus ends. A click starts the draw. A fresh Shift and click inside Quick spend 2 gas for one point of nape damage on a standing boss. A regular grapple cut spends 0.05 gas for half a point. The valve opens about a tenth of a second after the draw. The final swing begins 105 ms before contact. Damage, sound, marks and reactions follow the actual contact check. After a hit the next hook is available in 0.38–0.46 s of simulation time, 0.29 s after the long dive, or 0.22 s after a kill with other Swarm targets alive. Release and press Hook again to change targets. Free look can take over during the cut.
 
 Keep timing, lift and side travel in the pilot's strike data. A Scout can override individual entries through `Run.play({ strikes })`. The [approach poses](../../src/animation/scout-commit.mjs) sample the belt, ribs and heels at different phases. They yield the last 70 ms to the existing [sword choreography](../../src/animation/choreography.mjs). The [trajectory](../../src/game/pass.mjs) follows the moving surface and tests scenery at each step. Check the [strike tests](../../tests/unit/strike-drive.test.mjs) before changing the valve, release or return of control.
 

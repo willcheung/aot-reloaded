@@ -72,7 +72,13 @@ for (const { rate, aspect } of views) {
             : // Take the double cut under time pressure after spending
               // the two extra approaches on the heavy bosses' knees.
               huntInput(g, dir, !unguarded, !unguarded && night && g.remaining < 10);
-          if (assisted) commands.part = 0;
+          if (assisted) {
+            commands.part = 0;
+            // Daylight checks the longer light chain. In Nightfall,
+            // use the opening on a standing boss and save gas for travel.
+            if (night && commands.strike && !p.zone && !g.e.normal && p.gas >= 36 && !unguarded)
+              commands.dash = commands.dashHeld = true;
+          }
           g.step(1 / rate, commands);
           rig.update(g);
           let anchor = p.pos.clone().add(new V(0, 1, 0));

@@ -21,7 +21,7 @@ export function guardTiming(id, night = false) {
   return { rise, strikeAt: rise + profile.hold * (night ? 0.9 : 1) };
 }
 
-export function guardNape(g, e) {
+export function guardNape(g, e, damage = 1) {
   if (!e.hp || e.fall || e.pose.rise || e.normal || g.you || g.swarm?.shift || braced(e)) return;
   if (e.openTime > 0) {
     e.openTime = 0;
@@ -32,8 +32,13 @@ export function guardNape(g, e) {
   const wounds = e.maxHp - e.hp;
   // Leave some clean follow-ups. The tougher opponents protect a last
   // bar, and Armored brings up a forearm again at half strength.
-  const first = wounds === 1 || (combo && wounds === 2);
-  if (!first && e.hp !== 1 && !(e.id === "armored" && wounds === 3) && !(g.night && wounds === 3)) return;
+  const first = wounds === damage || (combo && wounds === 2);
+  // Repeated light cuts give a standing boss time to swat the rider.
+  // The guarding hand is still a valid target if the player aims at it.
+  const riposte = damage === 0.5 && !first && Number.isInteger(wounds);
+  const last = e.hp <= 1 && e.hp + damage > 1;
+  const half = wounds >= 3 && wounds - damage < 3;
+  if (!first && !last && !riposte && !((e.id === "armored" || g.night) && half)) return;
   const profile = style[e.id];
   let side = profile.side || ((g.p.angle || g.p.dir) > 0 ? 1 : -1);
   if (disabledArm(e, side)) {
@@ -41,12 +46,13 @@ export function guardNape(g, e) {
     side = -side;
   }
   const { rise, strikeAt } = guardTiming(e.id, g.night);
-  const swat = first || g.night || e.id === "armored" || e.id === "colossal";
+  const swat = riposte || first || g.night || e.id === "armored" || e.id === "colossal";
   e.guard = {
     age: 0,
     rise,
     strikeAt,
     swat,
+    riposte,
     side,
     light: !!profile.light,
     target: new V(),

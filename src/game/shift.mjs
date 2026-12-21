@@ -92,7 +92,7 @@ function impact(g, a) {
   const radius = shiftRadius(s);
   for (const unit of s.units) {
     if (!unit.hp || horizontal(unit.pos, a.point) > radius) continue;
-    if (unit.hp === 1) {
+    if (unit.hp <= 1) {
       const outward = unit.pos.clone().sub(a.point).setY(0);
       if (outward.lengthSq() < 1) outward.copy(a.point).sub(a.pos).setY(0);
       outward.setLength(12).y = 4;

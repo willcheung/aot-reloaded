@@ -362,7 +362,8 @@ export function mix(ctx) {
       case "hit":
       case "break":
         if (event?.data?.blade) {
-          const weight = name === "break" ? 0.68 : event.id === "perfect" ? 0.48 : 0.34;
+          const weight =
+            name === "break" ? 0.68 : event.data.power ? 0.61 : event.id === "perfect" ? 0.48 : 0.34;
           blades.cut(weight, event.data.speed);
         } else {
           // Plain score events include scripted studies without a live body.

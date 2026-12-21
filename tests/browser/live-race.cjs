@@ -1,6 +1,6 @@
 // Two end-to-end flights with the live browser clock and full music. Wait
 // for visible gate and gold cues. No interaction with internal game state.
-const { launch, play } = require("../helpers/chrome.cjs");
+const { pressMouse, launch, play } = require("../helpers/chrome.cjs");
 const assert = require("node:assert/strict");
 const watch = () => {
   const spans = [],
@@ -66,7 +66,7 @@ async function race(b) {
             timeout: 4500,
           });
           await p.waitForTimeout(138);
-          await k.press("j");
+          await pressMouse(p);
           await p.waitForFunction(() => !document.querySelector("#cue.gold:not([hidden])"), null, {
             timeout: 1800,
           });

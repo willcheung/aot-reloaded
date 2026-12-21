@@ -61,6 +61,28 @@ export function clearLane(district, from, to, radius = 0.08) {
   return true;
 }
 
+// A clear ray to a knee can still park the Scout on a roof above it.
+// Try the open side of the same shin, without moving the contact point
+// or letting the reel turn past the silhouette of the target.
+export function kneeOpening(p, district) {
+  const { zoneAxis: axis, zonePoint: point } = p;
+  const angle = Math.atan2(axis.x, axis.z);
+  for (const turn of [0, 0.45, -0.45, 0.87, -0.87, 1.2, -1.2]) {
+    const x = Math.sin(angle + turn),
+      z = Math.cos(angle + turn);
+    if (
+      district.surface(point.x + 1.1 * x, point.z + 1.1 * z, 0.55) >= point.y - 1.32 ||
+      district.surface(point.x + 2.1 * x, point.z + 2.1 * z, 0.63) >= point.y - 0.82
+    )
+      continue;
+    if (!turn) return true;
+    if ((p.pos.x - point.x) * x + (p.pos.z - point.z) * z <= 0.04) continue;
+    axis.set(x, 0, z);
+    return true;
+  }
+  return false;
+}
+
 function gearFits(body, px, py, pz, room) {
   for (const { at, r } of body.contacts) {
     const y = clamp(at.y, py + 0.29, py + 1.51) - at.y;

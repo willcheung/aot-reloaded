@@ -49,11 +49,11 @@ test("the trailing blade sweeps around the hip as a sprint becomes an aimed cut"
     [275, 371, 1],
     [549, 296, -1],
     // A part change supersedes the queued special. Check both strokes
-    // of the resulting left-right pair over the eave.
-    [506, 635, 1],
-    [506, 680, -1],
+    // of the resulting alternating pair over the eave.
+    [506, 635, -1],
+    [506, 680, 1],
     [640, 43, -1],
-    [654, 578, 1],
+    [654, 578, -1],
     [555, 335, -1],
     [394, 383, 1],
   ]) {
@@ -74,7 +74,7 @@ test("the trailing blade sweeps around the hip as a sprint becomes an aimed cut"
 
 test("a free cut returning over an eave keeps the shoulder on one arc", () => {
   for (const [seed, tick, side] of [
-    [126, 459, -1],
+    [506, 480, -1],
     [134, 285, 1],
   ]) {
     crossing(seed, tick, side, ({ p }, dt, d) => {

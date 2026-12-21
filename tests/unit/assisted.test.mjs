@@ -49,8 +49,8 @@ test("A clear line stays live after focus ends until the incoming kick reaches t
       assert.equal(g.p.ready, shouldHit, hz + " Hz, " + delay + " s");
       assert.equal(g.p.health < 100, !shouldHit);
       g.step(1 / hz, { hook: true, strike: true });
-      for (let i = 0; i < 0.75 * hz; i++) g.step(1 / hz, { hook: true });
-      assert.equal(g.e.hp, initial - Number(shouldHit));
+      for (let i = 0; i < 1.6 * hz && !g.hits; i++) g.step(1 / hz, { hook: true });
+      assert.equal(g.e.hp, initial - Number(shouldHit) * 0.5);
       assert.equal(g.p.health < 100, !shouldHit);
       const hit = g.take().find((e) => e.type === "hit");
       assert.equal(hit?.data.quick ?? 0, delay === 0 ? 100 : 0);
@@ -63,9 +63,9 @@ test("A single strike chooses the approach, keeps one contact and only damages a
   for (const [start, leg, expected] of [
     [5, false, ["cross"]],
     [2, false, ["rake"]],
-    [3, false, ["cross", "rise", "dive", "dive"]],
+    [3, false, ["dive", "rise", "dive", "dive"]],
     [0, true, ["sweep"]],
-    [0, false, ["cross", "rise"]],
+    [0, false, ["dive", "rise"]],
   ]) {
     const g = Run.play({ start, intro: true });
     const { p, e } = g;
@@ -83,7 +83,11 @@ test("A single strike chooses the approach, keeps one contact and only damages a
       for (const hit of g.take()) {
         const cut = hit.data?.cut;
         if (!cut) continue;
-        if (!cut.zone) hp--;
+        if (!cut.zone) {
+          const damage = start === 3 && forms.length === 3 ? 1 : 0.5;
+          assert.equal(hit.data.damage, damage);
+          hp -= damage;
+        }
         assert.equal(e.hp, hp);
         assert.equal(cut.form, p.flightState.action.form);
         if (start === 5 || start === 2) {
@@ -109,12 +113,13 @@ test("Quick Strike rewards the press through 350 ms, once, only for a confirmed 
     [22, 0],
   ]) {
     const g = Run.play({ start: 1, intro: true });
-    for (let i = 0; i < first + frames + 60; i++) g.step(dt, { hook: i >= 16, strike: i === first + frames });
+    for (let i = 0; i < first + frames + 100; i++)
+      g.step(dt, { hook: i >= 16, strike: i === first + frames });
     const hit = g.take().find((e) => e.type === "hit");
     assert.equal(hit.data.quick, bonus);
     assert.equal(g.style.points, bonus);
-    assert.equal(bladeReward(hit).detail, bonus ? "+100 Quick Strike" : "");
-    assert.equal(g.score, 200 + Math.floor(hit.data.speed * 4) + 25 + bonus);
+    assert.equal(bladeReward(hit).detail, bonus ? "−½ HP  ·  +100 Quick Strike" : "−½ HP");
+    assert.equal(g.score, Math.round((200 + Math.floor(hit.data.speed * 4) + 25) / 2) + bonus);
   }
   const g = Run.play({ start: 1, intro: true });
   assert.equal(g.critical(false, 30, { zone: 1, quick: true }), false);
@@ -228,7 +233,7 @@ test("Low approach, raised hand, exposed face and rear approach read the actual 
   assert.equal(approachPart(g), 0);
 });
 
-test("All seven opening fights can be won by hook and timed strikes alone, with different openings", () => {
+test("All seven opening fights reward timed power cuts and have different openings", () => {
   for (let start = 0; start < 7; start++) {
     const g = new Run({ start, intro: true, assisted: true });
     let at = -1,
@@ -237,7 +242,9 @@ test("All seven opening fights can be won by hook and timed strikes alone, with 
     for (let i = 0; i < 1650 && !g.defeated; i++) {
       if (!open && g.p.ready) at = i + 6;
       open = g.p.ready;
-      g.step(dt, { hook: i >= 16, strike: open && at === i });
+      const strike = open && at === i;
+      const power = strike && !g.p.zone;
+      g.step(dt, { hook: i >= 16, strike, dash: power, dashHeld: power });
       for (const k of g.take()) if (["disarm", "topple", "break"].includes(k.type)) events.push(k);
     }
     assert.equal(g.defeated, 1, g.e.id);

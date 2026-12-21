@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { launch, play } = require("../helpers/chrome.cjs");
+const { pressMouse, launch, play } = require("../helpers/chrome.cjs");
 
 async function hunt(browser) {
   const {
@@ -55,7 +55,7 @@ async function hunt(browser) {
       const zone = await p.textContent("#partLabel");
       if (zone.endsWith("leg")) knees.add((await status()).target);
       else if (zone === "Nape") strikes++;
-      await k.press("j");
+      await pressMouse(p, { power: zone === "Nape" });
     }
     if (cue) await frame(1, 60);
   }

@@ -17,6 +17,8 @@ export function bladeReward(hit) {
               ? "Perfect cut"
               : "Nape strike");
   const extras = [];
+  if (hit.data.power) extras.push("Power cut −1 HP");
+  else if (hit.data.damage === 0.5) extras.push("−½ HP");
   if (hit.data.quick) extras.push("+" + hit.data.quick + " Quick Strike");
   if (style) extras.push("+" + style.points + " style");
   if (follow) extras.push("+" + follow.points + " follow-up");

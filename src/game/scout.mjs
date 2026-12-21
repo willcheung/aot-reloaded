@@ -17,6 +17,7 @@ import { absorb, balance, loseBalance, resetBalance, pilotMotion } from "../anim
 import {
   blendTraversal,
   breakLine,
+  checkReel,
   dashGas,
   runGear,
   spendGas,
@@ -32,9 +33,26 @@ import { pinLine, reelPin, settleLines, swing } from "./swing.mjs";
 import { gateReel } from "./trial.mjs";
 import { livingLegs } from "../animation/stride-contact.mjs";
 import { sweepScenery } from "../world/scenery.mjs";
-import { guidedPoint, strikeAxis, locatePart, reelPart, downed, proneOpening, clearLane } from "./zones.mjs";
+import {
+  guidedPoint,
+  strikeAxis,
+  locatePart,
+  reelPart,
+  downed,
+  proneOpening,
+  kneeOpening,
+  clearLane,
+} from "./zones.mjs";
 import { strikeArc, releasePose } from "./pass.mjs";
-import { attackRange, launchStyle, onAttackLine, planStrike, stepDrive, strikeGas } from "./strike-drive.mjs";
+import {
+  attackRange,
+  launchStyle,
+  onAttackLine,
+  planStrike,
+  stepDrive,
+  strikeGas,
+  powerGas,
+} from "./strike-drive.mjs";
 import { hitPart } from "../animation/injury.mjs";
 import { stopCut } from "./nape.mjs";
 import { napeDefense } from "./vulnerability.mjs";
@@ -133,7 +151,8 @@ function survey({ p, e, district, assisted }) {
     // still follow the neck joint during an exposed roll.
     const at = !p.zone && inRange ? napeSurface(e) : point;
     const origin = eye.set(p.pos.x, p.pos.y + 0.92, p.pos.z);
-    const active = inRange && (p.zone || proneOpening(p, e, district, travel));
+    const active =
+      inRange && (p.zone ? !knee || !line || kneeOpening(p, district) : proneOpening(p, e, district, travel));
     p.ready =
       active &&
       !!e.hp &&
@@ -604,6 +623,7 @@ function steer(g, input, dt) {
     p.view += input.dx;
     p.pitch = clamp(p.pitch + input.dy, -1.14, 1.15);
   }
+  p.lineBrake = 0;
   if (p.pass?.move) {
     performMove(g, dt, collision, survey);
     return;
@@ -705,6 +725,7 @@ function steer(g, input, dt) {
             : f.clone();
     p.invuln = max(0.39, p.invuln);
     p.thrust = null;
+    p.powerState = "";
     p.dash = 0.173;
     p.cd = 0.89;
     p.boost = 0.31;
@@ -760,6 +781,7 @@ function steer(g, input, dt) {
   // The two sockets on a gate share the roof-line slots. Preserve them
   // until a crossing or release, just as we do with a real anchor.
   if (!roof && !(g.trial && cable)) p.roof.fill(null);
+  const incomingSpeed = p.vel.length();
   const swinging = roof && !p.pin && swing(g, p, input, dt, f, r, sidePress);
   if (!swinging && !p.pin && !cable) {
     p.cable = "";
@@ -786,6 +808,7 @@ function steer(g, input, dt) {
   }
   if (!p.cable || p.stun) vel.y -= 23 * dt;
   trimFlight(p, dt);
+  checkReel(p, input, incomingSpeed, dt);
   runGear(g, dt);
   vel.clampLength(0, p.dash ? 60 : 51);
   if (p.thrust) incoming.copy(p.vel);
@@ -876,6 +899,11 @@ function steer(g, input, dt) {
         // hand's windup even on a narrow neck. Use the end of the blade.
         if (e.normal && (!p.zone || p.zone >= 3)) p.pass.reach = p.zone === 3 || p.zone === 4 ? 0.24 : 0.19;
       }
+      // The assisted reel trades reach for damage. Getting close enough
+      // off the line or toppling a boss exposes the full nape. Lock the
+      // result at the draw, even if the opponent rises before impact.
+      p.pass.power = !!(input.power && input.quick === e && p.driveWindow && !p.zone);
+      p.pass.damage = p.driveWindow && !e.normal && !p.pass.direct && !p.pass.power ? 0.5 : 1;
       p.pass.form = strikeForm(p.pass, e);
       p.pass.wide = p.pass.form === "cross" && e.id === "beast";
       p.pass.paired = p.pass.wide || (crit && !(p.pass.direct ? p.pass.low : e.low));
@@ -889,7 +917,7 @@ function steer(g, input, dt) {
         p.cable = "";
         g.emit("slash", pos, 0, "", { launch: p.pass.launch });
       }
-      if (p.pass.launch) spendGas(g, strikeGas);
+      if (p.pass.launch) spendGas(g, p.pass.power ? powerGas : strikeGas);
     } else {
       g.emit("slash", pos);
       if (p.zone && e.refractory?.[p.zone] > 0) g.emit("resist", p.zonePoint, p.zone);

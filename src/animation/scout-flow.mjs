@@ -232,7 +232,8 @@ export function stepTravel(f, p, dt, forward = 0) {
     (1 - smooth((a.guard - 0.44) / 0.51)) * (1 - a.dive) * (1 - a.edge.value.x) * (1 - f.preparation);
   // A released wire no longer supports the hips. Preserve the tangent
   // of a full-speed roof cast, including its independent elbow catch.
-  const press = p.braking ? 0 : smooth(forward);
+  const braking = p.braking ? 1 : p.lineBrake || 0;
+  const press = smooth(forward) * (1 - braking);
   const swing =
     (hooked || p.braking) &&
     airborne &&
@@ -244,7 +245,7 @@ export function stepTravel(f, p, dt, forward = 0) {
     !p.plunge &&
     !p.grip;
   const suspend = swing ? clear * (target ? 1 : 1 - press) : 0;
-  const rider = stepSpring(a.rider, goal.set(suspend, suspend * press, p.braking ? suspend : 0), dt);
+  const rider = stepSpring(a.rider, goal.set(suspend, suspend * press, braking * suspend), dt);
   const seatPitch =
     0.31 + 0.2 * fast - 0.32 * rise - 0.17 * seat - 0.12 * f.tension - 0.13 * f.incline - 0.18 * f.coil;
   const lean = lerp(extension, seatPitch, rider.x) + 0.47 * rider.y - 0.87 * rider.z;

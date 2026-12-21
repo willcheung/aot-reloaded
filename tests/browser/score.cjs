@@ -1,4 +1,4 @@
-const { launch, play, dir } = require("../helpers/chrome.cjs");
+const { pressMouse, launch, play, dir } = require("../helpers/chrome.cjs");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
@@ -324,18 +324,18 @@ async function checkBlades(browser) {
   await click("#hunt");
   await click("#start");
   await frame(2);
-  await key.press("j");
+  await pressMouse(page);
   await frame(16, 33);
   assert.equal((await status()).score, 0);
   assert.deepEqual(await meter(), [0], "a missed swing should only play air");
   await key.down("Space");
   assert.equal(await waitCue("Strike", 100, 33), true);
   assert.deepEqual(await meter(), [0, 1], "only the steel ready cue should play before a hit");
-  await key.press("j");
+  await pressMouse(page);
   await frame(12, 33);
   assert.equal((await status()).score, 0, "no score during the draw");
   assert.deepEqual(await meter(), [0, 1], "thrust precedes the steel sweep");
-  await frame(10, 33);
+  await frame(38, 33);
   await key.up("Space");
   assert.ok((await status()).score > 0);
   assert.deepEqual(await meter(), [0, 1, 2, 3, 4], "alternate sweep, edge and impact on contact");

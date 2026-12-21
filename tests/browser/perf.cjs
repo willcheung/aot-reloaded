@@ -1,4 +1,4 @@
-const { launch, play } = require("../helpers/chrome.cjs");
+const { pressMouse, launch, play } = require("../helpers/chrome.cjs");
 const assert = require("node:assert/strict");
 // Match actual requestAnimationFrame timestamps while the real simulation,
 // graphics and music run. Never advance the browser's clock for this test.
@@ -92,7 +92,8 @@ async function profile(b, width, height, low) {
       }
       if (cmd === "done") break;
       if (cmd === "strike" || cmd === "evade") {
-        await key.press(cmd === "strike" ? "j" : "Shift");
+        if (cmd === "strike") await pressMouse(p);
+        else await key.press("Shift");
         await p.waitForTimeout(250);
       } else if (cmd === "move") {
         await key.down("w");

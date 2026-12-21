@@ -10,14 +10,14 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
   if (mode === "clash") {
     const forge = actor.id === "war";
     bind("W A S D", "Left stick", "Move", "Approach, strafe or retreat");
-    bind("Click / J", "X", "Punch", "Punch and chain hits");
+    bind("Click", "X", "Punch", "Punch and chain hits");
     bind("Space / K", "RT", "Skill", forge ? "Cast the chosen creation" : actor.move);
     if (forge) {
       bind("R", "Y", "Forge", "Open Forge and draw");
       bind("1–4 / 5", null, null, "Presets or saved drawing");
       bind("Q / E", "LB / RB", null, "Cycle creations");
     }
-    bind("C", "A", "Guard", "Hold to guard");
+    bind("Right click", "A", "Guard", "Hold to guard");
     bind("Shift", "B", "Dash", "Dodge");
     bind("Esc / P", "Start", null, "Pause");
     const tip = forge
@@ -37,10 +37,8 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
       : "below the launch roof";
   let tip, tip2;
   const steering =
-    pad || touch
-      ? "Push forward to lean in. Flick twice to roll"
-      : "Hold W to lean in. Tap A or D twice to roll";
-  const boost = pad || touch ? "2× ↑ boost ↓ brake" : "W W boosts, S S brakes";
+    pad || touch ? "Forward to speed up, back to brake" : "W speeds up, S brakes. Double-tap A or D to roll";
+  const boost = pad || touch ? "2× ↑ boost ↓ lift" : "W W boosts, S S lifts";
   if (race) {
     const drill = practice === "air";
     tip = drill
@@ -52,9 +50,10 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
       ? "No timer or penalties. Complete the moves and cross another gate."
       : "Beat 30 seconds for bronze, 22 for silver and 18 for gold. Nightfall has smaller rings and its own record.";
     bind("Space", "RT", "Hook", "Hold to reel toward each ring");
-    bind("Click / J", "X", "Boost", "Tap as the ring turns gold");
+    bind("Click", "X", "Boost", "Tap as the ring turns gold");
     bind("W A S D", "Left stick", "Move", steering);
-    bind("C / X", "A / R3", "Jump / Dive", "Rise or dive off the line");
+    bind("Right click", "A", "Jump", "Jump or hold to climb");
+    bind("S + Right click", "R3", "Dive", "Dive off the line");
     bind("Shift", "B", "Dash", "Dash. Hold to slide. " + boost);
     bind("Q / E", "LB / RB", "Tree", "Grapple a tree to the side");
     bind(
@@ -68,10 +67,10 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
   } else {
     const swarm = mode === "swarm";
     tip = grappleAssist
-      ? "Let your Scout choose an opening or aim at a limb. Hold the grapple and strike on blue."
+      ? "Grapple and strike on blue. Dive from above or bank to spin."
       : "Your hook catches scenery only. Turn on Grapple assist in Pause to hook a Titan.";
     tip2 = swarm
-      ? "Two ✦ cuts per wave restore 8 bell HP and earn 475 pts. War Hammer needs 12 charges. ✦ counts twice."
+      ? "Two ✦ cuts per wave give 8 bell HP and 475 pts. War Hammer needs 12 charges. ✦ gives 2."
       : practice === "blade"
         ? "Unranked practice. Break the guard, drop the knee and finish at the nape."
         : "Cut a guarding arm, then the weak knee. Topple Armored and Colossal to finish.";
@@ -82,17 +81,18 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
       "Hook",
       grappleAssist ? "Hold to grapple. Release to coast" : "Hold to hook the surface in sight",
     );
-    bind("Click / J", "X", "Strike", "Strike on blue. Parry on gold");
+    bind("Click", "X", "Strike", "Strike on blue. Parry on gold");
+    bind("Shift + Click", "B + X", "Dash + Strike", "2× damage on early blue · 2 gas");
     bind("W A S D", "Left stick", "Move", steering);
     bind("Shift", "B", "Dash", "Dodge. Hold to slide. " + boost);
-    bind("C", "A", "Jump", "Jump or wall kick. Hold to rise");
-    bind("X", "R3", "Dive", "Dive and hold to slide on landing");
+    bind("Right click", "A", "Jump", "Jump or kick. Hold to rise");
+    bind("S + Right click", "R3", "Dive", "Dive. Hold to slide");
     bind("Q / E", "LB / RB", null, "Left hook / right hook, one swing per press");
     bind(null, null, "Swing", "Hook scenery to the left");
     bind(swarm ? null : "Wheel", swarm ? "View" : "D-pad ← →", "Titan name", "Cycle body parts");
     if (swarm) {
       bind("R / wheel", "D-pad ← →", "Target", "Switch Titan");
-      bind("V", "D-pad ↑", "Shift", "War Hammer knocks down. Cut the nape.");
+      bind("V", "D-pad ↑", "Shift", "War Hammer knockdown");
     } else bind("R", null, null, "Return to nape");
     bind("G", null, null, "Toggle grapple assist for Space");
     for (const [i, move] of moves.entries()) {
@@ -101,7 +101,7 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
         move.detail + "  ·  " + move.gas + " gas",
       ]);
     }
-    tip2 += " Tap a special again to cancel.";
+    tip2 += " Tap again to cancel a special.";
     bind("Esc / P", "Start", null, "Pause");
   }
   bind("B", "Hold View", "Refill gas", "Use the spare " + refill);

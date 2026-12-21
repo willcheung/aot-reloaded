@@ -155,6 +155,7 @@ export function bladeImpact(scene) {
   function event(g, k) {
     const cut = k.data.cut;
     const { outward, sweep, force, hard } = cut;
+    const spark = k.data.power ? ice : fire;
     const seed = random(147 + Math.round(cut.time * 1000) + cut.zone);
     const width = clamp(0.67 + cut.extent * 0.48, 0.86, 1.47);
     const points = [];
@@ -182,7 +183,7 @@ export function bladeImpact(scene) {
         light,
         velocity,
         start,
-        ink: light ? (i % 3 ? fire : flare) : hard ? shard : i % 5 ? fleck : shadow,
+        ink: light ? (i % 3 ? spark : flare) : hard ? shard : i % 5 ? fleck : shadow,
         length: (light ? 0.11 : 0.06) + seed() ** 2 * (light ? 0.84 : 0.31),
         size: (light ? 0.034 : 0.017) + seed() ** 2 * (light ? 0.083 : 0.076),
         life: (light ? 0.14 : 0.27) + 0.23 * seed(),

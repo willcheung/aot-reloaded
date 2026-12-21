@@ -54,7 +54,7 @@ function pass({ hz = 120, start = 0, wait = 0, reserve, observe, strikes } = {})
     const strike = p.ready && open++ === wait;
     if (strike && reserve != null) p.gas = reserve;
     const before = p.gas;
-    g.step(1 / hz, { hook: frame / hz >= 0.267, strike });
+    g.step(1 / hz, { hook: frame / hz >= 0.267, z: strike && start === 0 ? 1 : 0, strike });
     if (strike) {
       press = frame;
       cost = before - p.gas;
@@ -102,7 +102,7 @@ test("Release with Strike spends the visible tension. Release a frame earlier br
       if (delay) g.step(1 / hz);
       g.step(1 / hz, { strike: true });
       assert.equal(!!p.pass?.drive, !delay);
-      for (let i = 0; i < hz; i++) g.step(1 / hz);
+      for (let i = 0; i < 1.6 * hz; i++) g.step(1 / hz);
       assert.equal(g.hits, Number(!delay));
       assert.equal(g.take().filter((e) => e.type === "propel").length, Number(!delay));
       assert.equal(p.hooked, null);
@@ -135,7 +135,7 @@ test("The jet opens once on a live line. A near-empty tank still gets the same h
   }
 });
 
-test("The first click crosses the swords, folds head below belt and opens upright without a second input", () => {
+test("Driving forward on the first click crosses the swords, folds head below belt and opens upright without a second input", () => {
   const m = rig("rider");
   m.root.add(m.bones.hips);
   m.root.scale.setScalar(m.profile.height / 1.8);
@@ -212,7 +212,7 @@ test("A later opening rolls sideways, a wide shoulder takes both blades, a roof 
   assert.equal(releasePose(g, cut).roll, false);
 });
 
-test("A deliberate high dive folds, opens on the wire and sweeps down through one blade contact", () => {
+test("A high click automatically folds, opens on the wire and sweeps down through one blade contact", () => {
   const g = Run.play({ start: 1, intro: true, assisted: true });
   const { p } = g;
   const m = rig("rider");
@@ -229,7 +229,7 @@ test("A deliberate high dive folds, opens on the wire and sweeps down through on
     exit = false;
   for (let tick = 0; tick < 490; tick++) {
     const strike = p.ready && ready++ === 10;
-    g.step(1 / 120, { hook: tick >= 32 && (!hit || tick < hit + 11), strike, dive: strike });
+    g.step(1 / 120, { hook: tick >= 32 && (!hit || tick < hit + 11), strike });
     lens.update(g);
     const events = g.take();
     for (const e of events) if (["draw", "propel", "slash", "hit"].includes(e.type)) beats.push(e.type);

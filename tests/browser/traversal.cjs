@@ -1,4 +1,4 @@
-const { launch, play, fingersFor } = require("../helpers/chrome.cjs");
+const { pressMouse, launch, play, fingersFor } = require("../helpers/chrome.cjs");
 const assert = require("node:assert/strict");
 
 // Reproduce a jump into one long E press via real keyboard events. A held
@@ -18,7 +18,7 @@ async function heldLine(browser) {
   await click("#start");
   await frame(3);
   assert.equal(await shot.getAttribute("data-hook"), "titan");
-  await keys.press("c");
+  await pressMouse(page, { button: "right" });
   await frame(18);
   await keys.down("e");
   await frame(3, 40);
@@ -199,17 +199,19 @@ async function desktop(browser) {
   await keys.up("Space");
   await frame();
   assert.equal((await status()).lock, "Free look");
-  await keys.down("c");
+  await page.mouse.down({ button: "right" });
   await frame(17, 32);
   assert.equal(await page.locator("#gas").count(), 1);
   assert.ok(await page.isVisible("#vitals .gas #gas"));
   assert.ok(await page.locator("#gasIcon path").count());
   assert.ok(Number((await status()).gas) < 99);
-  await keys.up("c");
-  await keys.down("x");
+  await page.mouse.up({ button: "right" });
+  await keys.down("s");
+  await page.mouse.down({ button: "right" });
   await frame(9, 50);
   assert.ok(parseInt(await page.textContent("#pace")) > 25);
-  await keys.up("x");
+  await page.mouse.up({ button: "right" });
+  await keys.up("s");
   await keys.press("p");
   await click("#quit");
   await click("#hunt");
@@ -235,7 +237,7 @@ async function desktop(browser) {
   await keys.down("Space");
   assert.equal(await waitForCut(page), true);
   await frame(9);
-  await keys.press("j");
+  await pressMouse(page);
   for (let i = 0; i < 55; i++) {
     await frame();
     assert.ok(await page.isHidden("#danger.urgent"), "dodge unavailable during a protected strike");
@@ -351,11 +353,11 @@ async function spare(browser, device) {
   await key.down("b");
   await key.down("w");
   await frame(1, 50);
-  await key.down("c");
+  await page.mouse.down({ button: "right" });
   await frame(3, 50);
   await key.up("w");
   await frame(4, 50);
-  await key.up("c");
+  await page.mouse.up({ button: "right" });
   await frame(44, 50);
   assert.ok(await page.isVisible("#refuel"));
   assert.equal((await status()).gas, "99");
@@ -400,11 +402,11 @@ async function dryTank(browser) {
   const fuel = () => page.getAttribute("#vitals .gas", "data-fuel");
   await click("#trial");
   await click("#start");
-  await key.down("c");
+  await page.mouse.down({ button: "right" });
   await frame(202, 80);
   assert.equal(await fuel(), "low");
   await frame(41, 80);
-  await key.up("c");
+  await page.mouse.up({ button: "right" });
   assert.equal(await fuel(), "empty");
   assert.match((await status()).cue, /Out of gas/i);
   await key.press("r");
@@ -431,9 +433,9 @@ async function dryTank(browser) {
     }),
   );
   await key.up("Space");
-  await key.down("c");
+  await page.mouse.down({ button: "right" });
   await frame(235, 80);
-  await key.up("c");
+  await page.mouse.up({ button: "right" });
   assert.equal(await fuel(), "empty");
   await key.press("r");
   await frame(47, 50);

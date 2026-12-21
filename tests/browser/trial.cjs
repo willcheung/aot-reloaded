@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { launch, play, fingersFor } = require("../helpers/chrome.cjs");
+const { pressMouse, launch, play, fingersFor } = require("../helpers/chrome.cjs");
 
 async function desktop(b) {
   const {
@@ -80,7 +80,7 @@ async function desktop(b) {
       side = [3, 9, 12, 16].includes(previous) ? "a" : [5, 7, 14, 19].includes(previous) ? "d" : "";
       if (side) await k.down(side);
     }
-    if (info.gold) await k.press("j");
+    if (info.gold) await pressMouse(p);
     if (i === 47) await shot("elderwood-flight");
     await frame(1, 50);
   }

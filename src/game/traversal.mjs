@@ -46,6 +46,8 @@ export function resetTraversal(p) {
   p.edge = p.ignition = p.kick = p.climbing = p.diving = p.slide = p.skate = 0;
   p.jet = p.plunge = p.crouch = p.pinDown = p.braking = false;
   p.brakeTime = 0;
+  p.lineBrake = 0;
+  p.powerState = "";
   p.springSide = p.bankSide = 1;
   p.kickNormal = null;
   p.pin = p.sight = p.preview = p.aimRay = p.hooked = null;
@@ -94,7 +96,14 @@ export function swingBrake(p, input, dt, danger) {
     return;
   }
   if (input.dash) {
-    if (danger || p.ready || p.ground || p.dash || !(p.cable || p.flightState.travel?.flight)) return;
+    if (
+      danger ||
+      (p.ready && !p.driveWindow) ||
+      p.ground ||
+      p.dash ||
+      !(p.cable || p.flightState.travel?.flight)
+    )
+      return;
     input.dash = false;
   } else if (!p.brakeTime) return;
   p.brakeTime = min(0.12, (p.brakeTime || 0) + dt);
@@ -243,6 +252,20 @@ export function steerSlide(p, move, dt) {
   vel.x = sin(a) * remaining;
   vel.z = cos(a) * remaining;
 }
+
+// Back on a taut wire checks the actual incoming speed, including the
+// climb. A smaller motor alone cannot slow a fast swing. Keep a little
+// tension for steering and let the existing reel accelerate on release.
+export function checkReel(p, input, previous, dt) {
+  p.lineBrake =
+    p.cable && !p.dash && !p.stun && !p.queue && !p.assist && !p.jet && !input.dive
+      ? smooth((-input.z - 0.12) / 0.88)
+      : 0;
+  if (!p.lineBrake) return;
+  const creep = lerp(51, 4.2, p.lineBrake);
+  p.vel.clampLength(0, max(creep, previous * Math.exp(-8.4 * dt)));
+}
+
 export function trimFlight(p, dt) {
   // Present the boots to the slipstream. Bleed horizontal speed without
   // cancelling the vertical arc, extending invulnerability or adding lift.

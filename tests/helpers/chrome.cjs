@@ -50,6 +50,13 @@ function clock() {
     }
   };
 }
+// Use the current pointer position so a click cannot inject an aim change.
+async function pressMouse(page, { button = "left", power = false } = {}) {
+  if (power) await page.keyboard.down("Shift");
+  await page.mouse.down({ button });
+  await page.mouse.up({ button });
+  if (power) await page.keyboard.up("Shift");
+}
 async function play(
   browser,
   {
@@ -274,9 +281,14 @@ async function play(
   };
   const keys = {
     hook: (on) => page.keyboard[on ? "down" : "up"]("Space"),
-    dive: (on) => page.keyboard[on ? "down" : "up"]("x"),
+    async dive(on) {
+      if (on) await page.keyboard.down("s");
+      await page.mouse[on ? "down" : "up"]({ button: "right" });
+      if (!on) await page.keyboard.up("s");
+    },
     async move(on) {
-      for (const key of ["w", "c"]) await page.keyboard[on ? "down" : "up"](key);
+      await page.keyboard[on ? "down" : "up"]("w");
+      await page.mouse[on ? "down" : "up"]({ button: "right" });
     },
   };
   return { page, ctx, box, click, frame, status, shot, done, waitCue, waitOpening, keys, ready, errors };
@@ -317,4 +329,4 @@ async function fingersFor(ctx, p, box) {
   }
   return { touch, release, move, look };
 }
-module.exports = { fingersFor, launch, play, dir, url, clock };
+module.exports = { fingersFor, pressMouse, launch, play, dir, url, clock };

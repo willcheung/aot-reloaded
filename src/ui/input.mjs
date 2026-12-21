@@ -4,11 +4,8 @@ import { mouseLook } from "./pointer.mjs";
 const directions = { KeyA: "left", KeyD: "right", KeyW: "forward", KeyS: "back" };
 const keys = {
   KeyB: "refuel",
-  KeyJ: "strike",
   ShiftLeft: "dash",
   ShiftRight: "dash",
-  KeyC: "jump",
-  KeyX: "dive",
   KeyG: "pin",
   Space: "hook",
   KeyQ: "left",
@@ -102,7 +99,7 @@ export function controller({
   window.addEventListener(
     "pointerdown",
     (event) => {
-      if (event.button !== 2) usingPad(false);
+      if (event.button !== 2 || active()) usingPad(false);
     },
     true,
   );
@@ -122,6 +119,9 @@ export function controller({
       if (/^skill[1-3]$/.test(key)) pressed.skill = Number(key.slice(-1));
       if (code === "pad6") pressed.skill = 1;
     }
+    // Keep the chord if the player releases Shift after the click but
+    // before the browser samples the next game frame.
+    if (key === "strike" && digital("dash")) pressed.dashHeld = true;
     if (key === "part") pressed.part = 1;
     if (getGame()?.mode === "hunt") {
       if (key === "target" || key === "previous") pressed.part = key === "target" ? 1 : -1;
@@ -183,11 +183,15 @@ export function controller({
   });
   canvas.addEventListener("mousedown", (e) => {
     if (!active()) return;
-    if (e.button !== 0 && !(e.button === 1 && getGame()?.trial)) return;
+    if (e.button !== 0 && e.button !== 2 && !(e.button === 1 && getGame()?.trial)) return;
     e.preventDefault();
     pointer.retry();
     interact();
-    hold("mouse" + e.button, e.button === 1 ? "pin" : "strike");
+    // Latch the vertical order on press. Releasing S before the mouse
+    // must not turn a landing slide into an unintended powered climb.
+    const down = !getGame()?.you && held.has("KeyS");
+    const action = e.button === 2 ? (down ? "dive" : "jump") : e.button === 1 ? "pin" : "strike";
+    hold("mouse" + e.button, action);
   });
   window.addEventListener("mouseup", (e) => release("mouse" + e.button));
   canvas.addEventListener(
@@ -357,7 +361,10 @@ export function controller({
       dx *= rate;
       dy *= prefs.invertY ? -rate : rate;
       let x = Number(held.has("KeyD")) - Number(held.has("KeyA")) + padX + cx;
-      let z = Number(held.has("KeyW")) - Number(held.has("KeyS")) + padZ + cz;
+      const back = held.has("KeyS") && held.get("mouse2") !== "dive";
+      // A rider can keep W held, squeeze S to brake, then release S
+      // to resume the approach. On foot opposed keys still cancel.
+      const z = back && game?.p?.cable ? -1 : Number(held.has("KeyW")) - Number(back) + padZ + cz;
       dx += (Number(held.has("ArrowRight")) - Number(held.has("ArrowLeft"))) * dt * 2.62;
       dy += (Number(held.has("ArrowUp")) - Number(held.has("ArrowDown"))) * dt * 2.02;
       // The reticle is shared by mouse, arrows, stick and swipe. Only
@@ -374,7 +381,7 @@ export function controller({
         dx,
         dy,
         ...pressed,
-        dashHeld: digital("dash"),
+        dashHeld: !!pressed.dashHeld || digital("dash"),
         aimStamp: aimLife > 0 ? aimStamp : undefined,
         jump: getGame()?.you ? digital("jump") : !!pressed.jump,
         rise: digital("jump"),

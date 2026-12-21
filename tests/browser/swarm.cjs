@@ -41,6 +41,7 @@ async function check(browser, { width, height, night = false, device = "mouse", 
     status,
     shot,
     waitOpening,
+    keys,
     click,
     box,
     done,
@@ -107,14 +108,14 @@ async function check(browser, { width, height, night = false, device = "mouse", 
     async dive(on) {
       if (pad) await press(11, on);
       else if (phone) await (on ? touch.touch(31, "#tDive") : touch.release(31));
-      else await key[on ? "down" : "up"]("x");
+      else await keys.dive(on);
     },
     async move(on) {
       if (pad) {
         forward = on ? -1 : 0;
         await press(0, on);
       } else if (phone) await touch.move(on);
-      else for (const k of ["w", "c"]) await key[on ? "down" : "up"](k);
+      else await keys.move(on);
     },
   };
   const action = async (power) => {

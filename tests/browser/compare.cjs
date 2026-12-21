@@ -1,6 +1,6 @@
 // Record the first pass in both editions. All cues and scores are read
 // from the HUD. A single input timeline is applied to each pair of shots.
-const { launch, play, dir } = require("../helpers/chrome.cjs");
+const { pressMouse, launch, play, dir } = require("../helpers/chrome.cjs");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { spawn, execFileSync } = require("node:child_process");
@@ -110,7 +110,8 @@ async function take(browser, edition, actions) {
             strike = i;
             actions[mode] ??= i;
             assert.equal(strike, actions[mode], "strike window changed before the first fall");
-            await key.press("j");
+            if (edition === "current") await pressMouse(p);
+            else await key.press("j");
           }
         }
         if (strike >= 0 && i === strike + (mode === "swarm" ? 10 : 37)) await key.up("Space");

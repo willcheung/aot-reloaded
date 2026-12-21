@@ -1155,7 +1155,9 @@ export function cameraRig(cam) {
       focus.lerp(middle, max(shoulderView * 0.89, tumble * 0.88, passing * 0.76, crest * 0.9));
     }
     if (follow && !holdShot && !p.pass && !p.ready && !injury && !torso && !p.cable) {
-      const weight = p.ground ? 1 : smooth((-p.vel.y - 1.5) / 8);
+      // A one-frame plant on a roof can become a jump immediately.
+      // Carry the boot framing through takeoff while the boom clears the edge.
+      const weight = p.ground ? 1 : max(smooth((-p.vel.y - 1.5) / 8), smooth(p.ignition / 0.24));
       frameBoots(cam.position, focus, anchor, fov + wide, weight);
     }
     // Keep the last stride of a landing in shot without changing the

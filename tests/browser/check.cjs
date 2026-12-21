@@ -1,4 +1,4 @@
-const { launch, play } = require("../helpers/chrome.cjs");
+const { pressMouse, launch, play } = require("../helpers/chrome.cjs");
 const assert = require("node:assert/strict");
 async function hunt(browser, night) {
   const {
@@ -70,9 +70,9 @@ async function hunt(browser, night) {
   await key.press("Escape");
   await click("#restart");
   assert.equal((await status()).lock, "Free look");
-  // Right click is unbound, even with a valid target.
+  // A jump leaves the grapple trigger free, even with a valid target.
   await p.mouse.down({ button: "right" });
-  await frame(4, 40);
+  await frame(2, 40);
   assert.equal((await status()).lock, "Free look");
   assert.equal((await status()).gas, "100");
   await p.mouse.up({ button: "right" });
@@ -100,7 +100,7 @@ async function hunt(browser, night) {
   await p.mouse.up();
   await frame(7, 50);
   assert.equal((await status()).score, 0, "the Scout is still travelling");
-  await frame(8, 50);
+  await frame(26, 50);
   assert.ok((await status()).score > 0, "left click while reeling");
   await key.up("Space");
   await key.press("p");
@@ -129,11 +129,7 @@ async function hunt(browser, night) {
     const current = await status();
     if (!current.on || !(await p.isVisible("#cue.on"))) continue;
     const zone = await p.textContent("#partLabel");
-    if (count % 2) await key.press("j");
-    else {
-      await p.mouse.down();
-      await p.mouse.up();
-    }
+    await pressMouse(p, { power: zone === "Nape" });
     await frame(6, 1000 / 15);
     if (process.env.VERBOSE) {
       const q = await status();
@@ -183,7 +179,8 @@ async function duel(browser) {
   await p.keyboard.down("w");
   for (let i = 0; i < 90; i++) {
     if ((await status()).screen !== "play") break;
-    await p.keyboard.press(i % 10 === 3 ? "k" : "j");
+    if (i % 10 === 3) await p.keyboard.press("k");
+    else await pressMouse(p);
     await frame(6, 1000 / 15);
   }
   await p.keyboard.up("w");
@@ -191,10 +188,10 @@ async function duel(browser) {
   console.log("CLASH", win.heading, win.score);
   assert.equal(win.heading, "Victory");
   await click("#resume");
-  await p.keyboard.down("c");
+  await p.mouse.down({ button: "right" });
   await frame(2, 50);
   assert.equal((await status()).cue, "Guarding");
-  await p.keyboard.up("c");
+  await p.mouse.up({ button: "right" });
   await frame(430, 1000 / 15);
   assert.equal((await status()).heading, "Defeat");
   await click("#quit");

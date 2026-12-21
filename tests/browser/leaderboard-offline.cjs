@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { launch, play } = require("../helpers/chrome.cjs");
+const { pressMouse, launch, play } = require("../helpers/chrome.cjs");
 
 async function offline(b) {
   const { page, click, status, frame, done, shot, ready } = await play(b, {
@@ -16,7 +16,8 @@ async function offline(b) {
   await click("#start");
   await page.keyboard.down("w");
   for (let i = 0; i < 90 && (await status()).screen === "play"; i++) {
-    await page.keyboard.press(i % 10 === 3 ? "k" : "j");
+    if (i % 10 === 3) await page.keyboard.press("k");
+    else await pressMouse(page);
     await frame(6, 1000 / 15);
   }
   await page.keyboard.up("w");
