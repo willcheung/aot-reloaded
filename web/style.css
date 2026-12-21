@@ -2994,6 +2994,16 @@ body.touch:not(.controller) #skills :is([data-state="cooling"], [data-state="emp
     font-size: clamp(11px, 3.1vw, 16px);
     padding: 0.55em 0.7em;
   }
+  body.touch:not(.duel, .controller) #cue.technique strong {
+    display: inline-block;
+    max-width: 100%;
+    font: 1.14em/1.18 Label;
+    letter-spacing: 0.045em;
+    text-wrap: balance;
+  }
+  body.touch:not(.duel, .controller) #cue.technique kbd:not(:empty) {
+    margin-right: 0.25em;
+  }
   body:not(.touch) #skills,
   body.controller #skills {
     font-size: 12px;

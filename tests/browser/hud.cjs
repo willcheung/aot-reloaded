@@ -84,6 +84,14 @@ async function check(browser, width, height) {
   await click("#faces button:nth-child(2)");
   await click("#start");
   await frame();
+  if (height > width) {
+    const opening = await p.locator("#cue").evaluate((cue) => {
+      const k = cue.querySelector("kbd").getBoundingClientRect();
+      const name = cue.querySelector("strong").getBoundingClientRect();
+      return [cue.textContent, name.height <= k.height && name.left > k.right];
+    });
+    assert.deepEqual(opening, ["Strike Air cut", true], width + "px opening must fit on one line");
+  }
   await touch(11, "#tHook");
   const controls = { hook: (on) => (on ? touch(11, "#tHook") : release(11)), move };
   let strike = await waitOpening(30, controls);
