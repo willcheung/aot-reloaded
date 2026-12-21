@@ -72,7 +72,7 @@ The [recipe](../../scripts/quaternius.json) extracts 25 distinct clips, seven fr
 | Beast throw | OverhandThrow loads the torso after pickup. In Clash, the turn waits until the target locks at 53% of the windup. The stone solver has the full release window from 30% through 66% of the throw. The shoulders then follow through. |
 | Guard break | Idle_Shield_Break turns the chest when stamina runs out on a block. A ward or an ordinary block keeps the guard intact. |
 | Face and arm cuts | Hit_Chest adds recoil. Hit_Head supplies a second movement relative to the chest on a face cut. An arm cut leads with the elbow for 70 ms before the ribs react. |
-| Heavy stagger and recovery | Hit_Knockback ends before the source fall. The game chooses the catch step. The second half of LayToIdle turns the shoulder as the hand unloads. Jaw retains four-point support. |
+| Heavy stagger and recovery | Hit_Knockback ends before the source fall. The game chooses the catch step. The second half of LayToIdle turns the shoulder as the hand unloads. With a line attached at the start of the rise, the Titan braces through the planted hand and keeps the nape steady. Jaw retains four-point support. |
 | Armored, Attack and Female | Punch_Jab, Punch_Cross and Melee_Hook turn the ribs relative to the pelvis so the step supplies the hip rotation once. Melee_Hook_Rec returns to guard. The imported turn fades out between 40% and 47% of the punch to preserve contact at 43%. |
 
 A cable already attached during the gather can pull the nape off line. Attack, Armored and Beast brace against that load for the rest of the move. The grab, charge and throw keep their own target, contact and release times.
