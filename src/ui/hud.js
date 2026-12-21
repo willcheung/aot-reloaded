@@ -708,7 +708,7 @@ export function HUD() {
       } else if (hints && p.technique && !p.swing && !p.plunge) {
         if (p.lineBrake > 0.4) cue = "Braking";
         else if (g.practice) cue = "Wait for blue";
-        else technique = strikeCue(g, touch, pad);
+        else technique = strikeCue(g, touch, pad, input);
       } else if (p.braking && hints && !p.ground && !p.ready && !p.pass) {
         cue = "Feet first";
       } else if (p.pin || p.jet || p.dash || p.plunge || p.skate || p.kick) {

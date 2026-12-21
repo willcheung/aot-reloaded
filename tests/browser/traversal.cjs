@@ -333,7 +333,7 @@ async function swingHold(browser, device, roof) {
   await hold(false, false);
   await frame(3);
   if (roof) assert.ok(await page.isHidden("#cue"), "releasing the brake hides the roof cue");
-  else if (device === "keyboard") assert.ok(await page.isHidden("#cue"));
+  else if (device === "keyboard") assert.equal((await page.textContent("#cue")).trim(), "Space +");
   else assert.equal(await page.locator("#cue kbd").textContent(), device === "touch" ? "Strike" : "X");
   await hold(true, false);
   await done();

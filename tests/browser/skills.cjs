@@ -369,7 +369,7 @@ async function firstCut(browser, mode) {
     assert.equal((await status()).cue, "W +");
     await key.down("Space");
     await frame(3);
-    assert.ok(await page.isHidden("#cue"));
+    assert.equal((await status()).cue, "Space +");
     assert.equal(await waitOpening(1000 / 60), true, mode + " showed a competing dodge");
     assert.match((await status()).cue, /^Strike/);
     await frame(18); // 300 ms to react to the blue cue.

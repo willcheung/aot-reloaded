@@ -87,7 +87,7 @@ async function check(browser, base, mobile) {
     assert.equal(await page.textContent("#selection"), "Female Titan");
     assert.match(
       await page.textContent("#description"),
-      mobile ? /Tap Strike.*dive.*Push forward/ : /Click once.*dive.*Hold W/,
+      mobile ? /Hold Hook.*tap Strike.*before blue.*dive/ : /Hold Space.*click once.*before blue.*dive/,
     );
     const tip = await page.textContent("#description");
     await click('#faces button[aria-label="Beast Titan"]');

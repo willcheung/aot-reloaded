@@ -113,9 +113,12 @@ test("Quick Strike rewards the press through 350 ms, once, only for a confirmed 
     [22, 0],
   ]) {
     const g = Run.play({ start: 1, intro: true });
-    for (let i = 0; i < first + frames + 100; i++)
-      g.step(dt, { hook: i >= 16, strike: i === first + frames });
+    // A pre-blue click now takes the high arc. Allow for the climb,
+    // then read the actual contact without moving the scoring boundary.
+    const limit = first + frames + (frames < 0 ? 130 : 100);
+    for (let i = 0; i < limit && !g.hits; i++) g.step(dt, { hook: i >= 16, strike: i === first + frames });
     const hit = g.take().find((e) => e.type === "hit");
+    assert.ok(hit, "the strike must land");
     assert.equal(hit.data.quick, bonus);
     assert.equal(g.style.points, bonus);
     assert.equal(bladeReward(hit).detail, bonus ? "−½ HP  ·  +100 Quick Strike" : "−½ HP");

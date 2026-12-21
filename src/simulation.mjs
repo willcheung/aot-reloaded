@@ -1,6 +1,6 @@
 // World units are metres. Fixed substeps keep presses, contacts and the
 // time-slowing strike window consistent over different rendering frame rates.
-import { armStrike, powerInput, previewStrike } from "./game/strike-drive.mjs";
+import { armStrike, manualDive, powerInput, previewStrike } from "./game/strike-drive.mjs";
 import { maneuver } from "./game/maneuvers.mjs";
 import { makeStyle, groundStyle, trackStyle, cutStyle } from "./game/style.mjs";
 import { takeFollowUp } from "./game/openings.mjs";
@@ -121,13 +121,15 @@ function attackInput(g, input) {
       // can let go immediately and still steer or brake the actual reel.
       const forward = input.cutForward ?? input.z > 0.35;
       const side = input.cutSide ?? Math.abs(input.x) > 0.35;
+      const dive = (wired || input.hook || input.cutHook) && unit === e && !side && manualDive(g, input.x);
       p.order = {
         unit,
         until: g.total + 3.6,
         motion: 0,
         forward,
         side,
-        high: !forward && !side && (!wired || p.dist >= 20),
+        liftUntil: dive ? g.total + 1.6 : 0,
+        high: dive || (!forward && !side && (!wired || p.dist >= 20)),
       };
       if (!wired) {
         input.hookStart = true;

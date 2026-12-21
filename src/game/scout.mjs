@@ -190,6 +190,9 @@ function survey(g, auto) {
   p.ready =
     e.hp > 0 &&
     !napeDefense(e, p) &&
+    // A late dive can start inside normal cutting range. Give the cable
+    // time to lift the hips before opening the strike window.
+    !(p.order?.liftUntil && p.order.high && height < 9) &&
     p.stun === 0 &&
     p.reload === 0 &&
     p.dist < reach &&
@@ -241,8 +244,13 @@ function hook(g, p, e, input, dt) {
   // Build height on the incoming cable. Leave a broad shoulder to
   // bank around, then use the stored height for the actual strike.
   // A deliberate steering input spends the line on a direct entry.
-  if (p.order?.high && (p.hookTime > 2.35 || !highEntry(g, p.hookDistance, steering, input.z)))
-    p.order.high = false;
+  if (p.order?.high) {
+    // Space + strike spends forward input on speed, keeping the selected
+    // dive. Banking, braking or a target change can still interrupt it.
+    const { liftUntil } = p.order;
+    const expired = liftUntil ? g.total > liftUntil : p.hookTime > 2.35;
+    if (expired || !highEntry(g, p.hookDistance, steering, liftUntil ? 0 : input.z)) p.order.high = false;
+  }
   const climb = p.order?.high;
   const radius = climb
     ? 11.6 + min(2.6, e.h * 0.082)

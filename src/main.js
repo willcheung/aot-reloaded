@@ -317,8 +317,9 @@ function displayMenu() {
     ent.id !== "colossal"
   ) {
     const forward = pad || touch ? "Push forward" : "Hold W";
-    $("description").textContent =
-      `${attack} without moving to dive. ${forward} as you attack to cut across.`;
+    $("description").textContent = diveStart
+      ? `Hold ${grapple} and ${strike} once before blue to dive. Keep the starting aim.`
+      : `${attack} without moving to dive. ${forward} as you attack to cut across.`;
   }
   trainingMenu(mode);
   trainingSettings(mode, prefs);
@@ -596,6 +597,7 @@ function begin() {
     intro: !prefs.reduced,
     splits: mode.mode === "trial" ? bestTrial() : null,
   });
+  run.diveLesson = diveStart && mode.mode === "hunt" && !mode.forest && !mode.night;
   run.p.hookAssist = !!run.practice || prefs.hookAssist;
   if (!run.trial && !run.you) run.p.grappleAssist = !!run.practice || prefs.grappleAssist;
   if (run.swarm) run.swarm.drawing = drawingForm(saved("drawing", null));

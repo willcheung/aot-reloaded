@@ -84,7 +84,11 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
       "Space",
       "RT",
       "Hook",
-      grappleAssist ? "Hold to grapple. Release to coast" : "Hold to hook the surface in sight",
+      assistedCut
+        ? "Hold and strike before blue to dive from range"
+        : grappleAssist
+          ? "Hold to grapple. Release to coast"
+          : "Hold to hook the surface in sight",
     );
     bind(
       "Click",

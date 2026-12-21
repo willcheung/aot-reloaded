@@ -171,6 +171,23 @@ export function highEntry(g, distance, x, z) {
   );
 }
 
+// A held grapple buys the full approach. Use the distance at attachment
+// rather than requiring the click in the first few metres of the reel.
+export function manualDive(g, x = 0) {
+  const { p, e } = g;
+  const linked = p.cable === "titan" && p.hooked === e;
+  return (
+    !p.zone &&
+    !p.ready &&
+    !p.plunge &&
+    !p.reload &&
+    !p.lineBrake &&
+    p.gas >= strikeGas &&
+    (!linked || (p.hookTime < 2.35 && p.dist > 6)) &&
+    highEntry(g, linked ? p.hookDistance : p.dist, x, 0)
+  );
+}
+
 // The cue and the actual draw use the same geometric test. Keep the
 // trajectory separate from the body variation on that trajectory.
 function technique(g, pass, input, point) {

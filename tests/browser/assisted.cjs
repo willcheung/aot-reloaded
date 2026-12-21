@@ -1,7 +1,7 @@
 // Play through the bundled game. These checks only observe the public HUD
 // and use real pointer / keyboard events, CDP touch and a standard test pad.
 const assert = require("node:assert/strict");
-const { launch, play, fingersFor, pressMouse } = require("../helpers/chrome.cjs");
+const { launch, play, fingersFor, pressMouse, url } = require("../helpers/chrome.cjs");
 
 // Mouse look receives relative deltas while the browser owns the pointer.
 const look = (page, x, y) =>
@@ -338,6 +338,33 @@ async function grappleControls(browser) {
   }
 }
 
+async function manualDive(browser) {
+  const { page, frame, click, done, status } = await play(browser, { localSite: url + "#dive" });
+  try {
+    await click("#start");
+    await frame(16);
+    const cue = page.locator("#cue");
+    assert.equal((await cue.innerText()).trim(), "SPACE +");
+    await page.keyboard.down("Space");
+    await page.keyboard.down("w");
+    await frame(50);
+    assert.ok(await page.isVisible("#cue.combo.held-key"));
+    assert.equal(await cue.locator("kbd").first().textContent(), "Space");
+    await pressMouse(page);
+    await page.keyboard.up("w");
+    await page.keyboard.up("Space");
+    await frame(2);
+    assert.ok(await cue.isHidden());
+    await frame(90);
+    assert.equal((await status()).score, 0);
+    await frame(65);
+    assert.equal(await page.locator("#segments .half").count(), 1);
+    assert.ok((await status()).score > 0);
+  } finally {
+    await done();
+  }
+}
+
 async function clickDive(browser) {
   const { page, frame, click, done, status } = await play(browser);
   try {
@@ -417,7 +444,7 @@ async function autoCut(browser) {
   await page.keyboard.down("Space");
   await frame(15);
   const cue = page.locator("#cue");
-  assert.ok(await cue.isHidden());
+  assert.equal((await cue.textContent()).trim(), "Space +");
   await page.keyboard.down("Shift");
   await frame(20);
   assert.ok(await cue.isHidden());
@@ -520,6 +547,7 @@ async function recast(browser) {
   const browser = await launch();
   try {
     await grappleControls(browser);
+    await manualDive(browser);
     await clickDive(browser);
     for (const key of ["w", "a", "d"]) await directionalClick(browser, key);
     await autoCut(browser);

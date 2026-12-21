@@ -139,6 +139,45 @@ test("A roof dive stays available while the player reads the cue and the nape cl
   }
 });
 
+test("A manual nape reel keeps the high dive until blue, even while moving forward", () => {
+  for (const hz of [30, 60, 120]) {
+    for (const start of [0, 1, 3, 5, 6]) {
+      const g = Run.play({ start, intro: true });
+      const { p, e } = g;
+      for (let i = 0; i < Math.round(0.82 * hz); i++) g.step(1 / hz, { hook: true, z: 1 });
+      assert.ok(p.dist < 20 && p.hookDistance > 20 && !p.ready, e.id);
+      assert.equal(strikeCue(g, false, false, { hook: true, z: 1 })?.combo, "Space");
+      g.step(1 / hz, { strike: true, hook: true, z: 1 });
+      assert.ok(p.order?.high);
+      let draw;
+      for (let i = 0; i < 4 * hz && !g.hits; i++) {
+        g.step(1 / hz);
+        if (!draw && p.pass) {
+          draw = p.pass;
+          assert.ok(draw.drive.high && p.pos.y > e.nape.y + 7 && p.dist > 14, e.id);
+          assert.equal(draw.drive.style, start === 6 ? "long" : "split");
+          assert.equal(e.hp, e.maxHp);
+        }
+      }
+      assert.ok(draw);
+      assert.equal(g.hits, 1);
+      assert.equal(e.hp, e.maxHp - 0.5);
+    }
+  }
+});
+
+test("A manual dive accepts a short chord, respects braking and leaves blue timing alone", () => {
+  const g = Run.play({ start: 1, intro: true });
+  g.step(1 / 60, { strike: true, cutHook: true, z: 1 });
+  assert.ok(g.p.order?.high);
+  g.step(1 / 60, { z: -1, hook: true });
+  assert.equal(g.p.order, null);
+  const ready = opening();
+  ready.step(1 / 60, { hook: true, strike: true, z: 1 });
+  assert.equal(ready.p.order, null);
+  assert.ok(ready.p.pass?.quick && !ready.p.pass.drive.high);
+});
+
 test("A quick direction and click keeps the cut after key-up without forcing steering", () => {
   for (const [part, x, z, combo, style] of [
     [0, 0, 1, "W", "cross"],

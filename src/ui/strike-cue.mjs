@@ -1,20 +1,21 @@
-import { highEntry, powerWindow, strikeGas } from "../game/strike-drive.mjs";
+import { highEntry, manualDive, powerWindow, strikeGas } from "../game/strike-drive.mjs";
 import { quickStrikeSeconds } from "../game/blade.mjs";
 import { approachPart } from "../game/targeting.mjs";
 import { parts, downed } from "../game/zones.mjs";
 
-// Only suggest alternate approaches before firing a free line. Once
-// hooked, the manual timing window owns the prompt.
-function alternate(g) {
+// On an attached line the dive is available until the blue timing window.
+function alternate(g, input) {
   const { p, e } = g;
-  if (p.cable || p.gas < strikeGas || p.plunge || p.dash || p.stun || p.grip || p.intent || downed(e))
-    return "";
+  if (p.stun || p.dash || p.grip || p.intent || input.z < -0.4) return "";
+  if (p.cable === "titan" && p.hooked === e) return manualDive(g, input.x) ? "Space" : "";
+  if (p.cable || p.gas < strikeGas || p.plunge || downed(e)) return "";
   if (p.zone === 1 || p.zone === 2) {
     const knee = p.zonePoint;
     if (p.dist <= 10 || knee.y - g.district.surface(knee.x, knee.z, 0.55) <= 2.6) return "";
     return "A/D";
   }
   if (p.zone || approachPart(g) || !highEntry(g, p.dist, 0, 0)) return "";
+  if (g.diveLesson && !g.hits && !g.partHits && manualDive(g, input.x)) return "Space";
   return p.pos.y + 0.92 - e.nape.y < p.dist * 0.5 ? "W" : "";
 }
 
@@ -35,9 +36,9 @@ export function strikeCue(g, touch, pad, input = {}) {
     }
   }
   if (primed) return null;
-  const combo = !touch && !pad && !g.practice && alternate(g);
+  const combo = !touch && !pad && !g.practice && alternate(g, input);
   if (combo) {
-    const held = combo === "W" ? input.z > 0.35 : Math.abs(input.x) > 0.35;
+    const held = combo === "Space" ? !!input.hook : combo === "W" ? input.z > 0.35 : Math.abs(input.x) > 0.35;
     return { key, title: "", phase: "approach", combo, held };
   }
   return { key, title: p.zone ? parts[p.zone] : "", phase: "approach" };
