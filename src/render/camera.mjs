@@ -1197,8 +1197,10 @@ export function cameraRig(cam) {
     // On a phone the lag of the midpoint filter can crop the fighter
     // being driven backwards. Lead both the focus and the visible span
     // into the next tenth of a second of the catch step.
+    // The hammer shot already reserves its full sweep and recoil.
+    const smith = a.id === "war" ? a : b.id === "war" ? b : null;
     let width = d;
-    if (narrow && !fallen) {
+    if (narrow && !fallen && !smith) {
       const lead = 0.1 * narrow;
       center.addScaledVector(a.knock, lead * 0.5).addScaledVector(b.knock, lead * 0.5);
       width = max(
@@ -1212,7 +1214,6 @@ export function cameraRig(cam) {
     const span = a.low || b.low ? 0.66 : 0.45;
     const framing = (width * 0.71 + height * span) / (1.17 * cam.aspect) + width * 0.34;
     let dist = max(19, height * 1.204 + d * 0.346, (d * 0.84 + height * 0.48) * 0.79, framing) + loft * 1.17;
-    const smith = a.id === "war" ? a : b.id === "war" ? b : null;
     if (smith && !fallen) dist += frameHammer(center, dir, cam.aspect, smith, smith === a, height, d);
     if (fallen) {
       // Keep the victor and the falling head in the finish, including when
