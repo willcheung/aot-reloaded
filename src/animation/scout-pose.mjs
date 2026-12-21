@@ -1,4 +1,4 @@
-import { landing, airborne, sliding } from "./imported-motion.mjs";
+import { landing, airborne, runningJump, sliding } from "./imported-motion.mjs";
 import { bufferWall, skirtWall, slidePoseAtWall, tracePitch } from "./scout-facade.mjs";
 import { wallPose, touchWall, plantWall } from "./scout-wall.mjs";
 import { stepDown, leaveSurface } from "./scout-step.mjs";
@@ -458,6 +458,7 @@ export function scoutPose(m, t, p = {}) {
   plantWall(m, f, yaw, (1 - action) * (1 - slide));
   landingFeet(m, p, action);
   landing(m, p, action);
+  runningJump(m, p, action);
   precisionFeet(m, p, action);
   supportBoots(m, p);
   scoutHands(m, f);

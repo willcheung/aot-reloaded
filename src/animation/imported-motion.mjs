@@ -4,6 +4,7 @@ import { smooth, tau } from "../shared.mjs";
 import bank from "./quaternius.json" with { type: "json" };
 
 const land = rotationLayer(bank.land);
+const launch = rotationLayer(bank.launch);
 const arms = rotationLayer(bank.arms);
 const run = rotationLayer(bank.run);
 const punches = [null, rotationLayer(bank.jab), rotationLayer(bank.cross), rotationLayer(bank.hook)];
@@ -40,6 +41,21 @@ export function sliding(m, p, action) {
   coast(m, (Math.max(0, t - 0.38) % bank.coast.duration) / bank.coast.duration, weight * 0.85, flip);
   keepBladeAngles(m);
   m.bones.neck.rotation.x += weight * 0.16 * smooth(t / 0.25);
+}
+
+// Lift the ribs after the airborne mass correction so the takeoff foot
+// and both reel outlets stay on the running stride's original arc.
+export function runningJump(m, p, action) {
+  const f = p.flightState;
+  if (!f?.push?.jump || !f.push.cruise || f.push.age >= 0.37 || p.ground || p.land) return;
+  if (p.stun || p.pass || f.rebound?.weight || f.facade?.approach) return;
+  const free = 1 - smooth(action / 0.32);
+  const { age, side } = f.push;
+  const lift = smooth(age / 0.075) * (1 - smooth((age - 0.19) / 0.18));
+  const space = (1 - smooth(f.pull)) * (1 - smooth(f.burst)) * (1 - smooth(f.climb));
+  basis.copy(m.bones.chest.quaternion);
+  launch(m, age / 0.64, 0.56 * lift * free * space, side < 0);
+  keepBladeAngles(m);
 }
 
 export function landing(m, p, action) {
@@ -145,10 +161,12 @@ export function grabAndGuard(m, p) {
   if (p.rise || p.tuck) return;
   const grab = grabs[p.normal ? m.profile.gait : m.id];
   if (grab && !p.hit && p.wind && !p.rakeReleased) {
-    // Only the first rake preparation. Release the pose before contact.
-    const k = smooth(p.wind / grab.load) * (1 - smooth(((p.smash || 0) - 0.01) / 0.22));
+    // Let the first step settle before turning the neck under a live
+    // grapple. Finish loading the shoulder before the hand extends.
+    const load = p.wind - 0.32;
+    const k = smooth(load / grab.load) * (1 - smooth(((p.smash || 0) - 0.01) / 0.22));
     reach(m, 0.26 * p.wind, grab.turn * k);
-    m.bones.neck.rotation.x += grab.chin * k * smooth((p.wind - 0.32) / 0.68);
+    m.bones.neck.rotation.x += grab.chin * k * smooth(load / 0.68);
   }
   const guard = cover[m.id];
   if (guard && p.block) {
