@@ -1,3 +1,4 @@
+import { landing, airborne } from "./imported-motion.mjs";
 import { bufferWall, skirtWall, slidePoseAtWall, tracePitch } from "./scout-facade.mjs";
 import { wallPose, touchWall, plantWall } from "./scout-wall.mjs";
 import { stepDown, leaveSurface } from "./scout-step.mjs";
@@ -426,6 +427,7 @@ export function scoutPose(m, t, p = {}) {
       : p,
   );
   bankAndClimb(m, t, p, 1 - action);
+  airborne(m, p, action);
   slidePoseAtWall(m, f, 1 - action);
   wallPose(m, f, turn, 1 - action);
   if (f?.cork) lineCorkscrew(m, f, turn);
@@ -454,6 +456,7 @@ export function scoutPose(m, t, p = {}) {
   bufferWall(m, f, 1 - action);
   plantWall(m, f, yaw, (1 - action) * (1 - slide));
   landingFeet(m, p, action);
+  landing(m, p, action);
   precisionFeet(m, p, action);
   supportBoots(m, p);
   scoutHands(m, f);
