@@ -64,8 +64,14 @@ export function landing(m, p, action) {
   if (!f?.unplant || f.skim || p.stun || f.landing >= p.impactDuration) return;
   const t = f.landing / p.impactDuration;
   const k =
-    smooth(f.unplant) * smooth(t / 0.22) * (1 - smooth((t - 0.53) / 0.47)) * (1 - smooth(action / 0.32));
+    smooth(f.unplant) * smooth(t / 0.32) * (1 - smooth((t - 0.53) / 0.47)) * (1 - smooth(action / 0.32));
+  // The ribs meet the landing first. Let the shoulder sockets descend
+  // with them while the blades keep their approach over the roof.
+  const { spine, chest } = m.bones;
+  basis.multiplyQuaternions(spine.quaternion, chest.quaternion);
   land(m, t, k * 0.28);
+  basis.premultiply(correction.copy(spine.quaternion).invert());
+  keepBladeAngles(m);
   m.bones.neck.rotation.x -= k * 0.18;
 }
 export function running(m, p, busy) {
