@@ -102,6 +102,7 @@ export function attackRange(p, e, direct, line) {
   const close = direct ? 4.06 : e.low ? 4.3 : 4.65 + e.h * 0.033;
   const grace = p.ready ? (direct ? 0.45 : 0.62) : 0;
   if (!line) return close + grace;
+  if (!direct && p.order?.high && p.pos.y + 0.92 - e.nape.y > 7.5 && p.gas >= strikeGas) return 24 + grace;
   if (direct && !p.zone) return 6.2 + grace;
   // A street Titan has a smaller shoulder and a single nape bar.
   // Save a little more of the orbit for lining up the next threat.
@@ -152,6 +153,19 @@ export function returningFromCut(g) {
   return g.time - g.p.lastContact < 1.45;
 }
 
+// Use the same entry rules for the prompt and the first turn on the wire.
+export function highEntry(g, distance, x, z) {
+  return (
+    distance >= 20 &&
+    Math.abs(x) <= 0.35 &&
+    z <= 0.35 &&
+    !g.e.low &&
+    g.e.hp > 0.5 &&
+    !downed(g.e) &&
+    !returningFromCut(g)
+  );
+}
+
 // The cue and the actual draw use the same geometric test. Keep the
 // trajectory separate from the body variation on that trajectory.
 function technique(g, pass, input, point) {
@@ -165,7 +179,7 @@ function technique(g, pass, input, point) {
   const powered = !!pass.launch;
   // Use the length at attachment. The last metres change with the
   // target's stride and with how long the pilot waits on blue.
-  const long = !p.zone && !pass.wide && p.hookDistance >= 35;
+  const long = !p.zone && (!pass.wide || p.order?.high) && p.hookDistance >= 35;
   // The longer wire can still lift a level entry when a moving neck
   // rises during the click window.
   const high = p.pos.y + 0.92 > point.y + (long ? 0 : 1.1) && p.dist > 5.6;
@@ -176,11 +190,9 @@ function technique(g, pass, input, point) {
     high &&
     !pass.direct &&
     !pass.zone &&
-    !pass.crowd &&
     !e.low &&
-    !e.normal &&
-    e.hp > pass.damage &&
-    (input.dive || (!pass.wide && !combo && neutral));
+    (p.order?.high ||
+      (!pass.crowd && !e.normal && e.hp > pass.damage && (input.dive || (!pass.wide && !combo && neutral))));
   const name = overhead ? "dive" : choose(p, e, pass, input, point, clear);
   let style = name;
   if (overhead) style = long ? "long" : "split";
@@ -213,7 +225,7 @@ export function previewStrike(g, input) {
   const pass = {
     direct,
     quick: quick && !p.zone,
-    auto: p.powerState === "primed",
+    auto: !!p.order || p.powerState === "primed",
     wide: !direct && e.id === "beast",
     zone: p.zone,
     diving: p.divingSlash,
@@ -254,14 +266,20 @@ export function planStrike(g, pass, input, point) {
   const size = (0.48 + 0.52 * smooth((p.dist - 2.3) / 5.1)) * (powered ? 1 : 0.57) * (rolling ? 0.66 : 1);
   pass.duration = duration;
   if (pass.low) pass.level = 0.446;
+  const high = overhead && !!p.order?.high;
   pass.drive = {
+    high,
     name,
     style,
     overhead,
     burst,
     release,
     bank: overhead ? 4.1 * size : cut.bank * size,
-    lift: overhead ? Math.max(6, 12 - (p.pos.y + 0.92 - point.y) * 0.48) * size : cut.lift * size,
+    lift: high
+      ? 2.4
+      : overhead
+        ? Math.max(6, 12 - (p.pos.y + 0.92 - point.y) * 0.48) * size
+        : cut.lift * size,
     // Catch a held line before downward momentum carries the rider
     // below the defending hand. Blade recovery stays independent.
     recovery: overhead ? 0.29 : combo ? 0.38 : 0.46,

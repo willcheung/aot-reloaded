@@ -17,6 +17,7 @@ import { stepBell, breachTime } from "./world/gantry.mjs";
 import { placeCanister, refuel } from "./game/supply.mjs";
 import { cancelApproach } from "./game/skills.mjs";
 import { aimHook } from "./game/grapple.mjs";
+import { returnTarget } from "./game/follow-cut.mjs";
 import { attachPin } from "./game/swing.mjs";
 import { breakLine, releaseGear, swingBrake } from "./game/traversal.mjs";
 import { selectPart } from "./game/zones.mjs";
@@ -31,7 +32,7 @@ import { knockDown, followFall } from "./game/knockdown.mjs";
 import { facing, giant, horizontal, poseGiant } from "./characters/giant.mjs";
 import { startFall, advanceFalls, pendingLanding } from "./animation/fall.mjs";
 import { District, spawns } from "./world/ward.mjs";
-import { oppose, cancel, guardStrike, releaseAt } from "./game/rival.mjs";
+import { oppose, cancel, counterWindow, guardStrike, releaseAt } from "./game/rival.mjs";
 import { setupClash, poseArrival, duel } from "./game/clash.mjs";
 import { useForge } from "./game/forge.mjs";
 import {
@@ -66,6 +67,72 @@ export const neutral = {
   part: 0,
   nape: false,
 };
+function hookShot(g, input) {
+  const { p } = g;
+  return (
+    (g.assisted && p.grappleAssist && input.hover?.reachable && input.hover.unit === g.e && { titan: g.e }) ||
+    (p.grappleAssist && !input.dx && !input.dy && !input.cycle && !input.look && p.preview) ||
+    aimHook(g, input.dx, input.dy)
+  );
+}
+
+// A single press orders one cut on the visible opponent. Borrow the
+// ordinary reel until a real opening, leaving a held grapple under the
+// player's control. A miss must never turn into a scenery hook.
+function attackInput(g, input) {
+  const { p, e } = g;
+  const cancel =
+    !p.grappleAssist ||
+    !e?.hp ||
+    p.stun ||
+    p.pass ||
+    p.grip ||
+    p.dash ||
+    !p.gas ||
+    p.queue ||
+    p.assist ||
+    p.relay ||
+    p.counter ||
+    g.swarm?.shift ||
+    g.swarm?.failure ||
+    input.skill ||
+    input.jump ||
+    input.dive ||
+    input.dash ||
+    input.tap ||
+    input.shift ||
+    input.cycle ||
+    input.left ||
+    input.right ||
+    input.pin ||
+    input.z < -0.4;
+  if (cancel || (input.strike && counterWindow(g, fastestThreat(g)))) {
+    p.order = null;
+    return;
+  }
+  if (p.order && (p.hooked !== e || p.order.unit !== e || g.total > p.order.until)) p.order = null;
+  if (input.strike && !p.ready && !p.order && !p.intent && !g.freeze && !p.swing) {
+    const wired = p.hooked === e && p.cable === "titan";
+    const returning = !input.dx && !input.dy && !input.look && returnTarget(g);
+    const shot = !wired && !p.cable && (returning ? { titan: e } : hookShot(g, input));
+    const unit = wired ? e : shot?.titan;
+    if (unit?.hp) {
+      p.order = { unit, until: g.total + 3.6, high: !wired || p.dist >= 20, motion: 0 };
+      if (!wired) {
+        input.hookStart = true;
+        input.attackShot = shot;
+      }
+    }
+  }
+  if (!p.order) return;
+  // Aim on the press. A later mouse movement pans the shot without
+  // letting a face or wrist crossing the reticle steal the order.
+  if (!input.attackShot) input.hover = null;
+  input.hook = true;
+  if (!p.ready || !p.driveWindow || g.freeze) input.strike = false;
+  else if (!input.strike) input.strike = input.auto = true;
+}
+
 // Resolve one shot per press. Holding a live Titan line may continue the
 // same fight after a cut; neither a miss nor a kill may target another one.
 function fireHook(g, input) {
@@ -81,10 +148,7 @@ function fireHook(g, input) {
     p.hooked = g.e;
     return;
   }
-  const shot =
-    (g.assisted && p.grappleAssist && input.hover?.reachable && input.hover.unit === g.e && { titan: g.e }) ||
-    (p.grappleAssist && !input.dx && !input.dy && !input.cycle && !input.look && p.preview) ||
-    aimHook(g, input.dx, input.dy);
+  const shot = input.attackShot || hookShot(g, input);
   breakLine(p);
   cancelApproach(p);
   if (shot?.titan?.hp) {
@@ -322,7 +386,17 @@ export class Run {
     // Use the blue cue the player saw, before targeting or substeps advance.
     // An early buffered slash may still connect, but earns no reaction bonus.
     const wasReady = this.p?.ready;
-    if (!this.you && !this.down) powerInput(this, input);
+    // A couple of pixels of mouse travel on release shouldn't switch
+    // off the whole guided shot. A deliberate pan takes over immediately.
+    const framing = this.p?.order || this.p?.pass?.framing;
+    if (framing && this.p.hookAssist && !this.p.handSteered) {
+      framing.motion += Math.hypot(input.dx, input.dy);
+      if (framing.motion < 0.025) input.dx = input.dy = 0;
+    }
+    if (!this.you && !this.down) {
+      if (this.assisted && !this.practice && !this.trial) attackInput(this, input);
+      powerInput(this, input);
+    }
     // Releasing Hook on the same frame as Strike spends the tension
     // already on screen. A release on an earlier frame has no such line.
     if (

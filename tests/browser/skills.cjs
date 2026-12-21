@@ -363,13 +363,13 @@ async function firstCut(browser, mode) {
   const key = page.keyboard;
   try {
     if (mode === "hunt") await click("#hunt");
-    assert.match(await page.textContent("#description"), /hold Space \+ Shift/i);
+    assert.match(await page.textContent("#description"), /click once/i);
     await click("#start");
     await frame(52);
-    assert.equal((await status()).cue, "Hold Space to grapple");
+    assert.match((await status()).cue, /Click Dive/i);
     await key.down("Space");
     await frame(3);
-    assert.match((await status()).cue, /Hold Shift for auto cut/i);
+    assert.equal(await page.locator("#cue kbd").textContent(), "Click");
     assert.equal(await waitOpening(1000 / 60), true, mode + " showed a competing dodge");
     assert.match((await status()).cue, /Click.*Strike/);
     await frame(18); // 300 ms to react to the blue cue.

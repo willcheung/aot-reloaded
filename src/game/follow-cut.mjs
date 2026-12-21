@@ -1,5 +1,7 @@
 import { V, decay, smooth } from "../shared.mjs";
 import { sideOf } from "./zones.mjs";
+import { titanReach } from "./grapple.mjs";
+import { clearShot } from "../world/anchors.mjs";
 
 // The free camera follows the original line during a guided pass.
 // After it breaks, keep the injured area in frame while the scout
@@ -7,11 +9,44 @@ import { sideOf } from "./zones.mjs";
 // cannot steer the next approach.
 export function followCut(g, pass) {
   const { p, e } = g;
-  const aerial = !pass.zone && pass.follow?.roll;
+  const aerial = !pass.zone && (pass.follow?.roll || pass.drive?.high);
   if (!p.guided || !e.hp || e.fall || !(pass.zone >= 3 || aerial) || g.swarm) return;
-  p.cutLook = { target: e, zone: pass.zone, age: 0, point: pass.contact.clone(), open: 0 };
+  p.cutLook = {
+    target: e,
+    zone: pass.zone,
+    age: 0,
+    point: pass.contact.clone(),
+    open: 0,
+    ordered: !!pass.framing,
+  };
 }
 const next = new V();
+
+// The camera shows the wound off centre while the blades clear it.
+// Accept a fresh attack on that visible opponent during the exit.
+// Space keeps its own sight ray so the player can still grab a roof.
+export function returnTarget({ p, e, district }) {
+  if (
+    !p.cutLook?.ordered ||
+    p.cutLook.target !== e ||
+    !e?.hp ||
+    !p.hookAssist ||
+    !p.grappleAssist ||
+    p.cable ||
+    p.dash ||
+    p.stun ||
+    p.grip ||
+    !p.gas
+  )
+    return false;
+  next.copy(p.pos);
+  next.y += 1.05;
+  return (
+    next.distanceTo(e.nape) <= titanReach &&
+    clearShot(district, next, e.nape) &&
+    (!p.aimRay || clearShot(district, p.aimRay.origin, e.nape))
+  );
+}
 
 export function readCut(g, input, dt) {
   const { p, e } = g,

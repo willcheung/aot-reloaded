@@ -11,6 +11,77 @@ function opening(hz = 60, start = 1) {
   return g;
 }
 
+test("A single strike from the roof chooses a line, draws once and scores only on contact", () => {
+  for (const hz of [30, 60, 120]) {
+    for (const [start, part, x, z, style] of [
+      [1, 0, 0, 0, "split"],
+      [6, 0, 0, 0, "long"],
+      [0, 0, 0, 1, "cross"],
+      [0, 1, 0, 0, "wrap"],
+      [0, 1, 1, 0, "roll"],
+      [5, -1, 0, 0, "head"],
+    ]) {
+      const g = Run.play({ start, intro: true });
+      const { e, p } = g;
+      const when = Math.round(0.7 * hz);
+      const why = style + " at " + hz;
+      const beats = [];
+      for (let i = 0; i < 4.6 * hz; i++) {
+        const before = p.pass;
+        g.step(1 / hz, {
+          part: i === 2 ? part : 0,
+          strike: i === when,
+          x: i >= when ? x : 0,
+          z: i >= when ? z : 0,
+        });
+        if (i === when) assert.equal(p.hooked, e, why);
+        if (p.pass && !before) {
+          assert.equal(p.pass.drive.style, style, why);
+          assert.ok(p.pass.auto && !p.pass.quick && !p.pass.power, why);
+          if (style === "split" || style === "long") {
+            assert.ok(p.pass.drive.high && p.dist > 16 && p.pos.y > e.nape.y + 10, why);
+          }
+        }
+        for (const ev of g.take()) {
+          if (["grapple", "draw", "propel", "slash"].includes(ev.type)) beats.push(ev.type);
+          if (ev.data?.cut) beats.push(ev.data.cut.zone);
+        }
+        if (p.pass) assert.equal(e.hp, e.maxHp, why);
+      }
+      assert.deepEqual(beats, ["grapple", "draw", "propel", "slash", part < 0 ? 5 : part], why);
+      assert.equal(e.hp, e.maxHp - (part ? 0 : 0.5), why);
+      assert.equal(p.order, null);
+    }
+  }
+});
+
+test("A clicked target survives mouse drift. Back cancels before the draw and a miss never reels", () => {
+  for (const kind of ["drift", "brake", "miss", "precision", "empty", "dash"]) {
+    const g = Run.play({ start: 1, intro: true }),
+      { p, e } = g;
+    for (let i = 0; i < 36; i++) g.step(1 / 60);
+    if (kind === "precision") p.grappleAssist = false;
+    if (kind === "empty") p.gas = 0;
+    g.step(1 / 60, { strike: true, dx: kind === "miss" ? Math.PI : 0 });
+    if (["miss", "empty", "precision"].includes(kind)) assert.ok(!p.order && !p.cable, kind);
+    else assert.equal(p.hooked, e, kind);
+    for (let i = 1; i <= 240; i++) {
+      const motion = kind === "drift" && i === 3;
+      g.step(1 / 60, {
+        dx: motion ? 0.0062 : 0,
+        aimStamp: motion ? 1 : undefined,
+        hover: motion ? { unit: e, zone: 5, reachable: true } : null,
+        z: kind === "brake" && i === 16 ? -1 : 0,
+        dash: kind === "dash" && i === 16,
+      });
+      if (motion) assert.ok(p.guided && !p.zone, kind);
+    }
+    assert.equal(g.hits, kind === "drift" ? 1 : 0, kind);
+    assert.equal(g.partHits, 0, kind);
+    assert.equal(p.order, null);
+  }
+});
+
 test("Back checks a live cable without spending a dash, breaking blue or losing the rope", () => {
   for (const hz of [30, 60, 120, 144]) {
     for (const kind of ["titan", "roof", "gate", "blue"]) {

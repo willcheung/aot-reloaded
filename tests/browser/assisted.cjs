@@ -250,7 +250,7 @@ async function practice(browser, device) {
     assert.ok(await until("#cue.on:not([hidden])"), device + " contact " + i);
     if (i === 2) assert.match(await page.textContent("#cue"), /diving slash/i);
     const before = Number(await page.textContent("#score"));
-    const power = (await page.textContent("#cue")).includes("2× damage");
+    const power = await page.isVisible("#cue.on[data-power]");
     await press(false, power);
     // The toast belongs to physical contact. A long line still has
     // both blades in flight at the old fixed 23-frame sample.
@@ -338,6 +338,36 @@ async function grappleControls(browser) {
   }
 }
 
+async function clickDive(browser) {
+  const { page, frame, click, done, status } = await play(browser);
+  try {
+    await click("#hunt");
+    await click("#faces button:nth-child(2)");
+    await click("#start");
+    await frame(42);
+    const cue = page.locator("#cue");
+    assert.equal(await cue.locator("kbd").textContent(), "Click");
+    assert.equal(await cue.locator("strong").textContent(), "Dive");
+    await page.mouse.down();
+    await frame(2);
+    await look(page, 2, 0);
+    await frame(42);
+    assert.equal(await cue.locator("kbd").textContent(), "✓");
+    await frame(53);
+    assert.match(await cue.textContent(), /Split dive/);
+    assert.equal((await status()).score, 0);
+    await frame(121);
+    await page.mouse.up();
+    assert.equal(await page.locator("#segments .half").count(), 1);
+    assert.match(await cue.textContent(), /Click Guarding arm/);
+    await pressMouse(page);
+    await frame(72);
+    assert.match(await page.textContent("#toast"), /guard broken/i);
+  } finally {
+    await done();
+  }
+}
+
 async function autoCut(browser) {
   const { page, frame, click, done, status, waitCue } = await play(browser);
   await click("#hunt");
@@ -347,21 +377,21 @@ async function autoCut(browser) {
   await page.keyboard.down("Space");
   await frame(15);
   const cue = page.locator("#cue");
-  assert.match(await cue.textContent(), /Split-leg dive.*Hold Shift/i);
+  assert.equal(await cue.locator("kbd").textContent(), "Click");
   await page.keyboard.down("Shift");
   await frame(20);
-  assert.match(await cue.textContent(), /Auto.*Split-leg dive.*Click on blue/i);
+  assert.equal(await cue.locator("kbd").textContent(), "✓");
   assert.ok(await waitCue("2× damage", 90, 1000 / 60));
   assert.ok(await page.isVisible("#cue.on"));
   await frame(31);
   assert.ok(await page.isVisible("#cue.cut"));
-  assert.match(await cue.textContent(), /Auto.*Split-leg dive/i);
+  assert.match(await cue.textContent(), /Split dive/i);
   assert.equal((await status()).score, 0);
   await frame(86);
   assert.equal(await page.locator("#segments .half").count(), 1);
   assert.doesNotMatch(await page.textContent("#toast"), /power cut|quick strike/i);
   await frame(32);
-  assert.match(await cue.textContent(), /Release Shift/i);
+  assert.equal(await cue.locator("kbd").textContent(), "Click");
   await page.keyboard.up("Shift");
   await frame(2);
   await page.keyboard.down("Shift");
@@ -451,6 +481,7 @@ async function recast(browser) {
   const browser = await launch();
   try {
     await grappleControls(browser);
+    await clickDive(browser);
     await autoCut(browser);
     await point(browser);
     await focusRing(browser, false);

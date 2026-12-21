@@ -16,6 +16,9 @@ function leave(g, pass, at, out) {
   // turn the descending Scout back into the Titan or the nearest roof.
   if (pass.drive?.overhead) {
     const across = g.e.yaw - 1.8 * pass.dir;
+    // A high entry has room to level through the cut. Carry its speed
+    // across the shoulder instead of driving the boots into the street.
+    if (pass.drive.high) return out.set(24 * Math.sin(across), -2.5 + 8.4 * bank, 24 * Math.cos(across));
     return out.set(19 * Math.sin(across), -15.3 + 14 * bank, 19 * Math.cos(across));
   }
   // A turning shoulder is already off the foot axis. Follow its actual
@@ -310,6 +313,13 @@ export function strikeArc(g, pass, point, dt) {
     .addScaledVector(pass.entry, entry)
     .addScaledVector(pass.exit, -leaveBy);
   if (pass.drive) {
+    if (pass.drive.high) {
+      // Carry the roll sideways, then accelerate down as the gas fires.
+      // Retiming only height preserves entry speed and the exit tangent.
+      const drop = t * (1 - 0.72 * u);
+      const descent = drop ** 3 * (10 - 15 * drop + 6 * drop * drop);
+      target.y += (contact.y - pass.start.y) * (descent - blend);
+    }
     const weight = (4 * t * u) ** 3;
     target.addScaledVector(pass.bend, weight);
     if (pass.drive.overhead) {
@@ -319,7 +329,7 @@ export function strikeArc(g, pass, point, dt) {
       target.addScaledVector(axis, 2.63 * hold);
       target.x -= axis.z * pass.dir * 1.68 * hold;
       target.z += axis.x * pass.dir * 1.68 * hold;
-      target.y += 2.42 * smooth((t - 0.51) / 0.25) * clearanceEase(u / 0.286);
+      if (!pass.drive.high) target.y += 2.42 * smooth((t - 0.51) / 0.25) * clearanceEase(u / 0.286);
     }
     // On a tight line, rounding the shoulder can cancel almost all of
     // the incoming speed. Carry the belt sideways through the apex.

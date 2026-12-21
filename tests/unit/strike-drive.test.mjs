@@ -91,7 +91,7 @@ test("A Scout can change the gather without changing another pilot or an attack 
   assert.equal(modified.hit.tick, normal.hit.tick);
 });
 
-test("Release with Strike spends the visible tension. Release a frame earlier breaks the attack line", () => {
+test("Release with Strike spends the visible tension. An earlier release needs a fresh hook", () => {
   for (const hz of [30, 60, 120, 144]) {
     for (const delay of [0, 1]) {
       const g = Run.play({ intro: true });
@@ -99,12 +99,18 @@ test("Release with Strike spends the visible tension. Release a frame earlier br
       let frame = 0;
       while (!p.ready && frame < hz * 3) g.step(1 / hz, { hook: frame++ >= hz / 4 });
       assert.ok(p.ready && p.dist > 8 && p.cable === "titan");
-      if (delay) g.step(1 / hz);
+      if (delay) {
+        g.step(1 / hz);
+        assert.equal(p.hooked, null);
+      }
+      g.take();
       g.step(1 / hz, { strike: true });
       assert.equal(!!p.pass?.drive, !delay);
       for (let i = 0; i < 1.6 * hz; i++) g.step(1 / hz);
-      assert.equal(g.hits, Number(!delay));
-      assert.equal(g.take().filter((e) => e.type === "propel").length, Number(!delay));
+      assert.equal(g.hits, 1);
+      const events = g.take();
+      assert.equal(events.filter((e) => e.type === "grapple").length, delay);
+      assert.equal(events.filter((e) => e.type === "propel").length, 1);
       assert.equal(p.hooked, null);
     }
   }
@@ -210,6 +216,25 @@ test("A later opening rolls sideways, a wide shoulder takes both blades, a roof 
   assert.ok(releasePose(g, cut).roll);
   g.district.surface = (x, z) => (z >= 8 ? 14 : 0);
   assert.equal(releasePose(g, cut).roll, false);
+});
+
+test("Steering out of a high approach keeps the lens on the original shoulder", () => {
+  for (const x of [-1, 1]) {
+    const g = Run.play({ start: 1, intro: true });
+    const cam = new PerspectiveCamera(60, 16 / 9, 0.065, 800);
+    const lens = cameraRig(cam);
+    for (let frame = 0; frame < 102; frame++) {
+      const before = cam.position.clone();
+      const view = cam.quaternion.clone();
+      g.step(1 / 60, { strike: frame === 42, x: frame >= 84 ? x : 0 });
+      lens.update(g);
+      if (frame === 83) assert.ok(g.p.order?.high);
+      if (frame < 84) continue;
+      assert.equal(g.p.dir, x);
+      assert.ok(before.distanceTo(cam.position) < 1.1, "camera crossed the wire at " + frame);
+      assert.ok(view.angleTo(cam.quaternion) < 0.15, "snap turn at " + frame);
+    }
+  }
 });
 
 test("A high click automatically folds, opens on the wire and sweeps down through one blade contact", () => {

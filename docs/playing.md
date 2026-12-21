@@ -4,14 +4,14 @@
 
 ## First flight
 
-**For your first cut**, aim at a Titan and hold **Space + Shift**. The cue names the move. Keep holding until the Scout swings. Release Shift and hold it again for the next opening. Release Space to change targets. On touch, hold **Hook + Dash**. On a controller, hold **RT + B**. You can also hold the grapple alone and strike manually on blue.
+**Aim at the Titan and click once.** A check mark means the Scout will grapple and cut when the path opens. You can let go right away. Pull back with **S** before the draw to cancel. On touch, tap **Strike**. On a controller, press **X**. Each new attack needs a fresh press.
 
 ### Your first hunt
 
 **Jaw and War Hammer** are preview only. Select either gray portrait and choose **Inspect** to view the Titan. Choose an unlocked portrait to start a match. Both Titans can still appear later in a hunt.
 
-1. Choose **Scout hunt → Elderwood** and leave Attack selected. Hold **Space** when the ring turns gold. Steer with **A** or **D**. Use the pointer to select a body part, or leave the mouse alone for automatic targeting.
-2. Swing past the shoulder. Click on **blue**. The Scout performs the whole cut. A star marks a precision bonus. A hand over the neck becomes the next target. Cut it on blue or press **Shift** to dodge the backhand.
+1. Choose **Scout hunt → Female**. On the starting roof, leave movement centred and click once when you see **Dive**. The Scout launches high and turns headfirst over the shoulder. Try **Elderwood** for the longer dive.
+2. Click again when the guard comes up to cut the arm. You can also hold **Space** for a manual grapple and click when the ring turns blue. A star marks a precision bonus. Press **Shift** to dodge a backhand.
 3. Try a counter in **Scout hunt → Vesper Ward → Beast**. Stay on the starting roof. Wait for the boulder to leave his hand, then click on **gold**. Break the stone for 150 points. Press **2** to follow with Crosscut.
 
 Gold also works against some frontal swipes. A red **Dodge** prompt means press **Shift**. Attacks such as Colossal’s steam cannot be parried. Each location and lighting choice has its own best score.
@@ -62,7 +62,7 @@ On the next attempt, the violet scout flies your fastest route. The ghost fades 
 | --- | --- | --- |
 | W A S D | Run or steer in flight. Hold W while grappling to approach faster. A and D choose the side. | Approach, retreat, or circle the rival. |
 | Space | Hold to grapple. Release and press again for a new line. | Cast the current skill. K also works. |
-| Left click | Strike on blue. Add Shift on early blue for power. Parry on gold. | Punch. Tap again to chain. |
+| Left click | Grapple and cut once. Add Shift on early blue for power. Parry a gold warning. | Punch. Tap again to chain. |
 | Q / E | Q hooks left, E hooks right. One swing per press. | — |
 | G | Toggle grapple assist. Turn it off for exact scenery shots. | |
 | Right mouse | Jump, kick off a wall, or hold to rise | Hold to guard |
@@ -74,7 +74,7 @@ On the next attempt, the violet scout flies your fastest route. The ghost fades 
 | V | Use the charged War Hammer shift in Swarm. | |
 | Esc or P | Pause or resume | Pause or resume |
 
-**Touch** uses a left thumbstick and right-side action buttons. Hold Hook and tap Strike with another finger. Tap the Titan’s name to cycle body parts. Swipe over the scene to aim. Lift your finger to keep that view. In Swarm, tap Target to switch, then Shift when charged. Landscape gives you more room. In Scout hunt and Swarm, hold **Swing** to catch scenery on your left. In Flight trial this button reads **Tree**.
+**Touch** uses a left thumbstick and right-side action buttons. Tap **Strike** to grapple and cut. For manual timing, hold Hook and tap Strike with another finger. Tap the Titan’s name to cycle body parts. Swipe over the scene to aim. Lift your finger to keep that view. In Swarm, tap Target to switch, then Shift when charged. Landscape gives you more room. In Scout hunt and Swarm, hold **Swing** to catch scenery on your left. In Flight trial this button reads **Tree**.
 
 **Standard gamepad** uses the left stick to move, RT to grapple or cast, X to strike or punch, B to dash, A to jump, rise or guard, and Start to pause. Click the right stick to dive or slide. As a scout, LB fires the left hook and RB fires the right. In a War Hammer duel they cycle creations. Use the right stick to look around and aim. Y opens War Hammer’s Forge in a duel. In the Forge, use the left stick to move the cursor, hold RT to draw, X to undo, and Y to equip.
 
@@ -100,18 +100,18 @@ Choose **Scout hunt → Begin hunt**. Aim at a nearby Titan and hold **Space**. 
 
 The ring drains as the game returns to full speed. On a Titan line this takes up to **1.08 seconds** against a boss or **0.70 seconds** against a street Titan. You can still strike with an empty ring if the cue stays blue. A guard, a wall or a moving target can close the opening earlier. The **✦** marks a precision bonus. Earn it through timing or by steering the white dot onto the target until the ring turns red.
 
-**Try six approaches from the starting roof.** Choose Vesper Ward in daylight with Grapple assist on. For each row, select the target, then hold **Space + Shift**. Leave the mouse still. The cue shows what the current approach sets up. Steering, the Titan's movement or a guard can change the cut before the draw.
+**Try six approaches from the starting roof.** Choose Vesper Ward in daylight with Grapple assist on. For each row, select the target, set up the approach and **click once**. The cue shows what the current approach sets up. Steering, the Titan's movement or a guard can change the cut before the draw.
 
 | Move | First target | How to set it up |
 | --- | --- | --- |
 | Split-leg dive | Female | Leave the movement keys alone. Swing high over the nape. |
-| Tuck to long dive | Colossal | Grapple immediately, before the steam blast. You can also try the longer line to Female in **Elderwood**. |
+| Tuck to long dive | Colossal | Click immediately, before the steam blast. You can also try the longer line to Female in **Elderwood**. |
 | Headfirst draw | Beast | Scroll up once to aim at the face. |
-| One-knee cross draw | Attack | Hold **W** as you grapple the nape. |
+| One-knee cross draw | Attack | Hold **W** as you click. |
 | Wraparound leg cut | Attack | Scroll down once to select the left leg. |
-| Low rolling pass | Attack | Select the same leg and hold **D** as you grapple. |
+| Low rolling pass | Attack | Select the same leg and hold **D** as you click. |
 
-The Scout waits for a clear path. Release Shift before the draw to cancel the automatic cut. After the draw, release and hold Shift again to queue the next opening, even during the follow-through. Holding both keys continuously gives one cut. A tap still dodges. Bank at speed for a corkscrew or approach from below for a rising cut.
+A click during a manual reel also queues a cut. To keep swinging without attacking, hold **Space** alone. You can still hold **Space + Shift** together for one automatic pass. Release **Shift** before the draw to cancel that hold, or release and hold it again after the draw for another pass. A tap of **Shift** dodges.
 
 **Choose your moment.** A regular cut on a grapple takes **½ HP** from a standing boss. Hold **Shift** as you reel in, then click in the first **0.35 seconds** of blue to spend **2 gas** and deal **1 HP**. Release Shift and press it again for each power cut. On a controller use **B + X**. On touch use **Dash + Strike**. A late click or an almost empty tank still gives a regular cut if the opening is there. Street Titans, fallen bosses and close cuts off the line take full damage without a modifier.
 

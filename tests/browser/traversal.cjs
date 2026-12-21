@@ -328,12 +328,16 @@ async function swingHold(browser, device, roof) {
   await frame(22);
   await hold(false, true);
   await frame(19);
-  const prompt = roof ? /feet first/i : /auto.*split-leg dive/i;
+  const prompt = roof ? /feet first/i : /✓.*split dive/i;
   assert.match(await page.innerText("#cue"), prompt, device);
   await hold(false, false);
   await frame(3);
   if (roof) assert.ok(await page.isHidden("#cue"), "releasing the brake hides the roof cue");
-  else assert.match(await page.innerText("#cue"), /hold .* for auto cut/i);
+  else
+    assert.equal(
+      await page.locator("#cue kbd").textContent(),
+      device === "touch" ? "Strike" : device === "keyboard" ? "Click" : "X",
+    );
   await hold(true, false);
   await done();
   console.log("SWING", device, roof ? "roof" : "Titan", "hold and release passed");

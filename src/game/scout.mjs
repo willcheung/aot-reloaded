@@ -46,6 +46,7 @@ import {
 import { strikeArc, releasePose } from "./pass.mjs";
 import {
   attackRange,
+  highEntry,
   returningFromCut,
   launchStyle,
   onAttackLine,
@@ -139,7 +140,7 @@ function survey(g, auto) {
   const sweep =
     knee &&
     line &&
-    (auto || p.powerState === "primed") &&
+    (auto || p.order || p.powerState === "primed") &&
     !p.plunge &&
     !returningFromCut(g) &&
     height < p.dist * 0.5;
@@ -231,9 +232,20 @@ function hook(g, p, e, input, dt) {
   }
   p.hookTime += dt;
   if (abs(steering) > 0.42) p.dir = Math.sign(steering);
-  if (p.zone || downed(e)) return reelPart(g, p, e, input, dt);
+  if (p.zone || downed(e)) {
+    if (p.order) p.order.high = false;
+    return reelPart(g, p, e, input, dt);
+  }
   const rear = smooth((abs(p.angle) - 1.67) / 1.16);
-  const radius = lerp(e.h * (e.low ? 0.258 : 0.246) + 2.42, e.low ? 3.09 : 2.78 + e.h * 0.053, rear);
+  // Build height on the incoming cable. Leave a broad shoulder to
+  // bank around, then use the stored height for the actual strike.
+  // A deliberate steering input spends the line on a direct entry.
+  if (p.order?.high && (p.hookTime > 2.35 || !highEntry(g, p.hookDistance, steering, input.z)))
+    p.order.high = false;
+  const climb = p.order?.high;
+  const radius = climb
+    ? 11.6 + min(2.6, e.h * 0.082)
+    : lerp(e.h * (e.low ? 0.258 : 0.246) + 2.42, e.low ? 3.09 : 2.78 + e.h * 0.053, rear);
   const paired = p.queue?.index === 1 && !p.queue.second && e.hp > 1;
   const excess = r - radius + (paired && !e.low ? rear * reelAllowance(e, p.queue, rad, dt) : 0);
   const near = 1 - smooth((excess - 1.5) / 25);
@@ -258,6 +270,7 @@ function hook(g, p, e, input, dt) {
   // Let go to climb again. The roof probes below always have priority.
   if (g.assisted && input.dive && !input.rise && !e.low && !p.queue && !p.assist)
     target -= 5.65 * smooth((26 - p.dist) / 12);
+  if (climb) target = min(flightCeiling - 1, e.nape.y + 11.8 + 3.2 * smooth((p.hookDistance - 26) / 15));
   let safe = target;
   if (g.forest) g.district.skirt(pos, vel, p.dir);
   else
@@ -931,6 +944,10 @@ function steer(g, input, dt) {
       } else {
         p.cable = "";
         g.emit("slash", pos, 0, "", { launch: p.pass.launch });
+      }
+      if (p.order) {
+        p.pass.framing = { motion: p.order.motion };
+        p.order = null;
       }
       if (p.pass.launch) spendGas(g, p.pass.power ? powerGas : strikeGas);
     } else {

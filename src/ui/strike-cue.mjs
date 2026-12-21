@@ -1,63 +1,65 @@
-import { powerGas, powerWindow } from "../game/strike-drive.mjs";
+import { highEntry, powerWindow } from "../game/strike-drive.mjs";
 import { quickStrikeSeconds } from "../game/blade.mjs";
-import { downed, parts } from "../game/zones.mjs";
+import { parts } from "../game/zones.mjs";
 
 const moves = {
-  split: "Split-leg dive",
-  long: "Tuck to long dive",
-  head: "Headfirst draw",
-  cross: "One-knee cross draw",
-  wrap: "Wraparound leg cut",
-  roll: "Low rolling pass",
-  dive: "Diving slash",
+  split: "Split dive",
+  long: "Long dive",
+  head: "Headfirst",
+  cross: "Cross draw",
+  wrap: "Leg sweep",
+  roll: "Low roll",
+  dive: "Dive",
   rise: "Rising cut",
   shear: "Arm cut",
-  spiral: "Corkscrew cut",
-  wheel: "Cartwheel cut",
-  finish: "Finishing cut",
+  spiral: "Corkscrew",
+  wheel: "Cartwheel",
+  finish: "Finish",
 };
 
-// The same slot teaches the hold, confirms it, then names the actual
-// committed pose. Only the blue state promises an immediate manual cut.
-export function strikeCue(g, touch, pad, strike) {
+// One button while a press is useful. Replace it with a check as soon
+// as the reel accepts the order. Don't ask for a second press on blue.
+export function strikeCue(g, touch, pad, { x = 0, z = 0 } = {}) {
   const { p, e } = g;
-  const modifier = touch ? "Dash" : pad ? "B" : "Shift";
-  const button = touch ? "Strike" : pad ? "X" : "Click";
+  const key = touch ? "Strike" : pad ? "X" : "Click";
   if (p.pass) {
     const a = p.pass;
     if (!a.drive || a.age >= Math.min(0.52, a.duration * 0.72)) return null;
-    const prefix = a.auto ? "Auto  ·  " : a.power ? "Power  ·  " : "";
-    return { title: prefix + moves[a.drive.style], line: "", phase: "cut" };
+    return { title: moves[a.drive.style], phase: "cut" };
   }
   const primed = p.powerState === "primed";
-  const spent = p.powerState === "spent";
-  const name = moves[p.technique.style] || parts[p.zone];
-  const title = primed ? "Auto  ·  " + name : name;
-  const rearm = "Release " + modifier + " to rearm";
-  const hold = "Hold " + modifier + " for auto cut";
-  if (!p.ready) {
-    const power = !p.zone && !e.normal && e.hp > 0.5 && p.gas >= powerGas && !downed(e);
-    const wait = power ? (touch ? "Tap" : button) + " on blue for power" : "Keep holding " + modifier;
-    return { title, line: primed ? wait : spent ? rearm : hold, phase: "approach" };
+  const queued = !!p.order || primed;
+  const high = p.order?.high || (!p.cable && highEntry(g, p.dist || p.pos.distanceTo(e.nape), x, z));
+  const name = p.zone
+    ? parts[p.zone]
+    : high
+      ? touch
+        ? "Air cut"
+        : "Dive"
+      : moves[p.technique?.style] || (z > 0.35 ? "Cross draw" : "Attack");
+  if (p.ready && !p.order) {
+    const power = powerWindow(g) && p.powerState !== "spent";
+    const remaining = power ? 1 - (p.focus - p.firstFocus) / quickStrikeSeconds : 0;
+    if (primed && power) return { key, title: "2× damage", phase: "on", remaining };
+    if (!primed) {
+      const title = p.divingSlash ? "Diving slash" : p.zone ? parts[p.zone] : "Strike";
+      const label = touch && title === "Strike" ? "Cut" : title;
+      return { key, title: label + (p.precision || p.aligned ? " ✦" : ""), phase: "on", remaining };
+    }
   }
-  const power = powerWindow(g) && !spent;
-  const chord = primed ? button : modifier + " + " + button;
-  const action = primed || (touch && power && !p.zone && !p.precision && !p.aligned) ? "" : strike;
-  const help = power ? chord + "  ·  2× damage" : spent ? rearm : primed ? parts[p.zone] : hold;
-  const line = action ? action + "   /   " + help : help;
-  const remaining = power ? 1 - (p.focus - p.firstFocus) / quickStrikeSeconds : 0;
-  return { title, line, phase: "on", remaining };
+  return { key: queued ? "" : key, title: name, phase: queued ? "queued" : "approach" };
 }
 
-export function paintStrikeCue(box, { title, line, phase, remaining }) {
+export function paintStrikeCue(box, { key, title, phase, remaining = 0 }) {
   if (!box.firstElementChild)
-    box.replaceChildren(document.createElement("strong"), document.createElement("span"));
-  const label = box.firstElementChild,
-    hint = box.lastElementChild;
+    box.replaceChildren(document.createElement("kbd"), " ", document.createElement("strong"));
+  const cap = box.firstElementChild,
+    label = box.lastElementChild;
+  const glyph = key || (phase === "queued" ? "✓" : "");
+  if (cap.textContent !== glyph) cap.textContent = glyph;
   if (label.textContent !== title) label.textContent = title;
-  const text = line ? " " + line : "";
-  if (hint.textContent !== text) hint.textContent = text;
-  const cls = "technique " + phase;
+  const cls = "technique " + phase + (key === "Click" ? " mouse" : "");
   if (box.className !== cls) box.className = cls;
+  box.toggleAttribute("data-power", remaining > 0);
   if (phase === "on") box.style.setProperty("--power", Math.max(0, Math.min(1, remaining)));
 }

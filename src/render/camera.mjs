@@ -775,7 +775,9 @@ export function cameraRig(cam) {
         .addScaledVector(r, 2.53 * slide);
       cam.position.lerp(probe, neckFrame);
     }
-    dive.place(cam, anchor, act, show, yaw, fov, dt, still || p.lookHold || holdShot || p.handSteered);
+    const manual = still || p.lookHold || holdShot || p.handSteered;
+    dive.lineUp(cam, anchor, e?.nape, p, locked && !manual, fov, dt);
+    dive.place(cam, anchor, act, show, yaw, fov, dt, manual);
     const passing = g.swarm
       ? passCrowd(
           g,

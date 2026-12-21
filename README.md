@@ -8,15 +8,15 @@ Play as Mikasa Ackerman. Defend the bell in Vesper Ward, hunt seven Titans or ra
 
 ## Your first flight
 
-Aim at a Titan until the ring turns gold. **Hold Space to grapple. Click on blue to strike.** Your Scout picks an opening. To choose one yourself, put the crosshair over a face, arm or leg. The part lights up gold. Release Space before hooking the next opponent.
+Aim until the ring turns gold, then **click once**. The Scout grapples, lines up the opening and cuts. A check mark confirms the order. To pick a body part, aim at a face, arm or leg before clicking. On touch, tap **Strike**. On a controller, press **X**.
 
 **WASD** steers. Hold **S** to brake on a line. **Shift** dodges a red warning. Try the optional moves when you want a different approach. **1** vaults behind a Titan, **2** cuts twice and **3** breaks a guard.
 
 **Train first.** Open **Flight trial → Air drills** for five flying moves, then **Blade drills** to take down Armored. Both drills are unranked. Choose **Race** to return to the timed course.
 
-**Try a dive.** Choose **Scout hunt → Female**. Hold **Space**, leave the stick or movement keys centred and click as the ring turns blue. With height and room, the Scout turns upside down, slices and swings back for another pass.
+**Try a dive.** Choose **Scout hunt → Female**. From the starting roof, click once without steering. The Scout climbs above the shoulder, rolls over the belt and dives. For a longer approach, try **Elderwood**. Hold **W** as you click to go straight in instead. Pull back with **S** before the draw to cancel.
 
-**Hit harder.** A regular grapple cut takes half a point off a standing boss. Press **Shift + click** as blue appears for a full point at a cost of 2 gas. Release Shift between hits.
+**Hit harder.** A regular grapple cut takes half a point off a standing boss. Hold **Space** to reel in manually. Press **Shift + click** as blue appears for a full point at a cost of 2 gas. Release Shift between hits.
 
 **Break a guard.** Keep holding Space. The Scout targets the first raised arm. If repeated light cuts provoke a backhand, tap **A** or **D** to pick the arm and strike on blue, or dodge on red. Against Armored and Colossal the next target is the weakened leg. Drop the Titan, then cut the exposed nape.
 
@@ -45,7 +45,7 @@ Aim at a Titan until the ring turns gold. **Hold Space to grapple. Click on blue
 | --- | --- | --- |
 | **W A S D** | Run or steer. Hold W to lean into a swing. | Approach, retreat or circle |
 | **Space** | Hold to grapple a nearby Titan or swing to scenery | Use a skill |
-| Left click | Strike on blue, parry on gold. Add **Shift** on early blue for power. | Punch or chain a combo |
+| Left click | Grapple and cut once. Parry a gold warning. Add **Shift** on early blue for power. | Punch or chain a combo |
 | **Mouse** or arrows | Look around and aim | — |
 | **Q** / **E** | Q hooks left, E hooks right. Both catch roofs, walls and tall trees. | — |
 | Right mouse | Jump or hold to climb. Press with **S** to dive. | Hold to guard |

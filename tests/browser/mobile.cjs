@@ -50,7 +50,7 @@ async function phone(browser, width, height) {
   await touch(0, "#tHook");
   await frame(8, 66);
   assert.equal((await status()).lock, "Grappled");
-  let hit = await waitCue("Strike", 90, 50);
+  let hit = await waitCue("Cut", 90, 50);
   assert.equal(hit, true, JSON.stringify(await status()));
   await touch(1, "#tStrike");
   await frame(2, 60);
@@ -102,7 +102,7 @@ async function phone(browser, width, height) {
       if (zone.endsWith("leg")) knees++;
       else if (zone.endsWith("arm")) arms++;
       else if (zone === "Nape") cuts++;
-      const power = zone === "Nape" && (await p.textContent("#cue")).includes("2× damage");
+      const power = zone === "Nape" && (await p.isVisible("#cue.on[data-power]"));
       if (power) await touch(2, "#tDash");
       await touch(1, "#tStrike");
       await frame(1, 1000 / 15);

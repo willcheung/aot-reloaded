@@ -29,12 +29,13 @@ const gameUI = HUD();
 // load, without changing saved controls or starting a run from a link.
 const legCombo = location.hash === "#leg-combo";
 const guardBreak = location.hash === "#guard-break";
+const diveStart = location.hash === "#dive";
 const practice = location.hash === "#air-drills" ? "air" : location.hash === "#blade-drills" ? "blade" : "";
 const mode = {
-  start: guardBreak ? 3 : 0,
+  start: guardBreak ? 3 : diveStart ? 1 : 0,
   rival: guardBreak ? 0 : 3,
   night: false,
-  mode: practice ? "trial" : legCombo || guardBreak ? "hunt" : "swarm",
+  mode: practice ? "trial" : legCombo || guardBreak || diveStart ? "hunt" : "swarm",
   practice,
   forest: false,
 };
@@ -250,9 +251,9 @@ function displayMenu() {
   const pad = inputs?.usingPad();
   const grapple = pad ? "RT" : touch ? "Hook" : "Space";
   const strike = pad ? "press X" : touch ? "tap Strike" : "click";
-  const auto = pad ? "B" : touch ? "Dash" : "Shift";
+  const attack = pad ? "Press X" : touch ? "Tap Strike" : "Click once";
   const firstCut = prefs.grappleAssist
-    ? `Hold ${grapple} + ${auto} for one automatic cut. Release ${auto} to rearm.`
+    ? `Aim at a Titan. ${attack} to grapple and cut.`
     : `Hold ${grapple} on scenery and ${strike} on blue.`;
   $("description").textContent = clash
     ? notes[ent.id]
@@ -274,13 +275,13 @@ function displayMenu() {
     $("description").textContent = mode.night
       ? "Hunt seven Titans by moonlight. Use the trees for cover and finish before time runs out."
       : ent.id === "female" && prefs.grappleAssist
-        ? `Hold ${grapple} + ${auto} for a long dive from the trees. Release ${auto} to rearm.`
+        ? `${attack} for a long dive from the trees.`
         : "Hunt seven Titans in the forest. " + firstCut;
   if (mode.mode === "hunt" && (ent.id === "armored" || ent.id === "colossal")) {
     $("description").textContent = !prefs.grappleAssist
       ? "Turn on Grapple assist in Pause to hook a Titan. Your hook currently catches scenery only."
       : !mode.forest && !mode.night && ent.id === "colossal"
-        ? `Hold ${grapple} + ${auto} right away for a long dive. Cut the guard, then the weak leg.`
+        ? `${attack} for a long dive. Cut the guard, then the weak leg.`
         : firstCut +
           (mode.forest
             ? " Topple this Titan before the final nape cut."
@@ -316,10 +317,9 @@ function displayMenu() {
     ent.id !== "colossal"
   ) {
     const tips = {
-      attack:
-        "Hold Space + Shift. Add W for a cross draw. Aim at a leg to wrap around it, or steer sideways to roll.",
-      female: "Hold Space + Shift for a split-leg dive. Click on blue for double damage.",
-      beast: "Scroll up once to target the face. Hold Space + Shift for a headfirst draw.",
+      attack: "Click once to dive. Hold W as you click for a fast cross draw.",
+      female: "Click once to launch a split dive from the roof.",
+      beast: "Click once to dive. Scroll up to aim for the face and click for a headfirst draw.",
     };
     $("description").textContent = tips[ent.id] || firstCut;
   }
@@ -984,7 +984,7 @@ function drawRun(dt, input = {}) {
   breeze(run.you ? 0 : run.p.vel.length(), run);
   world.frame(run, ev, prefs.reduced);
   sightline(run, world.cam);
-  gameUI.draw(run, world.cam, ev, prefs.hints, inputs.usingPad(), prefs.reduced);
+  gameUI.draw(run, world.cam, ev, prefs.hints, inputs.usingPad(), prefs.reduced, input);
   scores.chase(run);
   if (run.result) page("result");
   else if (run.swarm?.interlude) page("stores");

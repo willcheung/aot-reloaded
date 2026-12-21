@@ -352,14 +352,15 @@ test("Finish bonuses require actual consecutive airborne finishes. Damage and la
   g.time += 3;
   assert.equal(cutStyle(g, true, true), null);
 });
-test("A click up to 200 ms early can catch a real opening, without auto-fire or an extra hit", () => {
+test("An early click on a Titan line waits for a real opening, without auto-fire or an extra hit", () => {
   const cue = new Run({ start: 3, assisted: true, intro: true });
   let first = 0;
   while (!cue.p.ready && first < 180) cue.step(dt, { hook: first++ >= 16 });
   assert.ok(cue.p.ready);
   for (const [press, hits] of [
     [first - 12, 1],
-    [first - 13, 0],
+    [first - 13, 1],
+    [first - 25, 1],
     [null, 0],
   ]) {
     const g = new Run({ start: 3, assisted: true, intro: true });

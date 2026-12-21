@@ -47,6 +47,7 @@ export function resetTraversal(p) {
   p.jet = p.plunge = p.crouch = p.pinDown = p.braking = false;
   p.brakeTime = 0;
   p.lineBrake = 0;
+  p.order = null;
   p.powerState = "";
   p.autoAt = 0;
   p.hookDistance = 0;

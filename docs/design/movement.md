@@ -32,7 +32,9 @@ The [fencing biomechanics review](https://journals.plos.org/plosone/article?id=1
 
 ## Cutting from a loaded line
 
-Hold the hook and press Strike once when the marker turns blue. On a high, clear first approach, leave the movement keys centred to let the hips turn over the shoulder. Hold forward through the click for a faster crossing cut. Hold back on the cable to brake with the feet forward. Release back to reel in again. Steer across the shoulder at speed for a corkscrew. To arrive from below, hold Dive during the reel, release it before the opening, then strike as the line pulls up. A later click leaves less room for the approach and can produce a cartwheel. Keep watching the target through the release.
+With Grapple assist on in Hunt and Swarm, press Strike once on a highlighted Titan. The order holds the line until a clear opening. A neutral nape approach from at least 20 m away climbs early, then draws from up to 24 m out once the belt clears the neck by 7.5 m. The roll travels across the line as the gas burst drives the drop. The living target stays in view through the exit. A new press still needs reach and clear sight. Pull back to abandon the order before the draw.
+
+For a manual pass, hold the hook and press Strike when the marker turns blue. On a high, clear first approach, leave the movement keys centred to let the hips turn over the shoulder. Hold forward through the click for a faster crossing cut. Hold back on the cable to brake with the feet forward. Release back to reel in again. Steer across the shoulder at speed for a corkscrew. To arrive from below, hold Dive during the reel, release it before the opening, then strike as the line pulls up. A later click leaves less room for the approach and can produce a cartwheel. Keep watching the target through the release.
 
 | Situation | Visible action |
 | --- | --- |

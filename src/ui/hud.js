@@ -3,6 +3,7 @@ import { bladeReward, pulseReward, showReward } from "./reward.mjs";
 import { coach } from "./school.js";
 import { paintStrikeCue, strikeCue } from "./strike-cue.mjs";
 import { focusRemaining } from "../game/blade.mjs";
+import { returnTarget } from "../game/follow-cut.mjs";
 import { timeLeft } from "../game/openings.mjs";
 import { canRefuel } from "../game/supply.mjs";
 import { sat } from "../shared.mjs";
@@ -100,10 +101,13 @@ function mark(g, cam, needle, ready = g.p.ready, hints = false, defense = "") {
   const { e, p } = g;
   const aim = g.trial ? activeGate(g.trial).center : guidedPoint(p, e);
   const point = aim.clone().project(cam);
+  const liningUp = p.pass?.drive?.high && p.pass.age < p.pass.duration - 0.61;
   let outside = Math.abs(point.x) > 0.93 || Math.abs(point.y) > 0.84 || point.z > 1 || point.z < 0;
   let visible =
     ready ||
     p.aim?.over ||
+    p.order ||
+    liningUp ||
     p.zone ||
     downed(e) ||
     ((p.dist > 10 || defense) && Math.abs(p.angle) > 1.41 && p.cable !== "roof");
@@ -111,7 +115,8 @@ function mark(g, cam, needle, ready = g.p.ready, hints = false, defense = "") {
   // first part of the reaction the centre of the screen to themselves.
   const cutting = !g.trial && (!!p.pass || g.time - e.cuts?.at(-1)?.time < 0.4);
   let target = $("track");
-  target.hidden = !!g.trial || cutting || outside || e.hp <= 0 || !visible;
+  target.hidden = !!g.trial || (cutting && !liningUp) || outside || e.hp <= 0 || !visible;
+  target.classList.toggle("tracking", !!liningUp);
   let arrow = $("trailMarker");
   // The reticle is authoritative. When a fresh hook would catch a Titan,
   // don't tell the player to turn toward another one or its hidden nape.
@@ -131,7 +136,7 @@ function mark(g, cam, needle, ready = g.p.ready, hints = false, defense = "") {
     const edge = innerWidth < 540 ? 0.44 : 0.64;
     target.classList.toggle("west", guarded && (point.x > edge || (point.x > -edge && e.guard?.side < 0)));
     target.classList.toggle("limb", !!p.zone);
-    write("aimRange", p.zone || guarded || ready || downed(e) ? "" : Math.round(p.dist) + " m");
+    write("aimRange", p.zone || guarded || ready || liningUp || downed(e) ? "" : Math.round(p.dist) + " m");
   }
   if (!arrow.hidden) {
     const finding = !!guide;
@@ -197,8 +202,7 @@ export function HUD() {
     until = 0,
     touch = false,
     pad = false,
-    padKnown = null,
-    autoHint = false;
+    padKnown = null;
   function reset(g, isTouch) {
     clearReward();
     touch = isTouch;
@@ -341,7 +345,7 @@ export function HUD() {
     $("toast").hidden = g.total >= until;
     if (g.practice) coach(g, touch, pad, write);
   }
-  function draw(g, cam, events, hints, usingPad, reduced) {
+  function draw(g, cam, events, hints, usingPad, reduced, input = {}) {
     const { p, e, you } = g;
     pad = usingPad;
     touch = document.body.classList.contains("touch") && !pad;
@@ -638,6 +642,7 @@ export function HUD() {
                   : "Free look",
       );
       mark(g, cam, needle, p.ready && !keepDodge, hints, defense);
+      const attackable = shot === "titan" || returnTarget(g);
       if (p.pass || counter || armed || warnDodge) {
         if (hints && p.pass && !counter && !armed && !warnDodge) technique = strikeCue(g, touch, pad);
       } else if (!p.zone && e.guard?.riposte && !e.guard.done && !p.stun && !p.ready && hints) {
@@ -650,13 +655,16 @@ export function HUD() {
         (defense === "hand" || defense === "stance") &&
         !p.stun &&
         p.cable !== "roof" &&
-        shot !== "surface"
+        (shot !== "surface" || attackable)
       ) {
         const part = defense === "hand" ? "Guarding arm" : "Weak leg";
-        cue =
-          !hints || p.cable === "titan"
-            ? "Nape covered"
-            : (touch ? "Hook" : pad ? "RT" : "Space") + "  ·  " + part;
+        if (hints && !g.practice && attackable) {
+          technique = { ...strikeCue(g, touch, pad), title: part };
+        } else
+          cue =
+            !hints || p.cable === "titan"
+              ? "Nape covered"
+              : (touch ? "Hook" : pad ? "RT" : "Space") + "  ·  " + part;
         color = "guarded";
       } else if (p.queue || p.relay) {
         cue =
@@ -670,7 +678,7 @@ export function HUD() {
           (touch ? "Strike" : pad ? "X" : "Click") +
           (touch && strike === "Strike" ? "" : "  ·  " + strike) +
           (p.precision || p.aligned ? "  ✦" : "");
-        if (p.technique && hints) technique = strikeCue(g, touch, pad, cue);
+        if (p.technique && hints) technique = strikeCue(g, touch, pad);
       } else if (!p.gas) {
         cue = "Out of gas";
         color = "hot";
@@ -693,6 +701,7 @@ export function HUD() {
         cue = touch ? "Dive into range" : (pad ? "R3" : "S + Right click") + "  ·  Dive into range";
       } else if (hints && p.technique && !p.swing && !p.plunge) {
         if (p.lineBrake > 0.4) cue = "Braking";
+        else if (g.practice) cue = "Wait for blue";
         else technique = strikeCue(g, touch, pad);
       } else if (p.braking && hints && !p.ground && !p.ready && !p.pass) {
         cue = "Feet first";
@@ -704,20 +713,24 @@ export function HUD() {
           else if (!g.hits && !g.partHits && !p.flightState?.cork && !p.flightState?.rollAngle) {
             cue = "Wait for blue";
           }
-        } else if (!p.cable && g.total > 0.38) {
+        } else if (!p.cable && (shot === "titan" || g.total > 0.38)) {
           const trigger = touch ? "Hook" : pad ? "RT" : "Space";
           const first = g.hits + g.partHits < 2;
           if (line === "release") cue = "Release " + trigger + " to hook again";
-          else if (shot === "surface") cue = trigger + "  ·  Swing";
-          else if (p.aim?.over && p.zone && p.grappleAssist) cue = "";
+          else if (shot === "surface" && !attackable) cue = trigger + "  ·  Swing";
+          else if (p.aim?.over && p.zone && p.grappleAssist && shot !== "titan") cue = "";
           else if (!p.grappleAssist) {
             if (!g.hits) cue = g.forest ? "Aim at a trunk" : "Aim at a roof or wall";
-          } else if (shot === "titan") {
-            if (first) cue = "Hold " + trigger + (touch ? "" : " to grapple");
+          } else if (attackable) {
+            if (g.practice) cue = "Hold " + trigger;
+            else if (!(input.z < -0.4)) technique = strikeCue(g, touch, pad, input);
           } else if (first) cue = "Aim at a Titan or anchor";
         }
       }
-      $("tStrike").classList.toggle("ready", p.ready && !keepDodge);
+      $("tStrike").classList.toggle(
+        "ready",
+        (p.ready && !keepDodge) || (touch && technique?.key === "Strike"),
+      );
       $("tStrike").classList.toggle("gold", !!counter);
     } else {
       bar("youBar", you.hp / you.maxHp);
@@ -758,10 +771,8 @@ export function HUD() {
             : "Hold W to close in  ·  Click to punch";
       $("tHook").classList.toggle("ready", !you.special && you.stamina >= 26);
     }
-    const auto = !!(technique && !p.pass);
-    if (padKnown !== pad || autoHint !== auto) {
+    if (padKnown !== pad) {
       padKnown = pad;
-      autoHint = auto;
       $("actionKeys").innerHTML = keys(
         you
           ? [
@@ -774,7 +785,7 @@ export function HUD() {
               [pad ? "RT" : "Space", "Grapple"],
               [pad ? "X" : "Click", "Strike"],
               [pad ? "Stick" : "WASD", "Move"],
-              [pad ? "B" : "Shift", auto ? "Hold for auto" : "Dodge"],
+              [pad ? "B" : "Shift", "Dodge"],
             ],
       );
       if (you?.id === "war") {
@@ -789,6 +800,7 @@ export function HUD() {
     if (technique) paintStrikeCue($("cue"), technique);
     else if (cue) {
       write("cue", cue);
+      $("cue").removeAttribute("data-power");
       $("cue").className = color;
     }
   }
