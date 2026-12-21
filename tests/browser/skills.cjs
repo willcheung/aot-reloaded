@@ -363,20 +363,22 @@ async function firstCut(browser, mode) {
   const key = page.keyboard;
   try {
     if (mode === "hunt") await click("#hunt");
-    assert.match(await page.textContent("#description"), /hold Space and click on blue/i);
+    assert.match(await page.textContent("#description"), /hold Space \+ Shift/i);
     await click("#start");
     await frame(52);
     assert.equal((await status()).cue, "Hold Space to grapple");
     await key.down("Space");
     await frame(3);
-    assert.equal((await status()).cue, "Wait for blue");
+    assert.match((await status()).cue, /Hold Shift for auto cut/i);
     assert.equal(await waitOpening(1000 / 60), true, mode + " showed a competing dodge");
     assert.match((await status()).cue, /Click.*Strike/);
     await frame(18); // 300 ms to react to the blue cue.
     await page.mouse.click(560, 343);
     await frame(12);
     assert.equal((await status()).score, 0, "a wire attack scores on contact");
-    await frame(28);
+    // Hunt takes the high turnover. The shorter street crossing
+    // should still arrive on its original contact beat.
+    await frame(mode === "hunt" ? 84 : 28);
     const end = await status();
     assert.ok(end.score > 0 && end.health === "100");
     if (mode === "swarm") {

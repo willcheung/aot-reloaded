@@ -38,8 +38,10 @@ export function diveFrame() {
     right.set(Math.cos(angle), 0, Math.sin(angle));
     up.crossVectors(right, forward);
     const fall = smooth((a.age / a.duration - 0.52) / 0.34);
+    const long = a.drive.style === "long" ? 1 - portrait : 0;
     const depth =
       3.18 +
+      long * 0.64 * strike +
       portrait * 0.65 * tuck +
       2.72 * fall +
       portrait * 2.64 +
@@ -49,7 +51,10 @@ export function diveFrame() {
     const half = depth * Math.tan((Math.PI * fov) / 360);
     const pass = smooth((0.19 - left) / 0.215);
     const x = a.dir * (lerp(0.54, 0.43, fall) + 0.088 * tuck - 0.32 * pass) * (1 - portrait * 0.72);
-    const y = 0.22 + 0.16 * high + 0.16 * tuck - 0.168 * open - 0.18 * pass;
+    // The long dive extends both feet below the belt and reaches
+    // down with the trailing blade. Leave room under that diagonal.
+    const low = 0.135 * long;
+    const y = 0.22 + 0.16 * high + 0.16 * tuck - 0.168 * open - 0.18 * pass - low;
     eye
       .copy(anchor)
       .addScaledVector(forward, -depth)

@@ -53,8 +53,8 @@ function cross(m, d, w, near, far) {
     0.2 * coil - 0.21 * stretch,
     0.11,
   );
-  legs(near, w, 0.96 + 0.86 * coil - 0.52 * stretch, 1.45 + 0.74 * heel.coil, 0.46, 0.39);
-  legs(far, w, 0.93 * coil - 0.61 * stretch, 0.32 + 1.47 * heel.coil, 0.25, 0.65);
+  legs(near, w, 1.21 + 0.83 * coil - 0.22 * stretch, 1.67 + 0.64 * heel.coil, 0.42, 0.39);
+  legs(far, w, 0.51 * coil - 0.71 * stretch, 0.24 + 0.92 * heel.coil, 0.25, 0.65);
   const fan = ribs.stretch,
     up = ribs.catch;
   armPose(
@@ -135,6 +135,26 @@ function dive(m, d, w, near, far) {
   armPose(far, w, -0.49 - 0.52 * ribs.stretch, 1.42 - 0.58 * stretch, 0.37, 0.22, 0.16, 1.08, 0.14);
 }
 
+// Lead with one guard below the face. The bent knees pass above the
+// belt together and extend as the lead elbow reaches out of the fold.
+function head(m, d, w, near, far) {
+  const { coil, stretch, catch: pull } = belt;
+  wind(
+    m,
+    d,
+    w,
+    0.79 + 1.8 * stretch,
+    0.17 + 0.32 * pull,
+    -0.31 - 0.12 * stretch,
+    0.4 * coil - 0.16 * stretch,
+    0.71,
+  );
+  legs(near, w, 1.66 * coil - 0.42 * stretch, 0.41 + 1.86 * heel.coil, 0.26, 0.65);
+  legs(far, w, 1.54 * coil - 0.18 * stretch, 0.49 + 1.68 * heel.coil, 0.29, 0.68);
+  armPose(near, w, 1.81 + 1.02 * ribs.stretch, 0.91, 1.1 - 0.82 * stretch, 0.11, -0.26, 0.78, -0.23);
+  armPose(far, w, 0.19 - 0.68 * ribs.stretch, 1.31, 0.48 + 0.6 * coil, 0.08, 0.24, 0.93, 0.09);
+}
+
 function rise(m, d, w, near, far) {
   const { coil, stretch, catch: pull } = belt;
   wind(
@@ -213,6 +233,41 @@ function sweep(m, d, w, near, far) {
   armPose(far, w, -0.51 - 0.43 * stretch, 1.49 - 0.38 * pull, 0.35, 0.21, 0.13, 1.29, 0.13);
 }
 
+// Tuck around the loaded side on a low lateral approach. Complete the
+// roll while the cable is taut, then open into the knee sweep. Never
+// interpolate a full turn back to zero at the blade handoff.
+function roll(m, d, w, near, far, turn) {
+  sweep(m, d, w, near, far);
+  const tuck = belt.coil * (1 - belt.stretch);
+  wind(
+    m,
+    d,
+    w,
+    0.43 + 0.37 * tuck,
+    0.19 + 0.45 * belt.stretch,
+    -0.33 - 0.9 * belt.stretch,
+    0.31 * tuck,
+    0.09,
+  );
+  legs(near, w, 0.85 + 1.12 * tuck, 1.16 + 1.13 * heel.coil, 0.31, 0.42);
+  legs(far, w, 1.67 * tuck - 0.56 * belt.stretch, 0.37 + 1.64 * heel.coil, 0.45, 0.62);
+  armPose(
+    near,
+    w,
+    1.19 + 0.72 * ribs.stretch,
+    0.7 + 0.76 * ribs.stretch,
+    1.62 - 1.37 * ribs.stretch,
+    0.44,
+    -0.34,
+    0.51,
+    0.12,
+  );
+  if (belt.roll > 0 && belt.roll < 1) {
+    axis.set(0.86, 0.12 * d, -0.48 * d).normalize();
+    turn.premultiply(spin.setFromAxisAngle(axis, tau * belt.roll));
+  }
+}
+
 function wheel(m, d, w, near, far) {
   const { coil, stretch, catch: pull } = belt;
   wind(m, d, w, 0.42 + 0.29 * coil, 0.21 + 0.31 * pull, -0.31 - 1.12 * stretch, -0.19 * stretch, 0.14);
@@ -251,7 +306,7 @@ function finish(m, d, w, near, far) {
   );
 }
 
-const poses = { cross, spiral, dive, rise, shear, sweep, wheel, finish };
+const poses = { cross, spiral, dive, head, rise, shear, sweep, wrap: sweep, roll, wheel, finish };
 export function committedPose(m, a, turn, weight) {
   if (!a?.drive || !weight) return;
   const remaining = a.duration - a.age;
@@ -262,5 +317,5 @@ export function committedPose(m, a, turn, weight) {
   flight(t - 0.054, ribs);
   flight(t - 0.087, heel);
   const side = a.dir === 1 ? 1 : 0;
-  poses[a.drive.name](m, a.dir, w, m.sides[side], m.sides[1 - side], turn);
+  poses[a.drive.style || a.drive.name](m, a.dir, w, m.sides[side], m.sides[1 - side], turn);
 }

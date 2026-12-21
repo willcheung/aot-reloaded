@@ -1,7 +1,7 @@
 import { turnNeedle, aimGuide, showBearing } from "./sightline.mjs";
 import { bladeReward, pulseReward, showReward } from "./reward.mjs";
 import { coach } from "./school.js";
-import { powerGas, powerWindow } from "../game/strike-drive.mjs";
+import { paintStrikeCue, strikeCue } from "./strike-cue.mjs";
 import { focusRemaining } from "../game/blade.mjs";
 import { timeLeft } from "../game/openings.mjs";
 import { canRefuel } from "../game/supply.mjs";
@@ -197,7 +197,8 @@ export function HUD() {
     until = 0,
     touch = false,
     pad = false,
-    padKnown = null;
+    padKnown = null,
+    autoHint = false;
   function reset(g, isTouch) {
     clearReward();
     touch = isTouch;
@@ -379,30 +380,6 @@ export function HUD() {
         write("enemyName", e.name);
       }
     }
-    if (padKnown !== pad) {
-      padKnown = pad;
-      $("actionKeys").innerHTML = keys(
-        you
-          ? [
-              [pad ? "X" : "Click", "Punch"],
-              [pad ? "RT" : "Space", "Skill"],
-              [pad ? "A" : "Right click", "Guard"],
-              [pad ? "B" : "Shift", "Dodge"],
-            ]
-          : [
-              [pad ? "RT" : "Space", "Grapple"],
-              [pad ? "X" : "Click", "Strike"],
-              [pad ? "Stick" : "WASD", "Move"],
-              [pad ? "B" : "Shift", "Dodge"],
-            ],
-      );
-      if (you?.id === "war") {
-        $("forgeOpen").hidden = touch;
-        $("forgeOpen").querySelector("kbd").textContent = pad ? "Y" : "R";
-        $("actionKeys").innerHTML += keys([[pad ? "LB RB" : "Q E", "Cycle"]]);
-      }
-    }
-    $("shortcuts").hidden = !hints;
     for (let k of events) {
       if (k.type === "hit" || k.type === "break") {
         if (you)
@@ -566,6 +543,7 @@ export function HUD() {
       }
     }
     let cue = "",
+      technique = null,
       color = "";
     if (!you) {
       const s = g.swarm;
@@ -661,7 +639,7 @@ export function HUD() {
       );
       mark(g, cam, needle, p.ready && !keepDodge, hints, defense);
       if (p.pass || counter || armed || warnDodge) {
-        cue = "";
+        if (hints && p.pass && !counter && !armed && !warnDodge) technique = strikeCue(g, touch, pad);
       } else if (!p.zone && e.guard?.riposte && !e.guard.done && !p.stun && !p.ready && hints) {
         cue = touch || pad ? "Steer to the arm" : "Backhand  ·  A or D to target arm";
         color = "hot";
@@ -692,14 +670,7 @@ export function HUD() {
           (touch ? "Strike" : pad ? "X" : "Click") +
           (touch && strike === "Strike" ? "" : "  ·  " + strike) +
           (p.precision || p.aligned ? "  ✦" : "");
-        if (powerWindow(g) && hints) {
-          const modifier = touch ? "Dash" : pad ? "B" : "Shift";
-          const chord = touch ? "Dash + Strike" : pad ? "B + X" : "Shift + Click";
-          const button = touch ? "Strike" : pad ? "X" : "Click";
-          if (p.powerState === "primed") cue = button + "  ·  2× damage";
-          else if (p.powerState === "spent") cue += "  ·  Release " + modifier + " to reset power";
-          else cue += "   /   " + chord + "   2× damage";
-        }
+        if (p.technique && hints) technique = strikeCue(g, touch, pad, cue);
       } else if (!p.gas) {
         cue = "Out of gas";
         color = "hot";
@@ -720,20 +691,18 @@ export function HUD() {
         // Forward motion will not close a vertical gap. Give this hint
         // even while climbing so the pilot can cut thrust in time.
         cue = touch ? "Dive into range" : (pad ? "R3" : "S + Right click") + "  ·  Dive into range";
+      } else if (hints && p.technique && !p.swing && !p.plunge) {
+        if (p.lineBrake > 0.4) cue = "Braking";
+        else technique = strikeCue(g, touch, pad);
       } else if (p.braking && hints && !p.ground && !p.ready && !p.pass) {
-        cue =
-          p.powerState === "primed" && !p.zone && p.gas >= powerGas && e.hp > 0.5 && !downed(e)
-            ? "Power ready  ·  Wait for blue"
-            : "Feet first";
+        cue = "Feet first";
       } else if (p.pin || p.jet || p.dash || p.plunge || p.skate || p.kick) {
         cue = "";
       } else if (!p.grip && !p.stun && e.hp > 0 && hints && !p.swing) {
         if (p.cable === "titan") {
           if (p.lineBrake > 0.4) cue = "Braking";
           else if (!g.hits && !g.partHits && !p.flightState?.cork && !p.flightState?.rollAngle) {
-            const modifier = touch ? "Dash" : pad ? "B" : "Shift";
             cue = "Wait for blue";
-            if (!p.zone && !e.normal && p.gas >= powerGas) cue += "  ·  Hold " + modifier + " for power";
           }
         } else if (!p.cable && g.total > 0.38) {
           const trigger = touch ? "Hook" : pad ? "RT" : "Space";
@@ -789,9 +758,36 @@ export function HUD() {
             : "Hold W to close in  ·  Click to punch";
       $("tHook").classList.toggle("ready", !you.special && you.stamina >= 26);
     }
+    const auto = !!(technique && !p.pass);
+    if (padKnown !== pad || autoHint !== auto) {
+      padKnown = pad;
+      autoHint = auto;
+      $("actionKeys").innerHTML = keys(
+        you
+          ? [
+              [pad ? "X" : "Click", "Punch"],
+              [pad ? "RT" : "Space", "Skill"],
+              [pad ? "A" : "Right click", "Guard"],
+              [pad ? "B" : "Shift", "Dodge"],
+            ]
+          : [
+              [pad ? "RT" : "Space", "Grapple"],
+              [pad ? "X" : "Click", "Strike"],
+              [pad ? "Stick" : "WASD", "Move"],
+              [pad ? "B" : "Shift", auto ? "Hold for auto" : "Dodge"],
+            ],
+      );
+      if (you?.id === "war") {
+        $("forgeOpen").hidden = touch;
+        $("forgeOpen").querySelector("kbd").textContent = pad ? "Y" : "R";
+        $("actionKeys").innerHTML += keys([[pad ? "LB RB" : "Q E", "Cycle"]]);
+      }
+    }
+    $("shortcuts").hidden = !hints;
     if (g.practice) coach(g, touch, pad, write);
-    $("cue").hidden = !cue;
-    if (cue) {
+    $("cue").hidden = !cue && !technique;
+    if (technique) paintStrikeCue($("cue"), technique);
+    else if (cue) {
       write("cue", cue);
       $("cue").className = color;
     }

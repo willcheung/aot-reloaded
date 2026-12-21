@@ -186,7 +186,10 @@ async function test(b) {
   await push([7], undefined, 14);
   assert.equal((await status()).score, 0, "controller release keeps the strike in flight");
   await push([7], undefined, 8);
+  assert.equal((await status()).score, 0, "halfway through the dive");
+  await push([7], undefined, 26);
   assert.ok((await status()).score > 0, "gamepad cut");
+  assert.equal(await p.locator("#segments .half").count(), 1);
   await p.evaluate(() => {
     window.controller = null;
   });

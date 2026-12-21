@@ -67,7 +67,9 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
   } else {
     const swarm = mode === "swarm";
     tip = grappleAssist
-      ? "Grapple and strike on blue. Dive from above or bank to spin."
+      ? "Hold " +
+        (pad ? "B" : touch ? "Dash" : "Shift") +
+        " on a Titan line for one automatic cut. Release to rearm."
       : "Your hook catches scenery only. Turn on Grapple assist in Pause to hook a Titan.";
     tip2 = swarm
       ? "Two ✦ cuts per wave give 8 bell HP and 475 pts. War Hammer needs 12 charges. ✦ gives 2."
@@ -84,7 +86,12 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
     bind("Click", "X", "Strike", "Strike on blue. Parry on gold");
     bind("Shift + Click", "B + X", "Dash + Strike", "2× damage on early blue · 2 gas");
     bind("W A S D", "Left stick", "Move", steering);
-    bind("Shift", "B", "Dash", "Dodge. Hold to slide. " + boost);
+    bind(
+      "Shift",
+      "B",
+      "Dash",
+      grappleAssist ? "Tap to dodge. Hold for auto cut" : "Dodge. Hold to slide. " + boost,
+    );
     bind("Right click", "A", "Jump", "Jump or kick. Hold to rise");
     bind("S + Right click", "R3", "Dive", "Dive. Hold to slide");
     bind("Q / E", "LB / RB", null, "Left hook / right hook, one swing per press");

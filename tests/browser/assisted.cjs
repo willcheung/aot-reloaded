@@ -338,6 +338,38 @@ async function grappleControls(browser) {
   }
 }
 
+async function autoCut(browser) {
+  const { page, frame, click, done, status, waitCue } = await play(browser);
+  await click("#hunt");
+  await click("#faces button:nth-child(2)");
+  await click("#start");
+  await frame(16);
+  await page.keyboard.down("Space");
+  await frame(15);
+  const cue = page.locator("#cue");
+  assert.match(await cue.textContent(), /Split-leg dive.*Hold Shift/i);
+  await page.keyboard.down("Shift");
+  await frame(20);
+  assert.match(await cue.textContent(), /Auto.*Split-leg dive.*Click on blue/i);
+  assert.ok(await waitCue("2× damage", 90, 1000 / 60));
+  assert.ok(await page.isVisible("#cue.on"));
+  await frame(31);
+  assert.ok(await page.isVisible("#cue.cut"));
+  assert.match(await cue.textContent(), /Auto.*Split-leg dive/i);
+  assert.equal((await status()).score, 0);
+  await frame(86);
+  assert.equal(await page.locator("#segments .half").count(), 1);
+  assert.doesNotMatch(await page.textContent("#toast"), /power cut|quick strike/i);
+  await frame(32);
+  assert.match(await cue.textContent(), /Release Shift/i);
+  await page.keyboard.up("Shift");
+  await frame(2);
+  await page.keyboard.down("Shift");
+  await frame(48);
+  assert.match(await page.textContent("#toast"), /guard broken/i);
+  await done();
+}
+
 async function focusRing(browser, swarm) {
   const { page, frame, click, done, waitCue } = await play(browser);
   await click(swarm ? "#swarm" : "#hunt");
@@ -419,6 +451,7 @@ async function recast(browser) {
   const browser = await launch();
   try {
     await grappleControls(browser);
+    await autoCut(browser);
     await point(browser);
     await focusRing(browser, false);
     await focusRing(browser, true);

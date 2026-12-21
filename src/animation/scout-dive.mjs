@@ -85,6 +85,49 @@ function shape(m, t, d, w) {
 }
 const pitchOver = makeSpin(shape, 1, plane, 0.61);
 
+// From a longer line the feet travel together. Unfold early, fly with
+// both guards out, then draw the elbows back in for the shared stroke.
+// Rebuild the angular-speed curve for this more extended silhouette.
+function longDive(m, t, d, w) {
+  shape(m, t, d, w);
+  const fold = smooth((t - 0.04) / 0.17) * smooth((0.43 - t) / 0.15);
+  const fly = smooth((t - 0.29) / 0.2) * smooth((0.84 - t) / 0.15);
+  const draw = smooth((t - 0.62) / 0.17);
+  const { hips, spine, chest } = m.bones;
+  joint(
+    hips,
+    w,
+    0.39 + 0.29 * fold + 1.96 * fly + 1.79 * draw * (1 - fly),
+    d * (0.16 - 0.54 * fly),
+    -0.18 * d,
+  );
+  joint(spine, w, 0.48 * fold - 0.15 * fly, d * 0.3 * fly);
+  joint(chest, w, 0.32 * fold - 0.14 * fly, -d * 0.14 * draw);
+  for (const limb of m.sides) {
+    const lead = limb.s === d;
+    legs(
+      limb,
+      w,
+      0.46 + 1.65 * fold - (lead ? 0.92 : 0.58) * fly + 0.32 * draw,
+      0.62 + 1.74 * fold - 0.39 * fly + (lead ? 0.1 : 0.54) * draw,
+      0.19 + 0.13 * fly,
+      0.53 + 0.29 * fly,
+    );
+    armPose(
+      limb,
+      w,
+      0.72 + 0.57 * fold - 0.89 * fly + (lead ? 1.8 : -1.04) * draw,
+      0.59 + 0.99 * fly,
+      1.08 + 0.8 * fold - 0.83 * fly,
+      0.13,
+      -0.11,
+      0.41 + 0.61 * fly,
+      -0.06,
+    );
+  }
+}
+const pitchLong = makeSpin(longDive, 1, plane, 0.53);
+
 // Carry the raised hip past the shoulder. The pivot is the line
 // from the Scout's centre of mass through the striking edge.
 const bank = curve([
@@ -118,7 +161,8 @@ export function divingStrike(m, f, turn, weight) {
   const time = t > 0 && !a.exit ? t * (0.435 / 0.34) : t;
   if (time > -0.316 && time < 0.435) sweepDive(m, f, a, turn, time);
   const w = weight * smooth((-t - 0.06) / 0.256);
-  if (w) pitchOver(m, a.age / a.duration, a.dir, w, turn);
+  const spin = a.drive.style === "long" ? pitchLong : pitchOver;
+  if (w) spin(m, a.age / a.duration, a.dir, w, turn);
 }
 
 function sweepDive(m, f, a, turn, t) {

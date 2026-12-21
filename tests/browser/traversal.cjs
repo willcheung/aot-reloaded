@@ -286,7 +286,7 @@ async function touchScreen(browser) {
   await done();
   console.log("TOUCH · held climb, dive and duel exclusion passed");
 }
-async function swingHold(browser, device) {
+async function swingHold(browser, device, roof) {
   const touch = device === "touch";
   const { ctx, page, click, box, frame, done } = await play(browser, {
     width: touch ? 870 : 1366,
@@ -309,15 +309,17 @@ async function swingHold(browser, device) {
     });
   const hold = (hook, down) => {
     if (touch)
-      return down ? fingers.touch(hook ? 1 : 2, hook ? "#tHook" : "#tDash") : fingers.release(hook ? 1 : 2);
+      return down
+        ? fingers.touch(hook ? 1 : 2, hook ? (roof ? "#tRoof" : "#tHook") : "#tDash")
+        : fingers.release(hook ? 1 : 2);
     if (device === "controller")
       return page.evaluate(
         ([index, pressed]) => {
           window.buttons[index].pressed = pressed;
         },
-        [hook ? 7 : 1, down],
+        [hook ? (roof ? 4 : 7) : 1, down],
       );
-    return page.keyboard[down ? "down" : "up"](hook ? "Space" : "Shift");
+    return page.keyboard[down ? "down" : "up"](hook ? (roof ? "q" : "Space") : "Shift");
   };
   await click("#hunt");
   await click("#start");
@@ -326,13 +328,15 @@ async function swingHold(browser, device) {
   await frame(22);
   await hold(false, true);
   await frame(19);
-  assert.match(await page.innerText("#cue"), /feet first/i, device);
+  const prompt = roof ? /feet first/i : /auto.*split-leg dive/i;
+  assert.match(await page.innerText("#cue"), prompt, device);
   await hold(false, false);
   await frame(3);
-  assert.doesNotMatch(await page.innerText("#cue"), /feet first/i);
+  if (roof) assert.ok(await page.isHidden("#cue"), "releasing the brake hides the roof cue");
+  else assert.match(await page.innerText("#cue"), /hold .* for auto cut/i);
   await hold(true, false);
   await done();
-  console.log("SWING", device, "hold and release passed");
+  console.log("SWING", device, roof ? "roof" : "Titan", "hold and release passed");
 }
 
 async function spare(browser, device) {
@@ -464,7 +468,8 @@ async function dryTank(browser) {
     await touchScreen(browser);
     await dryTank(browser);
     for (const device of ["keyboard", "touch", "controller"]) {
-      await swingHold(browser, device);
+      await swingHold(browser, device, false);
+      await swingHold(browser, device, true);
       await spare(browser, device);
     }
   } finally {

@@ -1,5 +1,5 @@
 import { V, clamp, smooth } from "../shared.mjs";
-import { blocksWith, downed } from "./zones.mjs";
+import { blocksWith, downed, guidedPoint } from "./zones.mjs";
 import { quickStrikeSeconds } from "./blade.mjs";
 
 // One short valve opening on a live Titan line. The choice belongs to
@@ -23,17 +23,47 @@ export function powerWindow({ p, e }) {
   );
 }
 
+// Holding the modifier orders one normal pass. Wait through the power
+// window so a deliberate click wins, even on the last eligible frame.
+// A wrist, a knee or a street target can leave reach much sooner.
+export function armStrike(g) {
+  g.p.powerState = "primed";
+  g.p.autoAt = g.total + 0.12;
+}
+
 export function powerInput(g, input) {
   const { p, e } = g;
-  const line = e?.hp && p.cable === "titan" && p.hooked === e && !p.pass && !p.stun;
-  const primed = line && !e.normal && (input.dash || (input.dashHeld && p.powerState === "primed"));
+  // A confirmed hook can be winding in after a dash or a previous
+  // cut. Accept the hold now, but never draw until the cable is taut.
+  const line = e?.hp && p.hooked === e && !p.stun && !p.queue && !p.assist;
+  if (line && input.dash && input.dashHeld && !input.strike) armStrike(g);
+  const primed = line && (input.dash || (input.dashHeld && p.powerState === "primed"));
+  const changing = input.part || input.nape || input.cycle || input.tap || input.shift;
+  const busy =
+    input.skill || input.strike || input.jump || input.dive || input.burst || p.pass || p.intent || g.freeze;
+  if (
+    primed &&
+    input.hook &&
+    input.dashHeld &&
+    !busy &&
+    !changing &&
+    p.ready &&
+    p.driveWindow &&
+    g.total >= p.autoAt &&
+    !powerWindow(g)
+  ) {
+    input.strike = input.auto = true;
+  }
   if (line && input.strike && p.driveWindow) {
     // Keep an early click in the normal buffer. Missing the bonus or
     // choosing a limb or a street Titan must never turn a cut into a dash.
-    input.power = !!primed && powerWindow(g);
+    input.power = !input.auto && !!primed && powerWindow(g);
     input.dash = false;
   }
-  p.powerState = !input.dashHeld ? "" : primed && !input.strike ? "primed" : "spent";
+  if (!input.dashHeld) p.powerState = "";
+  else if (input.strike || input.skill || input.burst || input.shift) p.powerState = "spent";
+  else if (primed) p.powerState = "primed";
+  else if (p.powerState === "primed") p.powerState = "spent";
 }
 
 export function launchStyle(p, pass, input) {
@@ -113,7 +143,8 @@ function choose(p, e, pass, input, point, clear) {
     (Math.abs(input.x) > 0.34 || (!e.normal && p.lastStrike === "cross"))
   )
     return "spiral";
-  if (clear && (p.lastStrike === "cross" || (!pass.quick && p.lastStrike !== "wheel"))) return "wheel";
+  if (clear && (p.lastStrike === "cross" || (!pass.quick && !pass.auto && p.lastStrike !== "wheel")))
+    return "wheel";
   return "cross";
 }
 
@@ -121,7 +152,9 @@ export function returningFromCut(g) {
   return g.time - g.p.lastContact < 1.45;
 }
 
-export function planStrike(g, pass, input, point) {
+// The cue and the actual draw use the same geometric test. Keep the
+// trajectory separate from the body variation on that trajectory.
+function technique(g, pass, input, point) {
   const { p, e, district } = g;
   const clearance = p.pos.y - p.floor;
   const clear = clearance > 2.1 && point.y - district.surface(point.x, point.z, 0.55) > 2.6;
@@ -130,8 +163,13 @@ export function planStrike(g, pass, input, point) {
   // keep their momentum. The finishing stroke owns the last opening.
   const combo = returningFromCut(g);
   const powered = !!pass.launch;
-  const high = p.pos.y + 0.92 > point.y + 1.1 && p.dist > 5.6;
-  const neutral = Math.abs(input.x) < 0.35 && input.z < 0.35 && p.contact <= 0.31;
+  // Use the length at attachment. The last metres change with the
+  // target's stride and with how long the pilot waits on blue.
+  const long = !p.zone && !pass.wide && p.hookDistance >= 35;
+  // The longer wire can still lift a level entry when a moving neck
+  // rises during the click window.
+  const high = p.pos.y + 0.92 > point.y + (long ? 0 : 1.1) && p.dist > 5.6;
+  const neutral = Math.abs(input.x) < 0.35 && input.z < 0.35 && (p.contact <= 0.31 || pass.auto);
   const overhead =
     powered &&
     clear &&
@@ -142,15 +180,66 @@ export function planStrike(g, pass, input, point) {
     !e.low &&
     !e.normal &&
     e.hp > pass.damage &&
-    (input.dive || (!pass.wide && !combo && (neutral || (pass.power && Math.abs(input.x) < 0.35))));
+    (input.dive || (!pass.wide && !combo && neutral));
   const name = overhead ? "dive" : choose(p, e, pass, input, point, clear);
+  let style = name;
+  if (overhead) style = long ? "long" : "split";
+  else if (name === "dive" && (!p.zone || p.zone === 5)) style = "head";
+  else if (name === "sweep") {
+    const roll = point.y - e.pos.y < 4.7 || Math.abs(input.x) > 0.35;
+    style = roll && clear && p.dist > 4.2 ? "roll" : "wrap";
+  }
+  return { name, style, overhead, clear, combo };
+}
+
+// Compute the preview from the last visible sample, before accepting
+// another input. A small target change can change the move entirely.
+export function previewStrike(g, input) {
+  const { p, e } = g;
+  if (
+    !e?.hp ||
+    !p.driveWindow ||
+    !onAttackLine(p, e) ||
+    p.pass ||
+    p.stun ||
+    p.intent ||
+    g.down ||
+    g.swarm?.shift
+  )
+    return null;
+  const point = guidedPoint(p, e);
+  const direct = !!p.zone || downed(e);
+  const quick = !p.ready || p.focus <= p.firstFocus + quickStrikeSeconds + 1e-8;
+  const pass = {
+    direct,
+    quick: quick && !p.zone,
+    auto: p.powerState === "primed",
+    wide: !direct && e.id === "beast",
+    zone: p.zone,
+    diving: p.divingSlash,
+    launch: p.gas >= strikeGas,
+    crowd: g.swarm?.alive > 1,
+    damage: direct || e.normal ? 1 : 0.5,
+  };
+  const { style } = technique(g, pass, input, point);
+  // Don't announce a rising cut at the base of a tall target or a
+  // dive from high above a knee. The reel still has to level out.
+  if (!p.ready && p.dist > 16 && style !== "split" && style !== "long" && p.zone !== 5)
+    return { style: null };
+  return { style };
+}
+
+export function planStrike(g, pass, input, point) {
+  const { p, e } = g;
+  const powered = !!pass.launch;
+  const { name, style, overhead, clear, combo } = technique(g, pass, input, point);
   // A Scout can change a single move without forking the controller.
   // Resolve overrides here so later input cannot edit a cut in flight.
   const cut = p.strikes?.[name] ? { ...rider[name], ...p.strikes[name] } : rider[name];
   const close = smooth((6.4 - p.dist) / 4.5);
   // Keep the final edge quick even on the longest wire. Shorten the
   // gather for a return down the same line and for tight street corners.
-  const minimum = cut.min - close * (combo ? 0.115 : 0.066);
+  const minimum = style === "roll" ? 0.66 : cut.min - close * (combo ? 0.115 : 0.066);
   const travel = 0.255 + p.dist / 30 + Math.max(0, 2.2 - Math.abs(p.angle)) * (pass.direct ? 0 : 0.058);
   // Take an exposed rolling neck before its far shoulder lands.
   // The short return stays close to the cable and skips the full climb.
@@ -167,6 +256,7 @@ export function planStrike(g, pass, input, point) {
   if (pass.low) pass.level = 0.446;
   pass.drive = {
     name,
+    style,
     overhead,
     burst,
     release,

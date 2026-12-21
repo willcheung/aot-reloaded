@@ -4,7 +4,7 @@
 
 ## First flight
 
-**For your first cut**, start Swarm, aim for the nearest Titan, hold **Space** and **click on blue**. Release and hold again to grapple the next target. On touch, hold **Hook** and tap **Strike**. On a controller, hold **RT** and press **X**. The scout handles the turns and rolls. All three specials are optional.
+**For your first cut**, aim at a Titan and hold **Space + Shift**. The cue names the move. Keep holding until the Scout swings. Release Shift and hold it again for the next opening. Release Space to change targets. On touch, hold **Hook + Dash**. On a controller, hold **RT + B**. You can also hold the grapple alone and strike manually on blue.
 
 ### Your first hunt
 
@@ -67,7 +67,7 @@ On the next attempt, the violet scout flies your fastest route. The ghost fades 
 | G | Toggle grapple assist. Turn it off for exact scenery shots. | |
 | Right mouse | Jump, kick off a wall, or hold to rise | Hold to guard |
 | S + right mouse | Dive or slide | |
-| Shift | Tap to dodge for 0.5 gas. Hold on an open swing to slide feet first. | Dodge |
+| Shift | Hold on a Titan line for one automatic cut. Tap to dodge for 0.5 gas. Hold on an open swing to slide feet first. | Dodge |
 | 1 / 2 / 3 | Vault, Crosscut, Cyclone | — |
 | Mouse or arrows | Look around and aim. In Hunt the wheel cycles body parts. | |
 | R | Return to nape in Scout hunt. Switch Titans in Swarm with R or the wheel. | — |
@@ -100,7 +100,18 @@ Choose **Scout hunt → Begin hunt**. Aim at a nearby Titan and hold **Space**. 
 
 The ring drains as the game returns to full speed. On a Titan line this takes up to **1.08 seconds** against a boss or **0.70 seconds** against a street Titan. You can still strike with an empty ring if the cue stays blue. A guard, a wall or a moving target can close the opening earlier. The **✦** marks a precision bonus. Earn it through timing or by steering the white dot onto the target until the ring turns red.
 
-**Try the dive against Female.** Hold **Space** from the starting roof. Leave the movement keys alone and click as soon as the ring turns blue. With height and space above the nape, the Scout folds over the shoulder, dives and cuts. Hold **W** into the strike for a faster crossing cut or bank with **A** or **D** at speed for a corkscrew. To cut upward, hold **S + right mouse** during the approach and release below the shoulder.
+**Try six approaches from the starting roof.** Choose Vesper Ward in daylight with Grapple assist on. For each row, select the target, then hold **Space + Shift**. Leave the mouse still. The cue shows what the current approach sets up. Steering, the Titan's movement or a guard can change the cut before the draw.
+
+| Move | First target | How to set it up |
+| --- | --- | --- |
+| Split-leg dive | Female | Leave the movement keys alone. Swing high over the nape. |
+| Tuck to long dive | Colossal | Grapple immediately, before the steam blast. You can also try the longer line to Female in **Elderwood**. |
+| Headfirst draw | Beast | Scroll up once to aim at the face. |
+| One-knee cross draw | Attack | Hold **W** as you grapple the nape. |
+| Wraparound leg cut | Attack | Scroll down once to select the left leg. |
+| Low rolling pass | Attack | Select the same leg and hold **D** as you grapple. |
+
+The Scout waits for a clear path. Release Shift before the draw to cancel the automatic cut. After the draw, release and hold Shift again to queue the next opening, even during the follow-through. Holding both keys continuously gives one cut. A tap still dodges. Bank at speed for a corkscrew or approach from below for a rising cut.
 
 **Choose your moment.** A regular cut on a grapple takes **½ HP** from a standing boss. Hold **Shift** as you reel in, then click in the first **0.35 seconds** of blue to spend **2 gas** and deal **1 HP**. Release Shift and press it again for each power cut. On a controller use **B + X**. On touch use **Dash + Strike**. A late click or an almost empty tank still gives a regular cut if the opening is there. Street Titans, fallen bosses and close cuts off the line take full damage without a modifier.
 

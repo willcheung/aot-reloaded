@@ -46,6 +46,7 @@ import {
 import { strikeArc, releasePose } from "./pass.mjs";
 import {
   attackRange,
+  returningFromCut,
   launchStyle,
   onAttackLine,
   planStrike,
@@ -115,7 +116,8 @@ export function pilot(strikes = null) {
   return p;
 }
 const eye = new V();
-function survey({ p, e, district, assisted }) {
+function survey(g, auto) {
+  const { p, e, district, assisted } = g;
   const x = p.pos.x - e.pivot.x,
     z = p.pos.z - e.pivot.z;
   p.angle = deltaAngle(e.yaw, atan2(x, z));
@@ -131,7 +133,18 @@ function survey({ p, e, district, assisted }) {
   // The line can level out a few ticks before the knee enters reach.
   // Keep the draw on the last metres of that descent, through focus.
   const leveling = knee && p.dist < 5.5 && height > -0.65 && p.vel.y < 1;
+  // A running knee can dip just as the reel levels out. On a held
+  // first pass let the bank choose the roll instead of making a small
+  // step steal the sweep. Keep plunges, steep dives and follow-ups.
+  const sweep =
+    knee &&
+    line &&
+    (auto || p.powerState === "primed") &&
+    !p.plunge &&
+    !returningFromCut(g) &&
+    height < p.dist * 0.5;
   p.divingSlash =
+    !sweep &&
     !p.ground &&
     !p.stun &&
     !p.reload &&
@@ -210,6 +223,7 @@ function hook(g, p, e, input, dt) {
   const steering = g.assisted && p.aim?.bank === Math.sign(input.x) && Math.abs(input.x) > 0.2 ? 0 : input.x;
   if (p.cable !== "titan") {
     p.hookTime = 0;
+    p.hookDistance = p.dist;
     p.cable = "titan";
     p.dir = steering ? Math.sign(steering) : abs(p.angle) < 0.24 ? p.side : Math.sign(p.angle);
     p.side = -p.dir;
@@ -698,7 +712,7 @@ function steer(g, input, dt) {
     }
     return;
   }
-  if (e) survey(g);
+  if (e) survey(g, input.auto);
   // Leave 200 ms for an early assisted press. The target still has to
   // enter the same blue window and the player still needs one press per cut.
   if (e && input.strike && p.stun === 0) p.intent = g.assisted && p.cable === "titan" ? 0.304 : 0.24;
@@ -837,7 +851,7 @@ function steer(g, input, dt) {
     p.yaw += release * settle * clamp(turn, -pace, pace);
   }
   if (!e) return;
-  survey(g);
+  survey(g, input.auto);
   if (beginMove(g)) return;
   if (p.ready) {
     p.contact += dt;
@@ -870,6 +884,7 @@ function steer(g, input, dt) {
         speed,
         zone: p.zone,
         committed: true,
+        auto: !!input.auto,
         crowd: g.swarm?.alive > 1,
         quick: !!(input.strike && input.quick === e && !p.zone),
         diving: !!p.divingSlash,

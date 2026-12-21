@@ -726,9 +726,13 @@ export function cameraRig(cam) {
         : 0;
     shiftSide = settle(shiftSide, slideBy, slideBy < shiftSide ? 19 : 8, dt);
     const sideView = flank * (1 - 0.81 * portrait) * (g.swarm ? 0.57 : 1);
+    // Give a rolling blade its full radius. The straight knee sweep
+    // only needs the extra room on a narrow landscape view.
+    const sweep = act?.drive?.name === "sweep";
+    const arc = sweep && act.drive.style === "roll" ? 1 : sweep ? smooth((1.65 - cam.aspect) / 0.34) : 0;
     cam.position
       .copy(anchor)
-      .addScaledVector(f, -range + 0.89 * sideView)
+      .addScaledVector(f, -range + (0.89 - 0.72 * arc) * sideView)
       .addScaledVector(r, shoulder + separate + shiftSide + 1.84 * sideView)
       .addScaledVector(up, height + 0.28 * sideView);
     if (overlook > 0.001) {

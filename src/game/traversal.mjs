@@ -48,6 +48,9 @@ export function resetTraversal(p) {
   p.brakeTime = 0;
   p.lineBrake = 0;
   p.powerState = "";
+  p.autoAt = 0;
+  p.hookDistance = 0;
+  p.technique = null;
   p.springSide = p.bankSide = 1;
   p.kickNormal = null;
   p.pin = p.sight = p.preview = p.aimRay = p.hooked = null;
@@ -76,12 +79,16 @@ function carry(p) {
 // warning or double-tap burst still takes effect on the input edge.
 export function swingBrake(p, input, dt, danger) {
   const released = !input.dashHeld;
+  // A held trigger restores this same line as the Scout clears a cut.
+  // Let a new hold arrive during that recovery, even before the cable
+  // is visible again. A tap still dodges on release.
+  const returning = p.afterCut && input.hook && p.hooked;
   const busy =
     p.stun ||
     p.pass ||
     p.queue ||
     p.assist ||
-    p.swing ||
+    (p.swing && !returning) ||
     p.kick ||
     input.strike ||
     input.skill ||
@@ -101,7 +108,7 @@ export function swingBrake(p, input, dt, danger) {
       (p.ready && !p.driveWindow) ||
       p.ground ||
       p.dash ||
-      !(p.cable || p.flightState.travel?.flight)
+      !(returning || p.cable || p.flightState.travel?.flight)
     )
       return;
     input.dash = false;

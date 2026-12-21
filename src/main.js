@@ -250,7 +250,10 @@ function displayMenu() {
   const pad = inputs?.usingPad();
   const grapple = pad ? "RT" : touch ? "Hook" : "Space";
   const strike = pad ? "press X" : touch ? "tap Strike" : "click";
-  const firstCut = `Hold ${grapple}${prefs.grappleAssist ? "" : " on scenery"} and ${strike} on blue.`;
+  const auto = pad ? "B" : touch ? "Dash" : "Shift";
+  const firstCut = prefs.grappleAssist
+    ? `Hold ${grapple} + ${auto} for one automatic cut. Release ${auto} to rearm.`
+    : `Hold ${grapple} on scenery and ${strike} on blue.`;
   $("description").textContent = clash
     ? notes[ent.id]
     : swarm
@@ -270,14 +273,18 @@ function displayMenu() {
   if (inGlade())
     $("description").textContent = mode.night
       ? "Hunt seven Titans by moonlight. Use the trees for cover and finish before time runs out."
-      : "Hunt seven Titans in the forest. " + firstCut;
+      : ent.id === "female" && prefs.grappleAssist
+        ? `Hold ${grapple} + ${auto} for a long dive from the trees. Release ${auto} to rearm.`
+        : "Hunt seven Titans in the forest. " + firstCut;
   if (mode.mode === "hunt" && (ent.id === "armored" || ent.id === "colossal")) {
     $("description").textContent = !prefs.grappleAssist
       ? "Turn on Grapple assist in Pause to hook a Titan. Your hook currently catches scenery only."
-      : firstCut +
-        (mode.forest
-          ? " Topple this Titan before the final nape cut."
-          : " Your Scout targets the guarding arm, then the weak leg.");
+      : !mode.forest && !mode.night && ent.id === "colossal"
+        ? `Hold ${grapple} + ${auto} right away for a long dive. Cut the guard, then the weak leg.`
+        : firstCut +
+          (mode.forest
+            ? " Topple this Titan before the final nape cut."
+            : " Target the guarding arm, then the weak leg.");
   }
   if (legCombo && mode.mode === "hunt" && ent.id === "attack" && !mode.forest && !mode.night) {
     $("description").textContent = prefs.grappleAssist
@@ -308,7 +315,13 @@ function displayMenu() {
     ent.id !== "armored" &&
     ent.id !== "colossal"
   ) {
-    $("description").textContent = firstCut + " Aim at a limb to target it.";
+    const tips = {
+      attack:
+        "Hold Space + Shift. Add W for a cross draw. Aim at a leg to wrap around it, or steer sideways to roll.",
+      female: "Hold Space + Shift for a split-leg dive. Click on blue for double damage.",
+      beast: "Scroll up once to target the face. Hold Space + Shift for a headfirst draw.",
+    };
+    $("description").textContent = tips[ent.id] || firstCut;
   }
   trainingMenu(mode);
   trainingSettings(mode, prefs);

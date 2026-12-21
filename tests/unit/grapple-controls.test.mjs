@@ -89,8 +89,8 @@ test("A buffered chord and a street Titan both use a regular cut instead of a da
     const g = Run.play({ mode, start: 1, intro: true });
     const { e, p } = g;
     // Four frames before blue against the boss. Right on blue in the street.
-    const frame = mode === "hunt" ? 85 : 93;
-    for (let i = 0; i < frame; i++) g.step(1 / 60, { hook: i >= 16 });
+    const limit = mode === "hunt" ? 85 : 120;
+    for (let i = 0; i < limit && !p.ready; i++) g.step(1 / 60, { hook: i >= 16 });
     assert.ok(p.driveWindow);
     assert.equal(!!p.ready, mode === "swarm");
     g.step(1 / 60, { hook: true, dash: true, dashHeld: true, strike: true });
@@ -100,6 +100,116 @@ test("A buffered chord and a street Titan both use a regular cut instead of a da
     assert.equal(events.find((ev) => ev.data?.cut)?.data.power, false);
     assert.equal(e.hp, mode === "hunt" ? e.maxHp - 0.5 : 0);
   }
+});
+
+test("One hold previews and commits the contextual cut at different render rates", () => {
+  // First approach from the roof. Only the target, height and steering change.
+  const routes = [
+    [1, 0, 0, 0, "split"],
+    [6, 0, 0, 0, "long"],
+    [5, -1, 0, 0, "head"],
+    [0, 0, 0, 1, "cross"],
+    [0, 1, 0, 0, "wrap"],
+    [0, 1, 1, 0, "roll"],
+  ];
+  for (const hz of [30, 60, 120])
+    for (const [start, part, x, z, style] of routes) {
+      const g = Run.play({ start, intro: true }),
+        { p, e } = g;
+      const latch = Math.round(hz * 0.267);
+      const hold = hz === 30 ? latch : Math.round(hz * 0.517);
+      const why = style + " at " + hz;
+      let draws = 0;
+      for (let i = 0; i < hz * 5; i++) {
+        const hook = i >= latch;
+        const before = p.pass,
+          cue = p.technique?.style;
+        const blue = p.ready;
+        g.step(1 / hz, {
+          hook,
+          dash: i === hold,
+          dashHeld: i >= hold,
+          part: i === 3 ? part : 0,
+          x: hook ? x : 0,
+          z: hook ? z : 0,
+        });
+        if (before || !p.pass) continue;
+        draws++;
+        assert.ok(blue && p.pass.auto && !p.pass.quick && !p.pass.power, why);
+        assert.equal(cue, style, why);
+        assert.equal(p.pass.drive?.style, style, why);
+      }
+      assert.equal(draws, 1, why);
+      const hits = g.take().filter((v) => v.data?.cut);
+      assert.equal(hits.length, 1, why);
+      assert.equal(hits[0].data.cut.zone, part < 0 ? 5 : part, why);
+      assert.equal(e.hp, e.maxHp - (part ? 0 : 0.5), why);
+    }
+});
+
+test("An automatic cut reads the length of the line and the bank even with a delayed start", () => {
+  // The same moving nape draws two different dives at different ranges.
+  // The stride at a knee must not override a deliberate lateral roll.
+  // Pull the trigger at a measured range so a faster pursuit doesn't
+  // turn the nape fixture into a point-blank approach to a knee.
+  for (const [start, forest, range, x, style] of [
+    [1, true, 40, 0, "long"],
+    [1, true, 33, 0, "split"],
+    [6, false, 37.3, 0, "long"],
+    [0, false, 26.3, 0, "wrap"],
+    [0, false, 26.3, -1, "roll"],
+    [0, false, 25.5, 1, "roll"],
+  ]) {
+    const g = Run.play({ start, forest, intro: true });
+    g.step(1 / 60, { part: start === 0 ? 1 : 0 });
+    for (let i = 0; i < 240 && g.p.dist > range; i++) g.step(1 / 60);
+    assert.ok(g.p.dist <= range, style + " setup");
+    let draw;
+    for (let i = 0; i < 300 && !g.hits && !g.partHits; i++) {
+      const cue = g.p.technique?.style;
+      g.step(1 / 60, { hook: true, x, dash: i === 0, dashHeld: true });
+      if (!draw && g.p.pass) {
+        draw = g.p.pass;
+        assert.equal(cue, style);
+      }
+    }
+    assert.equal(draw?.drive.style, style);
+    assert.equal(g.hits + g.partHits, 1, style);
+  }
+});
+
+test("Either key can lead. A fresh hold on the way out queues the hand, releasing cancels it", () => {
+  for (const retry of ["carry", "release", "swing", "recover"]) {
+    const g = Run.play({ start: 1, intro: true });
+    const styles = [];
+    let held = false,
+      draw = -1;
+    for (let i = 0; i < 340; i++) {
+      const age = draw < 0 ? 0 : i - draw;
+      const next =
+        i >= 14 &&
+        (retry === "carry" ||
+          age < 5 ||
+          (retry === "swing" && age > 45) ||
+          (retry === "recover" && age > 96));
+      const pass = g.p.pass;
+      g.step(1 / 60, { hook: i >= 16, dash: next && !held, dashHeld: next });
+      held = next;
+      if (!pass && g.p.pass) {
+        if (draw < 0) draw = i;
+        styles.push(g.p.pass.drive.style);
+      }
+    }
+    assert.deepEqual(
+      styles,
+      retry === "carry" || retry === "release" ? ["split"] : ["split", "shear"],
+      retry,
+    );
+  }
+  const g = opening();
+  for (let i = 0; i < 48; i++) g.step(1 / 60, { hook: true, dash: i === 0, dashHeld: i < 10 });
+  assert.equal(g.swings, 0);
+  assert.ok(!g.p.dash && !g.p.cd && !g.p.powerState);
 });
 
 test("Modifier must be renewed. A repeated light chain faces a real backhand, a bank targets the hand", () => {

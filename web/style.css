@@ -1052,6 +1052,51 @@ h1 {
   background: linear-gradient(90deg, transparent, #9df7ff 15%, #cafff9 85%, transparent);
   text-shadow: none;
 }
+#cue.technique {
+  padding: 0.48em 2.65em 0.55em;
+  line-height: 1.24;
+  letter-spacing: 0.06em;
+  background: linear-gradient(90deg, transparent, #101b24eb 12%, #101b24eb 88%, transparent);
+}
+#cue.technique strong {
+  color: #98eff5;
+  font: 1.04em/1.2 Title;
+  letter-spacing: 0.085em;
+}
+body.touch #cue.technique {
+  text-wrap: balance;
+}
+body.touch #cue.technique strong {
+  font-size: 0.96em;
+  letter-spacing: 0.04em;
+}
+#cue.technique span:not(:empty) {
+  display: block;
+  font-size: 0.82em;
+  margin-top: 0.24em;
+}
+#cue.technique.on {
+  background: linear-gradient(90deg, transparent, #9df7ff 12%, #cafff9 88%, transparent);
+}
+#cue.technique.on strong {
+  color: inherit;
+}
+#cue.technique.on::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 12%;
+  width: 76%;
+  height: 3px;
+  transform: scaleX(var(--power));
+  background: #147b89;
+}
+#cue.technique.cut {
+  background: linear-gradient(90deg, transparent, #101b24a8 20%, #101b24a8 80%, transparent);
+}
+#cue.technique.cut strong {
+  color: #fff;
+}
 #cue.hot {
   color: #ffd096;
 }

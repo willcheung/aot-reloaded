@@ -56,8 +56,12 @@ async function phone(browser, width, height) {
   await frame(2, 60);
   await release(1);
   assert.equal((await status()).score, 0, "lifting the strike finger should not skip the approach");
+  // The first unsteered high line turns over the shoulder before contact.
   await frame(11, 60);
+  assert.equal((await status()).score, 0, "halfway through the dive");
+  await frame(14, 60);
   const result = await status();
+  assert.equal(await p.locator("#segments .half").count(), 1);
   assert.ok(result.score > 0, "two-finger cut failed");
   await release(0);
   await frame(5, 55);
@@ -98,9 +102,12 @@ async function phone(browser, width, height) {
       if (zone.endsWith("leg")) knees++;
       else if (zone.endsWith("arm")) arms++;
       else if (zone === "Nape") cuts++;
+      const power = zone === "Nape" && (await p.textContent("#cue")).includes("2× damage");
+      if (power) await touch(2, "#tDash");
       await touch(1, "#tStrike");
       await frame(1, 1000 / 15);
       await release(1);
+      if (power) await release(2);
       await frame(5, 1000 / 15);
     }
     await release(0);

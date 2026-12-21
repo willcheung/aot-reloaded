@@ -1,6 +1,6 @@
 // World units are metres. Fixed substeps keep presses, contacts and the
 // time-slowing strike window consistent over different rendering frame rates.
-import { powerInput } from "./game/strike-drive.mjs";
+import { armStrike, powerInput, previewStrike } from "./game/strike-drive.mjs";
 import { maneuver } from "./game/maneuvers.mjs";
 import { makeStyle, groundStyle, trackStyle, cutStyle } from "./game/style.mjs";
 import { takeFollowUp } from "./game/openings.mjs";
@@ -337,15 +337,17 @@ export class Run {
       input.hook = true;
     input.quick =
       input.strike &&
+      !input.auto &&
       wasReady &&
       !this.p.zone &&
       this.p.focus <= quickStrikeSeconds + this.p.firstFocus + 1e-8
         ? this.e
         : null;
     if (input.tap) maneuver(this, input);
+    let danger = false;
     if (!this.you && !this.down && (input.dashHeld || this.p.brakeTime)) {
       const threat = input.dash && fastestThreat(this);
-      const danger =
+      danger =
         (threat?.wind && !threat.resolved && releaseAt(threat) - threat.attackTime < 0.5) ||
         sweepTime(threat) < 0.5 ||
         this.stones.some((s) => s.duration - s.age < 0.5);
@@ -363,6 +365,12 @@ export class Run {
       // trajectories used by authored motion studies stay ballistic.
       if (this.assisted && !this.down && !this.swarm?.shift) releaseGear(this.p, input);
       fireHook(this, input);
+      // The keys can arrive in either order. Only a confirmed Titan
+      // latch owns the hold. A warning still gets the dodge.
+      if (input.acquired && input.dashHeld && !this.p.powerState && !danger) {
+        armStrike(this);
+        input.dash = false;
+      }
       // Grapple assist affects the primary line only. A deliberate combat
       // move must still check for a Titan, even in precision mode.
       if (input.skill && (!this.p.grappleAssist || input.dx || input.dy))
@@ -515,5 +523,6 @@ export class Run {
     // player the full 350 ms from the first frame that actually showed it.
     if (!wasReady && this.p?.ready)
       this.p.firstFocus = this.p.driveWindow ? Math.min(dt - slice, this.p.focus) : 0;
+    if (this.assisted) this.p.technique = previewStrike(this, input);
   }
 }
