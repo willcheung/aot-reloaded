@@ -25,11 +25,26 @@ For a Quaternius Universal Animation Library Standard rig, a torso layer might u
 
 - A name includes the whole chain from scene space. A pair such as `["spine_01", "spine_03"]` removes the first joint's motion and collapses the intervening rotations. Avoid counting a parent twice.
 - `first` measures changes from the opening pose. Use `last` to return to the underlying pose at the end of a recovery. The default `bind` measures from rest. For a T-pose source and a target with lowered arms, use `first` for the arms and check the bend planes. Bind deltas alone cannot correct arbitrary differences in neutral posture.
-- `frames` sets the number of equal intervals across the source duration. Both endpoints are stored. Omit the clip name for a single clip. BVH joint names must be unique.
+- Optional `"range": [1.25, 2.0]` selects an excerpt in seconds. Both endpoints must lie inside the clip. The `first` and `last` references use those endpoints.
+- `frames` sets the number of equal intervals across the selected duration. Both endpoints are stored. Omit the clip name for a single clip. BVH joint names must be unique.
 - Compile once with `const cross = rotationLayer(bank.cross)` from [retarget.mjs](../../src/animation/retarget.mjs). Call `cross(model, progress, weight)` on a freshly posed rig before solving hand targets. Both arguments are normalized to 0–1. Applying twice without resetting the base pose accumulates rotation.
 - Match the motion to the existing event clock. Check attack contact, interruptions, loop seams, blade clearance and both planted feet using the [movement review](movement.md). Select only the channels that the action can safely change.
 
 Keep source files, trial banks and review builds separate from the public game. Check the license for every source before shipping any baked data.
+
+## Layer a strike on an existing blade path
+
+Start with one chest track relative to the pelvis. The game already supplies the hip turn. Use the [strike layer](../../src/animation/strike-layer.mjs) when an imported turn would pull the weapon off its target.
+
+```js
+// Compile once. These settings are an example for a short cut.
+const accent = strikeLayer(bank.cut, { contact: 0.46, weight: 0.55, hold: 0.055, fade: 0.08 });
+
+// On a fresh pose, after lower-body placement and before final hand targets.
+accent(model, secondsFromHit, windupSeconds, recoverySeconds, actionWeight, leftHanded);
+```
+
+`contact` is the fraction of the source excerpt where the hit occurs. The signed time comes from gameplay. The layer fades to zero for `hold` seconds on either side of the hit and at both ends of the action. `fade` controls how long each transition takes. The chest can move the shoulder sockets outside that interval. The layer counter-rotates the upper arms to preserve blade angles on the Scout rig. Check the tips against both the target and hip gear before selecting a clip.
 
 ## Rebuild the game bank
 
