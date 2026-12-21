@@ -198,6 +198,12 @@ export function advanceGiant(e, t, dt, world) {
     else bone.userData.previous.copy(bone.matrixWorld);
   }
   e.interval = dt;
+  // A fading windup can outlast the swipe clock. Don't wind up again
+  // when smash resets during recovery.
+  if (e.normal || e.id === "attack") {
+    if (!e.wind) e.pose.rakeReleased = false;
+    else if (e.smash >= 0.23) e.pose.rakeReleased = true;
+  }
   (e.previousOrigin ??= new V()).copy(e.model.root.position);
   if (e.pose.release) {
     e.pose.release.age += dt;

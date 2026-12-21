@@ -1,0 +1,195 @@
+import { Quaternion, Vector3 } from "three";
+import { rotationLayer } from "./retarget.mjs";
+import { smooth, tau } from "../shared.mjs";
+import bank from "./quaternius.json" with { type: "json" };
+
+const land = rotationLayer(bank.land);
+const launch = rotationLayer(bank.launch);
+const arms = rotationLayer(bank.arms);
+const run = rotationLayer(bank.run);
+const punches = [null, rotationLayer(bank.jab), rotationLayer(bank.cross), rotationLayer(bank.hook)];
+const flare = new Quaternion(),
+  forward = new Vector3(0, 0, 1);
+const dodge = rotationLayer(bank.dodge);
+const climb = rotationLayer(bank.climb);
+const recoil = rotationLayer(bank.stagger);
+const stand = rotationLayer(bank.stand);
+const guard = rotationLayer(bank.guard);
+const drop = rotationLayer(bank.drop);
+const coast = rotationLayer(bank.coast);
+const pitch = rotationLayer(bank.throw);
+const basis = new Quaternion(),
+  correction = new Quaternion();
+
+// Let the shoulder sockets move with the ribs, but keep both swords on
+// their authored paths. The grips and cables are solved later.
+function keepBladeAngles(m) {
+  correction.copy(m.bones.chest.quaternion).invert().multiply(basis);
+  for (const { arm } of m.sides) arm.quaternion.premultiply(correction);
+}
+
+export function sliding(m, p, action) {
+  const f = p.flightState;
+  // The boots start braking before touchdown. The same skid weight
+  // trails off for a few frames after a jump, dash or hook out.
+  if (!f?.skid || !f.slideAge || p.stun || p.pass) return;
+  const t = f.slideAge,
+    weight = f.skid * (1 - smooth(action / 0.46)),
+    flip = f.slideSide < 0;
+  basis.copy(m.bones.chest.quaternion);
+  drop(m, t / 0.48, weight * 0.26, flip);
+  coast(m, (Math.max(0, t - 0.38) % bank.coast.duration) / bank.coast.duration, weight * 0.85, flip);
+  keepBladeAngles(m);
+  m.bones.neck.rotation.x += weight * 0.16 * smooth(t / 0.25);
+}
+
+// Lift the ribs after the airborne mass correction so the takeoff foot
+// and both reel outlets stay on the running stride's original arc.
+export function runningJump(m, p, action) {
+  const f = p.flightState;
+  if (!f?.push?.jump || !f.push.cruise || f.push.age >= 0.37 || p.ground || p.land) return;
+  if (p.stun || p.pass || f.rebound?.weight || f.facade?.approach) return;
+  const free = 1 - smooth(action / 0.32);
+  const { age, side } = f.push;
+  const lift = smooth(age / 0.075) * (1 - smooth((age - 0.19) / 0.18));
+  const space = (1 - smooth(f.pull)) * (1 - smooth(f.burst)) * (1 - smooth(f.climb));
+  basis.copy(m.bones.chest.quaternion);
+  launch(m, age / 0.64, 0.56 * lift * free * space, side < 0);
+  keepBladeAngles(m);
+}
+
+export function landing(m, p, action) {
+  // Follow the boot release if a dash or a roof edge interrupts the crouch.
+  const f = p.flightState;
+  if (!f?.unplant || f.skim || p.stun || f.landing >= p.impactDuration) return;
+  const t = f.landing / p.impactDuration;
+  const k =
+    smooth(f.unplant) * smooth(t / 0.22) * (1 - smooth((t - 0.53) / 0.47)) * (1 - smooth(action / 0.32));
+  land(m, t, k * 0.28);
+  m.bones.neck.rotation.x -= k * 0.18;
+}
+export function running(m, p, busy) {
+  if (!p.normal || m.profile.face !== 0 || !p.walk || p.rise) return;
+  // A Normal in Swarm advances below the generic sprint threshold.
+  const chase = p.contact ? 0.46 * smooth((p.walk - 0.55) / 0.35) : 0;
+  const k = Math.max(p.run || 0, chase) * p.walk * (1 - busy) * (p.loose ?? 1);
+  const phase = ((p.phase || 0) / tau + 0.05) % 1;
+  run(m, phase, k * 0.24);
+  arms(m, phase, k * 0.46);
+  m.bones.neck.rotation.x -= k * 0.14;
+}
+
+// Keep wall plants, attacks and the independent grapple outlets in control.
+// Only the ribs fold during a dodge. Ignore the climb clip's root flip.
+export function airborne(m, p, action) {
+  const f = p.flightState;
+  if (!f || p.ground || p.stun || p.pass || f.rebound?.weight || f.facade?.approach) return;
+  const free = 1 - smooth(action / 0.32);
+  // The jet can still be coasting when a dodge starts. Finish its arc
+  // under the new impulse instead of cutting off the previous pose.
+  if (f.climb && f.climbAge < bank.climb.duration) {
+    const turn = f.jetSide ?? 1;
+    climb(m, f.climbAge / bank.climb.duration, free * f.climb * 0.48 * Math.abs(turn), turn < 0);
+  }
+  if (p.dash) {
+    const t = 1 - p.dash / 0.173;
+    const side = p.thrust?.impulse ?? p.vel;
+    const left = side.x * Math.cos(p.view) + side.z * Math.sin(p.view) < 0;
+    const tuck = free * smooth(t / 0.3) * (1 - smooth((t - 0.56) / 0.44));
+    dodge(m, t, 0.28 * tuck, left);
+    // Open the elbows before the ribs cross the hip cases.
+    for (const { arm, s } of m.sides)
+      arm.quaternion.premultiply(flare.setFromAxisAngle(forward, s * 0.19 * tuck));
+  }
+}
+
+// Contact belongs to the reach solver. Load before extension and let the
+// last hook unwind along the recovery clip back to the live guard.
+const styles = { armored: 0.38, attack: 0.27, female: 0.21 };
+const peak = [0, 0.28, 0.32, 0.6];
+export function combo(m, p) {
+  const t = p.punch,
+    power = styles[m.id];
+  if (!power || !p.link || !t || p.kick || p.rise || !punches[p.link]) return;
+  const k = power * (1 - (p.hit || 0)) * (1 - (p.block || 0));
+  const hook = p.link === 3;
+  if (t < 0.4) {
+    const weight = smooth(t / 0.14) * (1 - smooth((t - 0.19) / 0.21));
+    punches[p.link](m, (t * peak[p.link]) / 0.43, k * weight, hook);
+  } else if (t > 0.47) {
+    const u = (t - 0.47) / 0.53;
+    const weight = k * smooth(u / 0.32);
+    if (hook) guard(m, u, weight * 0.84, true);
+    else punches[p.link](m, peak[p.link] + (1 - peak[p.link]) * u, weight);
+  }
+}
+
+export function staggerChest(m, age, strength) {
+  if (m.id === "jaw" || age >= 0.42) return;
+  recoil(m, Math.max(0, age - 0.06) / 0.36, 0.48 * strength * smooth(age / 0.064));
+}
+
+export function riseChest(m, u, side) {
+  // Leave the roll and palm plant alone. Carry the shoulder over the
+  // bracing knee as the hand unloads, then square up for the next step.
+  if (u > 0.56) stand(m, 0.5 + (0.5 * (u - 0.56)) / 0.44, 0.28 * smooth((u - 0.56) / 0.14), side < 0);
+}
+
+const reach = rotationLayer(bank.reach);
+const brace = rotationLayer(bank.brace);
+// The quick gaits load late. Give the heavier ones more time to gather.
+// Keep the chin closer to the mark on the taller, upright silhouettes.
+const grabs = {
+  Pout: { load: 0.35, turn: 0.28, chin: 0.21 },
+  Sway: { load: 0.4, turn: 0.24, chin: 0.19 },
+  Howl: { load: 0.32, turn: 0.3, chin: 0.22 },
+  Prance: { load: 0.48, turn: 0.22, chin: 0.18 },
+  Drift: { load: 0.39, turn: 0.26, chin: 0.2 },
+  Trudge: { load: 0.28, turn: 0.32, chin: 0.24 },
+  Waddle: { load: 0.31, turn: 0.29, chin: 0.21 },
+  Scuttle: { load: 0.5, turn: 0.24, chin: 0.16 },
+  Bank: { load: 0.42, turn: 0.23, chin: 0.17 },
+  attack: { load: 0.45, turn: 0.21, chin: 0.15 },
+};
+const cover = {
+  armored: { turn: 0.38, chin: 0.08 },
+  attack: { turn: 0.32, chin: 0.07 },
+  female: { turn: 0.26, chin: 0.055 },
+};
+
+export function grabAndGuard(m, p) {
+  if (p.rise || p.tuck) return;
+  const grab = grabs[p.normal ? m.profile.gait : m.id];
+  if (grab && !p.hit && p.wind && !p.rakeReleased) {
+    // Let the first step settle before turning the neck under a live
+    // grapple. Finish loading the shoulder before the hand extends.
+    const load = p.wind - 0.32;
+    const k = smooth(load / grab.load) * (1 - smooth(((p.smash || 0) - 0.01) / 0.22));
+    reach(m, 0.26 * p.wind, grab.turn * k);
+    m.bones.neck.rotation.x += grab.chin * k * smooth(load / 0.68);
+  }
+  const guard = cover[m.id];
+  if (guard && p.block) {
+    // A blocked hit recoils on top of the raised guard. Unwind with the
+    // hands when lowering it or punching out of cover.
+    const k = p.block * (1 - smooth((p.punch || 0) / 0.28));
+    brace(m, 0.25 * p.block, guard.turn * k, true);
+    m.bones.neck.rotation.x -= guard.chin * k;
+  }
+}
+
+export function throwing(m, p) {
+  if (m.id !== "beast" || !p.wind || p.rise) return;
+  // Load after pickup. Leave the entire release to the stone solver.
+  const t = p.smash || 0;
+  if (t < 0.3) {
+    // In Clash the rival tracks Beast's face while the throw still
+    // leads its target. Wait for the aim lock before changing that pose.
+    const start = p.link === undefined ? 0.42 : 0.53;
+    const k = smooth((p.wind - start) / (0.96 - start)) * (1 - smooth((t - 0.025) / 0.275));
+    pitch(m, 0.2 * smooth((p.wind - 0.32) / 0.68), 0.28 * k, true);
+  } else if (t > 0.66) {
+    const u = (t - 0.66) / 0.34;
+    pitch(m, 0.6 + 0.4 * u, 0.13 * smooth(u / 0.5) * (1 - smooth((u - 0.65) / 0.35)), true);
+  }
+}

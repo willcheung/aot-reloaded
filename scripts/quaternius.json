@@ -1,0 +1,171 @@
+{
+  "land": {
+    "file": "UAL2_Standard.glb",
+    "clip": "NinjaJump_Land",
+    "frames": 24,
+    "map": {
+      "spine": "spine_02",
+      "chest": [
+        "spine_02",
+        "spine_03"
+      ]
+    }
+  },
+  "run": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Zombie_Walk_Fwd_Loop",
+    "frames": 32,
+    "map": {
+      "spine": "spine_02",
+      "chest": [
+        "spine_02",
+        "spine_03"
+      ]
+    }
+  },
+  "jab": {
+    "file": "UAL1_Standard.glb",
+    "clip": "Punch_Jab",
+    "reference": "first",
+    "frames": 24,
+    "map": {
+      "chest": "spine_03"
+    }
+  },
+  "cross": {
+    "file": "UAL1_Standard.glb",
+    "clip": "Punch_Cross",
+    "reference": "first",
+    "frames": 24,
+    "map": {
+      "chest": "spine_03"
+    }
+  },
+  "hook": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Melee_Hook",
+    "reference": "first",
+    "frames": 24,
+    "map": {
+      "chest": "spine_03"
+    }
+  },
+  "arms": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Zombie_Walk_Fwd_Loop",
+    "frames": 32,
+    "map": {
+      "arm1": [
+        "spine_03",
+        "upperarm_l"
+      ],
+      "arm-1": [
+        "spine_03",
+        "upperarm_r"
+      ]
+    },
+    "reference": "first"
+  },
+  "dodge": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Slide_Exit",
+    "frames": 24,
+    "reference": "first",
+    "map": {
+      "chest": "spine_03"
+    }
+  },
+  "climb": {
+    "file": "UAL2_Standard.glb",
+    "clip": "ClimbUp_1m",
+    "frames": 24,
+    "reference": "first",
+    "map": {
+      "chest": [
+        "pelvis",
+        "spine_03"
+      ]
+    }
+  },
+  "stagger": {
+    "file": "UAL1_Standard.glb",
+    "clip": "Hit_Chest",
+    "frames": 24,
+    "reference": "last",
+    "map": {
+      "chest": "spine_03"
+    }
+  },
+  "stand": {
+    "file": "UAL2_Standard.glb",
+    "clip": "LayToIdle",
+    "frames": 24,
+    "reference": "last",
+    "map": {
+      "chest": "spine_03"
+    }
+  },
+  "guard": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Melee_Hook_Rec",
+    "frames": 24,
+    "reference": "last",
+    "map": {
+      "chest": "spine_03"
+    }
+  },
+  "reach": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Zombie_Scratch",
+    "reference": "first",
+    "frames": 60,
+    "map": {
+      "chest": "spine_03"
+    }
+  },
+  "brace": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Sword_Block",
+    "reference": "first",
+    "frames": 36,
+    "map": {
+      "spine": "spine_03"
+    }
+  },
+  "drop": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Slide_Start",
+    "reference": "first",
+    "frames": 32,
+    "map": {
+      "chest": "spine_03"
+    }
+  },
+  "coast": {
+    "file": "UAL2_Standard.glb",
+    "clip": "Slide_Loop",
+    "reference": "first",
+    "frames": 48,
+    "map": {
+      "chest": "spine_03"
+    }
+  },
+  "throw": {
+    "file": "UAL2_Standard.glb",
+    "clip": "OverhandThrow",
+    "reference": "first",
+    "frames": 60,
+    "map": {
+      "chest": "spine_03"
+    }
+  },
+  "launch": {
+    "file": "UAL2_Standard.glb",
+    "clip": "NinjaJump_Start",
+    "reference": "first",
+    "frames": 24,
+    "map": {
+      "chest": "spine_03"
+    }
+  }
+}

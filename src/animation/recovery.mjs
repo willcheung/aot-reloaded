@@ -1,3 +1,4 @@
+import { riseChest } from "./imported-motion.mjs";
 import { bindUpperBody } from "../world/upper-body.mjs";
 import { armRecovery, disabledArm, napeDefense, supportSide } from "../game/vulnerability.mjs";
 import { advanceReactions } from "./reaction.mjs";
@@ -371,6 +372,7 @@ export function recover(m, rise) {
   chest.rotation.y += side * 0.16 * shift;
   neck.rotation.x -= 0.21 * bend;
   head.rotation.x -= 0.08 * bend;
+  riseChest(m, u, rise.handSide);
   kneel(m, rise, u, press, load);
   if (u < 0.57) rollIn(m, rise, u, roll);
   // A knee or elbow can raise the pelvis. Re-seat the supporting heel

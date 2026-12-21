@@ -1,3 +1,4 @@
+import { staggerChest } from "./imported-motion.mjs";
 // One clock per contact. Sample the same curves for gameplay sockets and
 // rendering. The order of the peaks matters more than the size of a flinch.
 import { protect, protectiveSide, shelter } from "./protection.mjs";
@@ -117,6 +118,10 @@ export function absorb(m, p) {
     const k = force(a) * (m.id === "jaw" ? 0.63 : 1);
     const t = a.age / a.mass;
     const end = a.duration / a.mass;
+    // A cut to the arm travels from the elbow into the ribs. Give the
+    // struck elbow the first beat before adding the recorded chest recoil.
+    if (kind === "arm") staggerChest(m, t, k * smooth((t - 0.07) / 0.08));
+    if (kind === "face") staggerChest(m, t, k);
     const impact = k * pulse(t, 0, 0.078, 0.34);
     const weight = k * pulse(t, 0.032, 0.19, 0.54);
     const lag = k * pulse(t, 0.087, 0.254, 0.6);
