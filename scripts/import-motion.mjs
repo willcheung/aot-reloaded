@@ -28,11 +28,17 @@ export async function readMotion(file) {
   return loader.parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), "");
 }
 
-export function bake({ scene, animations }, { clip, map, reference = "bind", frames = 30 }) {
+export function bake({ scene, animations }, { clip, map, reference = "bind", frames = 30, range }) {
   const action =
     clip == null && animations.length === 1 ? animations[0] : animations.find((a) => a.name === clip);
   if (!action || !(action.duration > 0)) throw Error("Missing or empty clip: " + clip);
   if (!Number.isInteger(frames) || frames < 2 || frames > 7200) throw Error("Invalid frame count");
+  const bounds = range === undefined ? [0, action.duration] : range;
+  if (!Array.isArray(bounds) || bounds.length !== 2 || !bounds.every(Number.isFinite))
+    throw Error("Expected a motion range in seconds");
+  const [start, end] = bounds;
+  if (start < 0 || end > action.duration || end <= start) throw Error("Invalid motion range");
+  const duration = end - start;
   const bone = (name) => {
     const node = scene.getObjectByName(name);
     if (!node) throw Error("Missing source joint: " + name);
@@ -54,8 +60,8 @@ export function bake({ scene, animations }, { clip, map, reference = "bind", fra
   try {
     const player = mixer.clipAction(action).setLoop(LoopOnce, 1).play();
     player.clampWhenFinished = true;
-    if (reference === "first") mixer.setTime(0);
-    else if (reference === "last") mixer.setTime(action.duration);
+    if (reference === "first") mixer.setTime(start);
+    else if (reference === "last") mixer.setTime(end);
     else if (reference !== "bind") throw Error("Expected bind, first or last reference");
     for (const t of tracks) {
       t.inverse = relative(t).invert();
@@ -63,14 +69,14 @@ export function bake({ scene, animations }, { clip, map, reference = "bind", fra
     }
     player.reset();
     for (let i = 0; i <= frames; i++) {
-      mixer.setTime((action.duration * i) / frames);
+      mixer.setTime(start + (duration * i) / frames);
       for (const t of tracks) {
         const q = relative(t).multiply(t.inverse).premultiply(t.axes).multiply(t.axes.clone().invert());
         if (!(Math.abs(q.lengthSq() - 1) < 0.001)) throw Error("Invalid rotation: " + t.target);
         t.values.push(...q.toArray().map((x) => Math.round(x * 100000) / 100000));
       }
     }
-    return { duration: action.duration, tracks: Object.fromEntries(tracks.map((t) => [t.target, t.values])) };
+    return { duration, tracks: Object.fromEntries(tracks.map((t) => [t.target, t.values])) };
   } finally {
     mixer.stopAllAction();
     mixer.uncacheRoot(scene);
