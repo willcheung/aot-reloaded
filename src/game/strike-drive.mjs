@@ -1,6 +1,6 @@
 import { V, clamp, smooth } from "../shared.mjs";
 import { blocksWith, downed, guidedPoint } from "./zones.mjs";
-import { quickStrikeSeconds } from "./blade.mjs";
+import { quickWindow } from "./blade.mjs";
 import { disabledArm } from "./vulnerability.mjs";
 
 // One short valve opening on a live Titan line. The choice belongs to
@@ -20,7 +20,7 @@ export function powerWindow({ p, e }) {
     p.driveWindow &&
     !p.zone &&
     p.gas >= powerGas &&
-    p.focus <= p.firstFocus + quickStrikeSeconds + 1e-8
+    quickWindow(p)
   );
 }
 
@@ -244,7 +244,7 @@ export function previewStrike(g, input) {
     return null;
   const point = guidedPoint(p, e);
   const direct = !!p.zone || downed(e);
-  const quick = !p.ready || p.focus <= p.firstFocus + quickStrikeSeconds + 1e-8;
+  const quick = !p.ready || quickWindow(p);
   const pass = {
     direct,
     quick: quick && !p.zone,

@@ -1,3 +1,4 @@
+import { companion } from "./companion.js";
 import { tethers } from "./tethers.js";
 import { ribbon } from "./ribbon.js";
 import { traceBlow, strikeSpray } from "./duel-fx.mjs";
@@ -195,6 +196,7 @@ export function effects(host, scoutSight) {
   let scene = new T.Group();
   host.add(scene);
   scene.visible = false;
+  let partner;
   const lightning = bolt(scene);
   const lines = tethers(scene),
     wake = exhaust(scene),
@@ -288,7 +290,7 @@ export function effects(host, scoutSight) {
     if (type === "deflect" || type === "disarm") {
       spawn(pt, t, type === "deflect" ? 9 : 28, "spark", 1.13);
     }
-    if (type === "counter") {
+    if (type === "counter" || type === "rescueCut") {
       glint.position.copy(pt);
       decay = 0.61;
       spawn(pt, t, 42, "spark", 0.86);
@@ -364,6 +366,7 @@ export function effects(host, scoutSight) {
   function clear() {
     rng = random(951923);
     boot = random(47957);
+    partner?.clear();
     forge.clear();
     gust.clear();
     contact.clear();
@@ -398,6 +401,7 @@ export function effects(host, scoutSight) {
     forge.draw(t, sparks);
     gust.draw(t);
     contact.draw(g, cam, reduced);
+    if (g.levi || g.escape) (partner ??= companion(scene)).draw(g, cam, reduced, sparks);
     wake.draw(g, cam, hero, reduced, sparks);
     if (you || g.down) lines.clear();
     else lines.draw(p, e, hero, eye, t, sparks, reduced);

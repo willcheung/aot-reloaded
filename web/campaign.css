@@ -1,0 +1,1455 @@
+/* The first action opens the next mission. Quick play keeps its four
+   existing modes and controls together on the Arcade screen. */
+#menu,
+#menu:has(#terrain:not([hidden])) {
+  gap: clamp(8px, 2.8vh, 34px);
+}
+#menu.landing {
+  gap: clamp(15px, 5.2vh, 69px);
+}
+.landing .location {
+  display: none;
+}
+#routes {
+  display: grid;
+  gap: 0.65em;
+}
+#routes button {
+  justify-content: flex-start;
+  text-align: left;
+  width: 100%;
+}
+#campaign {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  gap: 0;
+  isolation: isolate;
+  background: #111721e6;
+  border-block: 1px solid #dba568c4;
+  padding: 1.22em 1.3em 0;
+  box-shadow: 0 10px 30px #050b1255;
+}
+#campaign::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, #0b1119ee, #12151ae0 47%, #100f111c),
+    linear-gradient(transparent 30%, #090d11b0 85%),
+    var(--Levi) 68% 34% / cover;
+}
+#campaign:hover,
+#campaign:focus-visible {
+  border-color: #fff1be;
+  box-shadow: 0 7px 30px #d99c4230;
+}
+#routeTag,
+#campaignAction,
+#arcadeBar,
+#routeProgress {
+  display: flex;
+  align-items: center;
+}
+#routeTag {
+  color: var(--gold);
+  font-size: 1.02em;
+  letter-spacing: 0.17em;
+  gap: 0.5em;
+}
+#routeTag small {
+  margin-left: 0.6em;
+  font: inherit;
+  font-size: 0.67em;
+  letter-spacing: 0.12em;
+  color: #ffedcb;
+  padding: 0.23em 0.58em;
+  border: 1px solid #ddbe737a;
+  background: #251a12a6;
+}
+#campaign strong {
+  font:
+    1.48em/1.1 Title,
+    serif;
+  letter-spacing: 0;
+  text-transform: none;
+  text-shadow: 0 2px 8px #000;
+  margin: 0.47em 0 0.3em;
+  max-width: 9.3em;
+  text-wrap: balance;
+}
+#campaignNext {
+  text-transform: none;
+  font-size: 0.93em;
+  letter-spacing: 0.04em;
+  color: #fff5e2;
+  text-shadow: 0 1px 3px #000;
+}
+#routeProgress {
+  gap: 0.3em;
+  margin: 1em 0 1.25em;
+  width: 59%;
+}
+#routeProgress i {
+  height: 3px;
+  background: #fff5da4a;
+  flex: 1;
+}
+#routeProgress i.complete {
+  background: #a5f5d1;
+  box-shadow: 0 0 4px #68e9ba70;
+}
+#campaignAction {
+  background: linear-gradient(110deg, #a43924, #81261e 55%, #671b15);
+  margin: 0 -1.3em;
+  padding: 0.88em 1.3em;
+  gap: 0.73em;
+  letter-spacing: 0.14em;
+  border-top: 1px solid #e37356b0;
+}
+#campaignAction b {
+  font: inherit;
+}
+#campaignAction .enter,
+#arcadeLink svg,
+#squadLink svg:last-child {
+  margin-left: auto;
+}
+#squadLink {
+  min-height: 2.55em;
+  color: var(--cream);
+  padding: 0 0.25em;
+  font-size: 0.91em;
+}
+#squadLink span,
+#arcadeLink small {
+  color: #e6dcca;
+  font-size: 0.87em;
+  letter-spacing: 0.06em;
+  margin-left: 0.48em;
+}
+#arcadeLink {
+  padding: 1.02em 1.25em;
+  gap: 0.7em;
+  background: #111921ca;
+  border-block: 1px solid #ffe6b141;
+}
+#arcadeLink span {
+  letter-spacing: 0.17em;
+}
+#arcadeLink:hover,
+#squadLink:hover {
+  color: var(--gold);
+  background-color: #28303aba;
+}
+#arcadeBar {
+  justify-content: space-between;
+  padding-bottom: 0.54em;
+  border-bottom: 1px solid #d7bd8d63;
+}
+#arcadeBar span {
+  color: var(--gold);
+  letter-spacing: 0.23em;
+  text-transform: uppercase;
+  font-size: 0.92em;
+}
+#arcadeBar button {
+  min-height: 2.12em;
+  min-width: 5.9em;
+  justify-content: start;
+  font-size: 0.85em;
+}
+#arcadeBar #arcadeScout {
+  justify-content: end;
+  color: var(--gold);
+}
+#arcadeBar:has(#arcadeScout[hidden])::after {
+  content: "";
+  width: 5em;
+}
+#choose .modeGroup {
+  margin: 0.53em 0 clamp(10px, 2vh, 26px);
+}
+#menu #description {
+  margin-block: 1em;
+}
+#menu:not(.landing) .crest {
+  max-width: 21%;
+}
+@media (orientation: landscape) and (max-height: 700px) {
+  #menu,
+  #menu:has(#terrain:not([hidden])) {
+    gap: 1.5vh;
+  }
+  #menu.landing {
+    gap: 3vh;
+  }
+  #menu:not(.landing) .crest {
+    display: none;
+  }
+  #menu #description {
+    margin-block: 0.65em;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px), (orientation: portrait) and (max-height: 675px) {
+  #menu,
+  #menu:has(#terrain:not([hidden])) {
+    gap: 1.18vh;
+  }
+  #choose .modeGroup {
+    margin: 0.16em 0 0.86em;
+  }
+  #arcadeBar {
+    padding-bottom: 0.21em;
+  }
+  #campaign strong {
+    font-size: 1.34em;
+  }
+}
+@media (orientation: landscape) and (max-height: 435px) {
+  #menu.landing {
+    gap: 2vh;
+  }
+  #campaign {
+    padding: 0.71em 1em 0;
+  }
+  #campaign strong {
+    margin: 0.28em 0;
+    font-size: 1.27em;
+    max-width: 100%;
+  }
+  #campaignAction {
+    margin: 0 -1em;
+    padding: 0.62em 1em;
+  }
+  #routeProgress {
+    margin: 0.64em 0 0.72em;
+  }
+  #routes {
+    gap: 0.24em;
+  }
+  #arcadeLink {
+    padding: 0.65em 1em;
+  }
+  #menu #faces {
+    margin-block: 0.4em 0.86em;
+  }
+  #menu #menuFoot {
+    margin-top: 0.66em;
+  }
+  #menu #description {
+    display: none;
+  }
+}
+#chronicle {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  background: #0c1116;
+  font-size: clamp(16px, min(1.42vw, 2.42vh), 26px);
+  isolation: isolate;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+body[data-screen="campaign"] {
+  touch-action: pan-y;
+}
+#chapterArt,
+#chronicle::before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 76% 33%;
+  z-index: -2;
+}
+#chronicle::before {
+  content: "";
+  z-index: -1;
+  background:
+    linear-gradient(to top, #090f14f5, transparent 26%, transparent 80%, #09101688),
+    linear-gradient(90deg, #070c13f7, #070d14de 25%, #090e15b0 40%, transparent 65%);
+}
+#paper {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(4vh, env(safe-area-inset-top)) max(5.8vw, env(safe-area-inset-right))
+    max(5vh, env(safe-area-inset-bottom)) max(5.8vw, env(safe-area-inset-left));
+  gap: 3vh;
+}
+#dispatchBar,
+#orders,
+#task,
+#chapters,
+#chapters button,
+#radio {
+  display: flex;
+  align-items: center;
+}
+#dispatchBar {
+  gap: 1.4em;
+}
+#dispatchBar button {
+  min-height: 2.35em;
+  font-size: 0.87em;
+  letter-spacing: 0.15em;
+  border: 1px solid #e6ca915e;
+  background: #0b10177d;
+  padding: 0.4em 0.92em;
+}
+#dispatchBar span {
+  font:
+    0.94em Title,
+    serif;
+  color: var(--gold);
+  letter-spacing: 0.08em;
+  text-shadow: 0 2px 4px #000;
+}
+#brief {
+  width: min(45vw, 30em);
+  max-width: 100%;
+  text-shadow: 0 1px 6px #05050599;
+}
+#missionArea,
+#saveStatus,
+#chapters small,
+#radio strong,
+#missionGoal {
+  text-transform: uppercase;
+  color: var(--gold);
+  letter-spacing: 0.18em;
+  font-size: 0.84em;
+}
+#missionArea::before {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  background: #ffa579;
+  margin: 0 0.8em 0.12em 0.13em;
+  transform: rotate(45deg);
+  box-shadow: 0 0 12px #ff8b3d;
+}
+#missionTitle {
+  font-size: clamp(36px, min(4.55vw, 7.8vh), 90px);
+  line-height: 1;
+  text-transform: none;
+  letter-spacing: -0.035em;
+  margin: 0.24em 0 0.28em;
+  text-wrap: balance;
+}
+#dispatch,
+#reward {
+  font:
+    400 max(14px, 0.91em)/1.55 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  color: #f2eee5;
+  margin: 0;
+  max-width: 32em;
+  text-wrap: pretty;
+}
+#task {
+  margin: 1.22em 0 1.5em;
+  align-items: flex-start;
+  padding: 1em 1em 1em 0.83em;
+  gap: 0.86em;
+  border-left: 2px solid var(--gold);
+  background: linear-gradient(90deg, #13191fe6, #13181e88 80%, transparent);
+}
+#task svg {
+  flex: 0 0 1.45em;
+  width: 1.45em;
+  height: 1.45em;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  fill: none;
+  color: var(--gold);
+}
+#order {
+  font-weight: 400;
+  font-size: 1.16em;
+  letter-spacing: 0.02em;
+  color: var(--gold);
+}
+#reward {
+  display: block;
+  margin-top: 0.25em;
+  font-size: max(13px, 0.82em);
+}
+#orders {
+  gap: 0.8em;
+  max-width: 24em;
+}
+#deployStory {
+  width: auto;
+  padding-inline: 1.38em;
+  min-height: 2.85em;
+  font-size: 0.97em;
+}
+#retryStory {
+  height: 2.85em;
+  flex: 1;
+  border: 1px solid #fff7df70;
+  background: #0a1016aa;
+}
+.likeness {
+  width: 2.25em;
+  flex: none;
+  align-self: stretch;
+  background-repeat: no-repeat;
+  background-size: auto 183%;
+}
+.likeness[data-scout="Mikasa"] {
+  background-image: var(--Mikasa);
+  background-position: 72% 27%;
+}
+.likeness[data-scout="Levi"] {
+  background-image: var(--Levi);
+  background-position: 74% 7%;
+}
+.likeness[data-scout="Hange"] {
+  background-image: var(--Hange);
+  background-position: 83% 8%;
+}
+.likeness[data-scout="Armin"] {
+  background-image: var(--Armin);
+  background-position: 76% 8%;
+}
+#saveStatus {
+  margin-top: 0.98em;
+  font-size: 0.75em;
+  letter-spacing: 0.1em;
+  color: #eee1cc;
+}
+#chapters {
+  width: min(100%, 51em);
+  border-top: 1px solid #edd19973;
+  justify-content: space-between;
+}
+#chapters button {
+  position: relative;
+  justify-content: flex-start;
+  flex: 1;
+  padding: 1em 0.5em 0.34em;
+  font-size: 0.92em;
+  text-align: left;
+  gap: 1.05em;
+  letter-spacing: 0.09em;
+  text-shadow: 0 2px 5px #000;
+}
+#chapters button[aria-pressed="true"]::before {
+  content: "";
+  height: 2px;
+  position: absolute;
+  top: -1px;
+  left: 0;
+  right: 8%;
+  background: var(--gold);
+  box-shadow: 0 0 10px #ebb26780;
+}
+#chapters button:disabled {
+  opacity: 0.68;
+  cursor: default;
+  filter: none;
+}
+#chapters button[aria-pressed="true"] {
+  color: var(--gold);
+}
+#chapters b {
+  font:
+    1.45em Title,
+    serif;
+  letter-spacing: 0;
+}
+#chapters small {
+  display: block;
+  margin-top: 0.25em;
+  font-size: 0.79em;
+  color: #e8e4de;
+  letter-spacing: 0.135em;
+}
+#chapters button:disabled small {
+  color: #c3c2c0;
+}
+@media (orientation: portrait) {
+  #chapterArt {
+    height: max(41%, 100% - 480px);
+    object-position: 78% 28%;
+  }
+  #chronicle::before {
+    background: linear-gradient(to top, #090f14 min(65%, 570px), transparent min(83%, 760px), #03060a91 100%);
+  }
+  #paper {
+    padding: max(2.5vh, env(safe-area-inset-top)) 5vw max(2.5vh, env(safe-area-inset-bottom));
+    gap: 2vh;
+  }
+  #dispatchBar {
+    justify-content: space-between;
+    gap: 0.5em;
+  }
+  #dispatchBar span {
+    font-size: clamp(12px, 3.6vw, 20px);
+    letter-spacing: 0;
+  }
+  #dispatchBar button {
+    padding: 0.4em 0.64em;
+    font-size: 0.79em;
+  }
+  #brief {
+    margin-top: auto;
+    width: 100%;
+  }
+  #missionTitle {
+    font-size: clamp(26px, 7.28vw, 56px);
+  }
+  #task {
+    margin: 1em 0;
+    padding: 0.75em 0.7em;
+    gap: 0.57em;
+  }
+  #orders {
+    max-width: 100%;
+  }
+  #deployStory {
+    flex: auto;
+    padding-inline: 0.76em;
+    font-size: 0.92em;
+    letter-spacing: 0.12em;
+  }
+  #retryStory {
+    padding-inline: 0.76em;
+  }
+  #chapters button {
+    text-align: center;
+    flex-direction: column;
+    align-self: stretch;
+    gap: 0.23em;
+    font-size: 0.78em;
+    letter-spacing: 0.05em;
+    padding: 0.65em 0 0;
+  }
+  #chapters button[aria-pressed="true"]::before {
+    right: 0;
+  }
+  #chapters small {
+    letter-spacing: 0.065em;
+    font-size: max(11px, 0.87em);
+  }
+  #chapters b {
+    font-size: 1.1em;
+  }
+}
+@media (orientation: portrait) and (max-height: 730px) {
+  #chronicle {
+    font-size: 14px;
+  }
+  #dispatch,
+  #reward {
+    font-size: 13px;
+    line-height: 1.37;
+  }
+  #task {
+    margin: 0.68em 0;
+    padding: 0.48em;
+  }
+  #saveStatus {
+    margin-top: 0.64em;
+  }
+  #paper {
+    gap: 1.5vh;
+  }
+  #brief {
+    background: linear-gradient(transparent, #090f14bb 20%, #090f14e8);
+  }
+}
+@media (orientation: landscape) and (max-height: 650px) {
+  #chronicle {
+    font-size: clamp(13px, 2.55vh, 16px);
+  }
+  #paper {
+    padding: 3vh 4vw;
+    gap: 1.75vh;
+  }
+  #brief {
+    width: min(58vw, 34em);
+  }
+  #missionTitle {
+    font-size: min(4.48vw, 7.5vh);
+  }
+  #dispatch,
+  #reward {
+    font-size: max(12px, 0.9em);
+    line-height: 1.38;
+    max-width: 100%;
+  }
+  #task {
+    margin: 0.69em 0;
+    padding: 0.56em;
+  }
+  #saveStatus {
+    margin-top: 0.61em;
+  }
+  #chapters button {
+    padding: 0.55em 0 0;
+    gap: 0.56em;
+  }
+  #chronicle::before {
+    background:
+      linear-gradient(0deg, #080e14de, transparent 25%),
+      linear-gradient(90deg, #080e14f7, #080e14d6 45%, transparent 80%);
+  }
+}
+@media (orientation: landscape) and (max-height: 415px) {
+  #paper {
+    padding: 2.6vh 3.1vw;
+    gap: 1.3vh;
+  }
+  #brief {
+    width: 62vw;
+  }
+  #dispatchBar span {
+    font-size: 0.91em;
+  }
+  #missionTitle {
+    margin: 0.2em 0;
+  }
+  #missionArea {
+    position: absolute;
+    top: 4.6vh;
+    right: 4vw;
+    margin: 0;
+    letter-spacing: 0.08em;
+  }
+  #task {
+    padding: 0.37em 0.55em;
+    margin: 0.5em 0;
+  }
+  #order {
+    font-size: 1.02em;
+  }
+  #reward {
+    margin-top: 0.12em;
+  }
+  #saveStatus {
+    margin-top: 0.48em;
+  }
+  #chapters small {
+    font-size: 10px;
+    letter-spacing: 0.06em;
+  }
+  #deployStory,
+  #retryStory {
+    min-height: 2.45em;
+    height: 2.45em;
+  }
+}
+
+#radio {
+  position: absolute;
+  top: var(--pad);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.27em 0.9em 0.27em 0.27em;
+  width: max-content;
+  max-width: min(37vw, 26em);
+  gap: 0.78em;
+  color: #fff7e6;
+  background: linear-gradient(90deg, #0c1116f7, #0c1116d9 84%, #0c111698);
+  border-left: 2px solid var(--gold);
+  box-shadow: 0 2px 10px #1117;
+  font-size: clamp(15px, 1.3vw, 23px);
+}
+#radio strong {
+  display: block;
+  font-size: 0.76em;
+}
+#radio .likeness {
+  align-self: center;
+  height: 2.95em;
+  min-height: 2.95em;
+  width: 2.95em;
+}
+#radio span {
+  letter-spacing: 0.02em;
+}
+#missionGoal {
+  font-size: 0.83em;
+  letter-spacing: 0.075em;
+  margin-top: 0.52em;
+  color: #a5ffdd;
+}
+#missionGoal.urgent {
+  color: #ffb588;
+}
+@media (orientation: landscape) and (max-width: 865px) {
+  #radio {
+    font-size: 13px;
+    max-width: 35vw;
+    gap: 0.52em;
+    padding-right: 0.45em;
+  }
+  #radio .likeness {
+    width: 2.42em;
+    height: 2.42em;
+    min-height: 2.42em;
+  }
+  #missionGoal {
+    margin-top: 0.22em;
+    font-size: 0.76em;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #chronicle:not([hidden], .still) #chapterArt {
+    animation: ward-light 0.42s ease-out;
+  }
+  #chronicle:not([hidden], .still) #brief {
+    animation: report-in 0.31s ease-out;
+  }
+  #radio:not([hidden]) {
+    animation: ward-light 0.14s ease-out;
+  }
+}
+@keyframes ward-light {
+  from {
+    opacity: 0.32;
+  }
+}
+@keyframes report-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+}
+#convoy {
+  color: var(--gold);
+  background: linear-gradient(90deg, #101722d9, #1e262998);
+  border-left: 2px solid var(--gold);
+  padding: 0.43em;
+  display: flex;
+  gap: 0.78em;
+  text-align: left;
+  margin: 0;
+}
+#convoy i {
+  width: 2.7em;
+}
+#convoy strong {
+  font-size: 1.03em;
+  font-weight: 400;
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
+}
+#convoy span {
+  display: block;
+  margin-top: 0.15em;
+  color: #fff3d9;
+  font-size: 0.92em;
+}
+#crossingMarks {
+  display: flex;
+  width: 100%;
+  gap: 0.22em;
+  margin-top: 0.28em;
+}
+#crossingMarks i {
+  flex: 1;
+  background: linear-gradient(90deg, #9ff4d0 var(--crossed), #292c30cc 0);
+  height: 3px;
+  box-shadow: 0 1px 4px #0007;
+}
+@media (orientation: landscape) and (max-height: 490px) {
+  #convoy {
+    display: block;
+    padding: 0;
+    text-align: center;
+    border: 0;
+    background: none;
+  }
+  #convoy i,
+  #convoy span {
+    display: none;
+  }
+  .window:has(#convoy:not([hidden])) {
+    gap: 0.37em;
+  }
+}
+@media (orientation: landscape) and (min-aspect-ratio: 2/1) {
+  #menu {
+    font-size: clamp(12px, 2.45vh, 23px);
+  }
+  #menu #identity .crest {
+    display: none;
+  }
+  #menu #description {
+    font-size: clamp(12px, 1.83vh, 18px);
+  }
+}
+/* Keep the radio clear of the reticle, touch inputs and radar. The top
+   band stays fixed when a subtitle expires, so targets never jump. */
+@media (orientation: portrait) {
+  #hud.story {
+    --radio-type: clamp(13px, 2.8vw, 18px);
+    --radio-room: calc(3.45 * var(--radio-type) + max(4px, env(safe-area-inset-top)));
+  }
+  #radio {
+    top: max(4px, env(safe-area-inset-top));
+    font-size: var(--radio-type);
+    gap: 0.54em;
+    padding-block: 0.15em;
+    padding-right: 0.55em;
+    max-width: 94vw;
+    min-height: 37px;
+  }
+  #radio .likeness {
+    height: 2.38em;
+    min-height: 2.38em;
+    width: 2.38em;
+  }
+  #radio strong {
+    display: inline;
+    font-size: 0.88em;
+    margin-right: 0.58em;
+  }
+  body.touch:not(.duel) #hud.story #scope {
+    padding-top: var(--radio-room);
+  }
+  body:not(.touch) #hud.story .leftTop,
+  #hud.story .rightTop {
+    top: var(--radio-room);
+  }
+  #hud.story #radar {
+    top: calc(var(--radio-room) + max(3.32em, var(--control) + 0.65em));
+  }
+}
+@media (orientation: portrait) and (max-width: 400px) {
+  #hud.story #tally {
+    margin-right: 0.06em;
+  }
+  #hud.story #score {
+    font-size: 1.16em;
+    letter-spacing: 0.035em;
+  }
+  #hud.story #chain {
+    font-size: 0.65em;
+    letter-spacing: 0.095em;
+  }
+  #hud.story .leftTop {
+    max-width: 54vw;
+  }
+  #hud.story #missionGoal {
+    letter-spacing: 0.035em;
+  }
+}
+@media (orientation: landscape) and (max-width: 760px) {
+  #radio {
+    max-width: 33vw;
+    left: 55%;
+    font-size: 12px;
+  }
+  #hud.story #radar {
+    margin-top: 0.65em;
+  }
+  #hud.story #tally {
+    font-size: 0.92em;
+  }
+  #hud.story .leftTop {
+    max-width: 33vw;
+  }
+  #hud.story #targetDistance {
+    white-space: nowrap;
+    font-size: 0.76em;
+  }
+  #hud.story #targetName {
+    font-size: 1em;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #hud.story #radar {
+    margin-top: 0.64em;
+  }
+}
+
+#hud.story #bellStatus span {
+  position: relative;
+}
+#hud.story #bellStatus span::after {
+  content: "";
+  position: absolute;
+  inset-block: -0.18em;
+  left: var(--wagon-limit);
+  width: 2px;
+  background: #afffdd;
+  box-shadow: 0 0 0 1px #0a2720bb;
+}
+#hud.story #defense:has(+ .urgent) #bellStatus span::after {
+  background: #ffae78;
+}
+
+#dispatchBar button:is(#storyScout, #reportLog) {
+  margin-left: auto;
+  color: var(--gold);
+}
+#dispatchBar button:hover,
+#retryStory:hover,
+#closeLog:hover,
+#rosterTools button:hover {
+  background: #222e37ad;
+  border-color: var(--gold);
+}
+#storyScout b {
+  font-weight: 400;
+}
+#chapters b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#chapters b svg {
+  width: 1em;
+  height: 1em;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  fill: none;
+}
+#chapters .done b,
+#chapters .done small {
+  color: #a9f9d3;
+}
+#chapters button {
+  background: linear-gradient(#070f1580, transparent);
+}
+#chapters button:not(:disabled):hover {
+  background: #d4ad6322;
+}
+#recruit {
+  display: flex;
+  gap: 0.7em;
+  margin-top: 1em;
+  min-height: 2.7em;
+  background: #17251adb;
+  color: #b9ffde;
+  padding: 0.18em 0.71em 0.18em 0.18em;
+  font-size: 0.86em;
+  border: 1px solid #6dd1a15c;
+}
+#recruit:hover {
+  border-color: #a2f0ce;
+}
+#recruit i {
+  width: 2.68em;
+}
+#deployStory,
+#retryStory {
+  white-space: nowrap;
+}
+#hud.story #toast.intercept {
+  top: 64%;
+  padding: 0.36em 0.9em 0.18em;
+  background: linear-gradient(90deg, transparent, #0b141eea 14% 86%, transparent);
+}
+body.touch #hud.story #toast.intercept {
+  display: none;
+}
+#radio {
+  max-width: min(40vw, 27em);
+  font-size: clamp(16px, 1.45vw, 23px);
+  line-height: 1.23;
+  background: linear-gradient(90deg, #070b10fa, #0c1017ed);
+  z-index: 2;
+}
+#radio strong {
+  font-size: 0.76em;
+  letter-spacing: 0.13em;
+}
+#radio span {
+  font:
+    500 0.87em/1.28 -apple-system,
+    system-ui,
+    sans-serif;
+  letter-spacing: 0;
+}
+#radio i:is([data-scout="Tip"], [data-scout="Bell"]) {
+  display: none;
+}
+#radio:has(i:is([data-scout="Tip"], [data-scout="Bell"])) {
+  padding-inline: 0.8em;
+}
+#skills button.signature {
+  border-color: #ffd88d;
+}
+#skills button.signature kbd {
+  background: #ffdd94;
+}
+#dialogue {
+  width: min(92vw, 36em);
+  padding: 1.15em 1.32em;
+  background: #0d141cef;
+  color: var(--cream);
+  border: 1px solid #e4c28b8a;
+  font-size: clamp(16px, 1.5vw, 22px);
+  box-shadow: 0 0 6em #0008;
+}
+#dialogue::backdrop {
+  background: #03070bc7;
+}
+#dialogue header,
+#rosterTools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#dialogue h2 {
+  font-size: 1.38em;
+  text-transform: none;
+}
+#logNote {
+  font:
+    400 max(13px, 0.86em)/1.4 system-ui,
+    sans-serif;
+  color: #ead2a8;
+  margin: 0.7em 0 0;
+}
+#transcript {
+  max-height: 60vh;
+  overflow: auto;
+  margin: 0.65em 0 0;
+  list-style: none;
+  padding: 0;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+#transcript li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.32em 1em;
+  padding: 0.9em 0.38em;
+  border-top: 1px solid #ffcf773a;
+}
+#transcript strong,
+#scoutTechnique strong {
+  font-weight: 400;
+  color: var(--gold);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+#transcript span {
+  font:
+    400 0.91em/1.44 system-ui,
+    sans-serif;
+}
+#transcript button {
+  grid-column: 2;
+  grid-row: 1/3;
+  width: 2.5em;
+  color: var(--gold);
+  background: #fff2d509;
+}
+#closeLog,
+#rosterTools button {
+  font-size: 0.86em;
+  padding: 0.7em 0.95em;
+  background: #080e15bd;
+  border: 1px solid #f5dba163;
+}
+#squad {
+  position: fixed;
+  inset: 0;
+  background:
+    linear-gradient(90deg, #060c12fc 0%, #060c12eb 26%, #091019a1 43%, transparent 63%),
+    linear-gradient(#030a1270, transparent 24%, transparent 73%, #030a126e);
+  font-size: clamp(15px, min(1.42vw, 2.33vh), 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#rosterTools {
+  position: absolute;
+  top: max(3vh, env(safe-area-inset-top));
+  left: 5vw;
+  right: 5vw;
+}
+#spinScout {
+  position: absolute;
+  inset: 0 0 0 47%;
+  touch-action: none;
+  cursor: grab;
+}
+#spinScout:active {
+  cursor: grabbing;
+}
+#rosterPanel {
+  position: relative;
+  width: min(43vw, 30em);
+  margin-left: var(--left);
+  min-height: 100%;
+  padding-block: 12vh 5vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  pointer-events: none;
+}
+#rosterPanel button {
+  pointer-events: auto;
+}
+#rosterTitle {
+  font-size: 0.86em;
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+}
+#pilotName {
+  font-size: clamp(26px, 3.24vw, 74px);
+  text-transform: none;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  margin-top: 0.25em;
+}
+#candidates {
+  margin: 1.4em 0 1.6em;
+  display: flex;
+  gap: 0.33em;
+}
+#candidates button {
+  flex: 1;
+  letter-spacing: 0.08em;
+  background: #101820cf;
+  border-block: 1px solid #d5b8844f;
+  gap: 0.34em;
+  flex-direction: column;
+  padding: 0.83em 0.25em;
+}
+#candidates i {
+  display: none;
+}
+@media (orientation: landscape) and (min-height: 620px), (orientation: portrait) and (min-height: 760px) {
+  #candidates button {
+    padding: 0 0 0.65em;
+    overflow: hidden;
+  }
+  #candidates i {
+    display: block;
+    width: 100%;
+    height: min(3.24em, 6.42vh);
+    margin-bottom: 0.15em;
+    background-size: auto 245%;
+    box-shadow: inset 0 -0.38em 1em #080b1140;
+  }
+  #candidates i[data-scout="Mikasa"] {
+    background-size: max(398%, 22em) auto;
+    background-position: 74.4% 28%;
+  }
+  #candidates button:not([aria-pressed="true"]) i {
+    filter: saturate(0.62) brightness(0.77);
+  }
+  #candidates button:hover i {
+    filter: none;
+  }
+  #candidates {
+    margin: 1em 0 1.18em;
+  }
+}
+#candidates button[aria-pressed="true"] {
+  background: linear-gradient(#81442b9f, #381d18d6);
+  color: var(--gold);
+  border-color: var(--gold);
+}
+#candidates small {
+  font-size: max(10px, 0.74em);
+  color: #dfdbcc;
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+#pilotStats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.42em;
+  font-size: 1em;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+#pilotStats b {
+  float: right;
+  font-size: 1.1em;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: var(--gold);
+}
+#pilotStats span {
+  display: block;
+  margin-top: 0.54em;
+  background: #52616682;
+}
+#pilotStats i {
+  height: 0.25em;
+  background: #f4cc91;
+  display: block;
+}
+#scoutTechnique {
+  margin: 2em 0 1.65em;
+  padding-left: 1em;
+  border-left: 2px solid var(--gold);
+  max-width: 28em;
+}
+#scoutTechnique strong {
+  font-size: 1.18em;
+}
+#scoutTechnique p {
+  margin: 0.39em 0 0;
+  font:
+    400 max(13px, 0.91em)/1.5 -apple-system,
+    system-ui,
+    sans-serif;
+  min-height: 3em;
+}
+#equip {
+  transition: filter 0.15s;
+  width: 100%;
+  padding-inline: 0.7em;
+}
+#equip:disabled {
+  background: #161d24e0;
+  color: #ecdabb;
+  cursor: default;
+  border: 1px solid #c7aa7066;
+  filter: none;
+}
+#pilotStatus {
+  margin-top: 0.8em;
+  text-align: center;
+  letter-spacing: 0.052em;
+  color: #ecdfc7;
+}
+@media (orientation: portrait) {
+  #dispatchBar span {
+    display: none;
+  }
+  #chapterArt.finale {
+    object-position: 87% 33%;
+  }
+  #radio {
+    max-width: 94vw;
+    font-size: clamp(15px, 3.1vw, 20px);
+    min-height: 2.6em;
+  }
+  #radio span {
+    font-size: 0.85em;
+  }
+  #hud.story {
+    --radio-room: calc(3.62 * var(--radio-type) + max(4px, env(safe-area-inset-top)));
+  }
+  #squad {
+    background: linear-gradient(transparent 20%, #0b12183d 31%, #070d14ed 51%, #070d14 88%);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  #rosterPanel {
+    width: min(90vw, 34em);
+    margin: 0 auto;
+    min-height: 0;
+    padding: 0 0 max(3vh, env(safe-area-inset-bottom));
+    font-size: clamp(14px, 2vh, 21px);
+  }
+  #spinScout {
+    inset: 0 0 51%;
+  }
+  #rosterTitle {
+    font-size: 0.79em;
+  }
+  #pilotName {
+    font-size: clamp(23px, 7vw, 51px);
+  }
+  #candidates {
+    margin: 0.85em 0 1em;
+  }
+  #scoutTechnique {
+    margin: 1.15em 0;
+  }
+  #scoutTechnique p {
+    font-size: max(13px, 0.88em);
+    line-height: 1.42;
+    min-height: 4.26em;
+  }
+  #equip {
+    min-height: 2.85em;
+  }
+  #pilotStatus {
+    font-size: 0.88em;
+  }
+  #chapters button {
+    padding-inline: 0.2em;
+  }
+}
+@media (orientation: landscape) and (max-height: 530px) {
+  #rosterPanel {
+    padding: 14vh 0 2vh;
+    font-size: clamp(12px, 3vh, 16px);
+    width: 47vw;
+  }
+  #rosterTools button {
+    padding: 0.48em 0.91em;
+  }
+  #pilotName {
+    font-size: 2em;
+    margin: 0;
+  }
+  #rosterTitle {
+    display: none;
+  }
+  #candidates {
+    margin: 0.56em 0 0.82em;
+  }
+  #candidates button {
+    padding: 0.47em 0.19em;
+  }
+  #scoutTechnique {
+    margin: 0.95em 0;
+  }
+  #scoutTechnique p {
+    font-size: 12px;
+    line-height: 1.27;
+    margin: 0.24em 0 0;
+    min-height: 2.54em;
+  }
+  #pilotStatus {
+    margin-top: 0.5em;
+  }
+  #equip {
+    min-height: 2.64em;
+  }
+  #dispatchBar span {
+    display: none;
+  }
+  #dispatchBar button:is(#storyScout, #reportLog) {
+    margin-left: 0;
+  }
+  #recruit {
+    min-height: 2.15em;
+    margin-top: 0.55em;
+  }
+  #radio {
+    font-size: 13.5px;
+    max-width: 34vw;
+    left: 53%;
+  }
+  #missionArea {
+    background: #070d14c9;
+    padding: 0.32em 0.54em;
+    top: 3.1vh;
+  }
+}
+@media (orientation: landscape) and (max-width: 640px) {
+  body.racing.touch #hud.story #scope {
+    width: 31vw;
+  }
+  body.racing #hud.story #radio {
+    left: 55%;
+  }
+}
+@media (max-width: 360px) {
+  #deployStory,
+  #retryStory {
+    letter-spacing: 0.07em;
+    font-size: 0.86em;
+  }
+  #candidates button {
+    letter-spacing: 0.03em;
+  }
+  #chapters small {
+    letter-spacing: 0.03em;
+  }
+}
+
+/* A short duel lives inside the flight report. The two clocks stay separate. */
+#raceTimes {
+  display: block;
+  margin: 0.28em 0;
+  color: #f9efdb;
+  font-size: 0.94em;
+  letter-spacing: 0.045em;
+  font-variant-numeric: tabular-nums;
+}
+#task.photoFinish {
+  border-color: #99e4c2;
+}
+#task.photoFinish #order {
+  color: #abf2cb;
+}
+#rematchStory {
+  height: 2.85em;
+  padding-inline: 0.9em;
+  border: 1px solid #e9c4809c;
+  color: #ffe2aa;
+  background: #17190ee0;
+  white-space: nowrap;
+}
+#rematchStory:hover {
+  background: #342915;
+}
+#orders:has(#rematchStory:not([hidden])) {
+  max-width: 100%;
+  gap: 0.45em;
+  flex-wrap: wrap;
+}
+#orders:has(#rematchStory:not([hidden])) button {
+  padding-inline: 0.83em;
+  letter-spacing: 0.06em;
+}
+#orders:has(#rematchStory:not([hidden])) #deployStory {
+  flex: 1;
+  min-width: max-content;
+}
+#orders:has(#rematchStory:not([hidden])) #retryStory {
+  flex: 0 1 auto;
+}
+@media (orientation: portrait), (max-height: 525px) {
+  #orders:has(#rematchStory:not([hidden])) button {
+    font-size: clamp(12px, 3.4vw, 15px);
+    padding-inline: 0.58em;
+    letter-spacing: 0.035em;
+    min-height: 40px;
+  }
+  #raceTimes {
+    font-size: max(12px, 0.87em);
+  }
+}
+@media (orientation: portrait) and (max-width: 365px) {
+  #orders:has(#rematchStory:not([hidden])) #deployStory {
+    flex-basis: 100%;
+  }
+  #orders:has(#rematchStory:not([hidden])) button {
+    flex-grow: 1 !important;
+  }
+}
+
+#lastWagon {
+  width: 100%;
+  border-bottom: 1px solid #ead69988;
+  color: #ffdf92;
+  overflow: hidden;
+}
+#lastWagon svg {
+  display: block;
+  animation: crossBridge 1.7s ease-out both;
+}
+@keyframes crossBridge {
+  from {
+    margin-left: 0;
+  }
+  to {
+    margin-left: calc(100% - 40px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #lastWagon svg {
+    animation: none;
+    margin-left: auto;
+  }
+}

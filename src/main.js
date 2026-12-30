@@ -4,6 +4,13 @@ import { viewport } from "./render/engine.js";
 import { controller } from "./ui/input.mjs";
 import { menuNavigation } from "./ui/padmenu.js";
 import { leaderboard } from "./ui/leaderboard.js";
+import { squadView } from "./ui/squad.js";
+import { defaultScout, recordSuffix } from "./game/scouts.mjs";
+import { chronicle } from "./ui/chronicle.js";
+import { missionGuide, convoyReport } from "./ui/reports.js";
+import { chapters, missionOptions } from "./game/campaign.mjs";
+import { prepareCalls } from "./audio/dispatch.js";
+import { fieldSignals } from "./ui/signals.js";
 import { HUD } from "./ui/hud.js";
 import { sightline } from "./ui/sightline.mjs";
 import { pickBody } from "./ui/body-aim.mjs";
@@ -31,6 +38,8 @@ const legCombo = location.hash === "#leg-combo";
 const guardBreak = location.hash === "#guard-break";
 const diveStart = location.hash === "#dive";
 const practice = location.hash === "#air-drills" ? "air" : location.hash === "#blade-drills" ? "blade" : "";
+let arcade = !!(practice || legCombo || guardBreak || diveStart || location.hash === "#arcade");
+let ranked = false;
 const mode = {
   start: guardBreak ? 3 : diveStart ? 1 : 0,
   rival: guardBreak ? 0 : 3,
@@ -95,15 +104,72 @@ const scores = leaderboard({
   sound,
   reduced: () => prefs.reduced,
   play(selection) {
+    arcade = ranked = true;
     mode.practice = "";
     Object.assign(mode, selection);
     displayMenu();
     begin();
   },
 });
+const signals = fieldSignals(sound, () => muted);
+const device = () => ({
+  touch,
+  pad: inputs.usingPad(),
+  reduced: prefs.reduced,
+  assist: prefs.grappleAssist,
+});
+const story = chronicle({
+  read: saved,
+  write: save,
+  device,
+  hasLog: signals.hasLog,
+  squad(index, scout) {
+    openSquad(index, scout);
+  },
+  interact: interaction,
+  open() {
+    if (!muted) prepareCalls();
+    run = null;
+    body.classList.remove("duel", "defending", "shifting", "racing");
+    change("campaign");
+  },
+  launch(next, scout) {
+    playRun(Run.play({ ...missionOptions(next), scout, intro: !prefs.reduced }));
+  },
+  home() {
+    menuPage(false);
+  },
+  arcade() {
+    menuPage(true);
+  },
+});
+let fromStory = false;
+const squad = squadView({
+  story,
+  interact: interaction,
+  change,
+  device,
+  returnTo() {
+    if (!fromStory) return home();
+    change("campaign");
+    story.paint();
+    $("deployStory").focus({ preventScroll: true });
+  },
+});
+function openSquad(index, scout) {
+  fromStory = state === "campaign";
+  squad.open(index, scout);
+}
+function menuPage(inArcade) {
+  arcade = inArcade;
+  home();
+}
+function activePilot() {
+  return ranked || mode.practice || mode.mode === "clash" ? defaultScout : story.pilot();
+}
 const getMode = () => mode.mode === "clash";
 const inGlade = () => mode.mode === "hunt" && mode.forest;
-const recordKey = () => "elderwood.1." + (mode.night ? "night" : "day");
+const recordKey = () => "elderwood.1." + (mode.night ? "night" : "day") + recordSuffix(activePilot());
 const bestTrial = () => recordFor(saved(recordKey(), null));
 const ghostKey = () => recordKey() + ".ghost";
 function savedFlight(best) {
@@ -129,12 +195,15 @@ function on(id, f) {
   });
 }
 function change(next) {
+  if (run?.story || state === "campaign" || next === "campaign") sound("call", null);
   scores.close();
   state = next;
   body.dataset.screen = next;
   const menu = next === "menu",
     play = next === "play";
   show("menu", menu);
+  show("chronicle", next === "campaign");
+  show("squad", next === "squad");
   show("toolbar", menu);
   show("panel", next === "panel");
   show("gallery", next === "gallery");
@@ -178,7 +247,7 @@ function settings() {
   $("quality").lastElementChild.textContent = qualityNames[prefs.quality];
   $("motion").lastElementChild.textContent = prefs.reduced ? "Off" : "On";
   $("tipsToggle").lastElementChild.textContent = prefs.hints ? "On" : "Off";
-  trainingSettings(mode, prefs);
+  trainingSettings(run?.story ? run : mode, prefs);
   $("lookSpeed").lastElementChild.textContent = prefs.lookSpeed + "%";
   $("invertY").lastElementChild.textContent = prefs.invertY ? "On" : "Off";
   $("invertY").setAttribute("aria-pressed", prefs.invertY);
@@ -206,6 +275,9 @@ function rival(dir) {
   displayMenu();
 }
 function displayMenu() {
+  $("menu").classList.toggle("landing", !arcade);
+  show("routes", !arcade);
+  show("choose", arcade);
   const clash = getMode();
   const swarm = mode.mode === "swarm";
   const trial = mode.mode === "trial";
@@ -319,7 +391,8 @@ function displayMenu() {
       : `${attack} without moving to dive. ${forward} as you attack to cut across.`;
   }
   trainingMenu(mode);
-  trainingSettings(mode, prefs);
+  trainingSettings(run?.story ? run : mode, prefs);
+  $("campaign").title = "Open campaign (" + (inputs.usingPad() ? "View" : "C") + ")";
   $("start").disabled = locked;
   $("start")
     .querySelector("use")
@@ -328,7 +401,11 @@ function displayMenu() {
     $("launchLabel").textContent = "Preview only";
     $("description").textContent = "Inspect this Titan or choose an unlocked portrait to play.";
   }
-  world.world.lighting(mode.practice ? false : mode.night);
+  $("arcadeScout").textContent = activePilot().name + " ›";
+  $("arcadeScout").title = "Scout roster";
+  $("arcadeScout").hidden = clash || !!mode.practice;
+  if (!arcade) $("padLegend").textContent = "A  Campaign   ·   X  Arcade   ·   Y  Scouts";
+  world.world.lighting(!arcade || mode.practice ? false : mode.night);
   dirty = true;
 }
 function choose(index) {
@@ -416,6 +493,20 @@ function initMenu() {
     displayMenu();
   });
   on("start", begin);
+  on("arcadeLink", () => {
+    interaction();
+    menuPage(true);
+  });
+  on("backTitle", () => {
+    interaction();
+    menuPage(false);
+  });
+  on("squadLink", () => openSquad());
+  on("arcadeScout", () => openSquad());
+  on("campaign", () => {
+    interaction();
+    story.show();
+  });
   on("full", async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -533,17 +624,19 @@ function initMenu() {
       back();
     },
   });
-  on("quit", home);
+  on("quit", () => (run?.story ? story.show(run.story.index) : home()));
   on("resume", back);
   on("restart", begin);
   if (supportsTouch) {
     // A touchscreen laptop may launch one run with a mouse and the next
     // by tapping. Decide at the title, before requesting pointer lock.
     function titleInput(fingers) {
-      if (state !== "menu" || touch === fingers) return;
+      if ((state !== "menu" && state !== "campaign" && state !== "squad") || touch === fingers) return;
       touch = fingers;
       body.classList.toggle("touch", touch);
-      displayMenu();
+      if (state === "campaign") story.paint();
+      else if (state === "squad") squad.refresh();
+      else displayMenu();
     }
     window.addEventListener("pointerdown", (event) => titleInput(event.pointerType !== "mouse"), true);
     window.addEventListener(
@@ -576,6 +669,7 @@ function inspect() {
   world.inspect(viewer.tick(0));
 }
 function home() {
+  ranked = false;
   run = null;
   body.classList.remove("duel", "defending", "shifting", "racing");
   view = "";
@@ -583,18 +677,26 @@ function home() {
   displayMenu();
 }
 function begin() {
+  if (run?.story) return story.start(!!run.story.rematch);
+  if (!arcade) return $("campaign").click();
   // Enter, gamepad Start and leaderboard challenges invoke this directly.
   if (selectionLocked()) {
     if (state !== "menu") home();
     return;
   }
   listen();
-  run = Run.play({
+  const game = Run.play({
     ...mode,
+    scout: activePilot().name,
     intro: !prefs.reduced,
     splits: mode.mode === "trial" ? bestTrial() : null,
   });
-  run.diveLesson = diveStart && mode.mode === "hunt" && !mode.forest && !mode.night;
+  game.diveLesson = diveStart && mode.mode === "hunt" && !mode.forest && !mode.night;
+  playRun(game);
+}
+function playRun(game) {
+  run = game;
+  trainingSettings(run, prefs);
   run.p.hookAssist = !!run.practice || prefs.hookAssist;
   if (!run.trial && !run.you) run.p.grappleAssist = !!run.practice || prefs.grappleAssist;
   if (run.swarm) run.swarm.drawing = drawingForm(saved("drawing", null));
@@ -604,9 +706,10 @@ function begin() {
   world.launchGame(
     run,
     prefs.reduced,
-    !run.practice && prefs.ghost && run.trial ? savedFlight(run.trial.record) : null,
+    !run.story && !run.practice && prefs.ghost && run.trial ? savedFlight(run.trial.record) : null,
   );
   gameUI.reset(run, touch);
+  signals.reset(run);
   last = performance.now();
   drawRun(0);
 }
@@ -616,17 +719,23 @@ function deploy(i) {
   change("play");
   world.launchGame(run, prefs.reduced);
   gameUI.reset(run, touch);
+  signals.reset(run);
   last = performance.now();
   drawRun(0);
 }
 function guide() {
-  const { tip, tip2, bindings } = fieldGuide(mode, roster[mode.start], {
-    pad: inputs.usingPad(),
-    touch,
-    grappleAssist: previous === "play" ? run.p.grappleAssist : !!mode.practice || prefs.grappleAssist,
-  });
+  const { tip, tip2, bindings } = fieldGuide(
+    run?.story ? run : mode,
+    roster[run?.story ? run.start : mode.start],
+    {
+      pad: inputs.usingPad(),
+      touch,
+      scout: previous === "play" ? run.p.scout : activePilot(),
+      grappleAssist: previous === "play" ? run.p.grappleAssist : !!mode.practice || prefs.grappleAssist,
+    },
+  );
   $("tip").textContent = tip;
-  $("tip2").textContent = tip2;
+  $("tip2").textContent = run?.story ? missionGuide(run) : tip2;
   const root = $("bindings");
   root.replaceChildren();
   for (const [key, action] of bindings) {
@@ -669,6 +778,14 @@ function page(next) {
     result = next === "result";
   const camp = next === "stores";
   show("stores", camp);
+  $("quit").textContent = run?.story ? "Mission select" : "Main menu";
+  show("convoy", camp && !!run?.story);
+  show("pauseLog", (pause || camp) && !!run?.story);
+  if (camp && run.story) {
+    const { count, message } = convoyReport(run.story);
+    $("convoyCount").textContent = count;
+    $("convoyCall").textContent = message;
+  }
   show("resume", !camp);
   if (camp) {
     const s = run.swarm;
@@ -742,6 +859,7 @@ function page(next) {
     $("subtitle").querySelector("span").textContent = "War Hammer";
     $("resume").textContent = "Return to clash";
   }
+  if (run?.story && !camp) $("subtitle").querySelector("span").textContent = chapters[run.story.index].title;
   if (next === "guide") guide();
   if (run?.practice)
     $("subtitle").querySelector("span").textContent = run.trial ? "Air drills" : "Blade drills";
@@ -780,7 +898,10 @@ function page(next) {
       pane.append(node);
     }
   } else if (result) {
-    let key = (run.forest ? "elderwood.hunt." : mode.mode) + (mode.night ? "night" : "day"),
+    let key =
+        (run.forest ? "elderwood.hunt." : mode.mode) +
+        (mode.night ? "night" : "day") +
+        recordSuffix(run.p.scout),
       best = saved(key, 0);
     let high = run.score > best;
     if (high) save(key, run.score);
@@ -848,7 +969,8 @@ function page(next) {
       pane.append(n);
     }
   }
-  if ((result && !run.practice) || next === "scores") scores.show(mode, result ? run : null, touch);
+  if ((result && !run.practice && run.p.scout === defaultScout) || next === "scores")
+    scores.show(mode, result ? run : null, touch);
   document.querySelector(".window").scrollTop = 0;
 }
 function pause() {
@@ -867,8 +989,23 @@ function back() {
 }
 function menuKeys(ev) {
   const code = ev.code;
-  if (state === "loading") return;
+  if (state === "loading" || $("dialogue").open) return;
   if (code === "Tab") return;
+  if (state === "squad") return squad.key(ev);
+  if (state === "menu" && code === "Escape" && arcade) return menuPage(false);
+  if (state === "campaign") {
+    if (code === "Escape") $("backTitleStory").click();
+    else if (code === "Enter" && document.activeElement?.tagName !== "BUTTON") {
+      ev.preventDefault();
+      $("deployStory").click();
+    }
+    return;
+  }
+  if (state === "menu" && code === "KeyC") {
+    ev.preventDefault();
+    $("campaign").click();
+    return;
+  }
   if (state === "panel" && view === "result" && scores.key(ev)) return;
   if (state === "menu" && code === "KeyH" && !$("scores").hidden) {
     ev.preventDefault();
@@ -924,7 +1061,7 @@ function menuKeys(ev) {
     ev.preventDefault();
     if (state === "menu") begin();
     else back();
-  } else if (state === "menu" && (code === "ArrowRight" || code === "ArrowLeft")) {
+  } else if (state === "menu" && arcade && (code === "ArrowRight" || code === "ArrowLeft")) {
     ev.preventDefault();
     if (mode.mode === "trial") return cycleTrack(mode, code === "ArrowRight" ? 1 : -1);
     choose((mode.start + (code === "ArrowRight" ? 1 : roster.length - 1)) % roster.length);
@@ -936,11 +1073,31 @@ function padChanged(connected) {
   desk.device(connected);
   if (state === "menu") displayMenu();
   if (state === "panel" && view === "guide") guide();
+  if (state === "campaign") story.paint();
+  if (state === "squad") squad.refresh();
 }
 function padMenu(input) {
   const { tap } = input;
+  if ($("dialogue").open) {
+    if (tap(1) || tap(9)) return $("dialogue").close();
+    return navigate(input, "log", false);
+  }
+  if (state === "squad") return squad.pad(input);
   if (state === "gallery") return viewer.pad(input);
+  if (state === "campaign") {
+    if (tap(1)) return $("backTitleStory").click();
+    if (tap(9)) return $("deployStory").click();
+    return navigate(input, state, false);
+  }
   if (state === "menu") {
+    if (!arcade) {
+      if (tap(8) || tap(9)) return $("campaign").click();
+      if (tap(2)) return $("arcadeLink").click();
+      if (tap(3)) return $("squadLink").click();
+      return navigate(input, state, false);
+    }
+    if (tap(1)) return menuPage(false);
+    if (tap(8)) return $("campaign").click();
     if (tap(9)) return begin();
     if (tap(3)) return inspect();
     if (tap(2)) return $({ swarm: "clash", clash: "trial", trial: "hunt", hunt: "swarm" }[mode.mode]).click();
@@ -981,7 +1138,10 @@ function drawRun(dt, input = {}) {
   world.frame(run, ev, prefs.reduced);
   sightline(run, world.cam);
   gameUI.draw(run, world.cam, ev, prefs.hints, inputs.usingPad(), prefs.reduced, input);
-  scores.chase(run);
+  if (run.story) {
+    signals.draw(run, ev, touch, inputs.usingPad(), prefs.hints);
+    if (run.result) return story.finish(run);
+  } else scores.chase(run);
   if (run.result) page("result");
   else if (run.swarm?.interlude) page("stores");
 }
@@ -992,6 +1152,7 @@ function loop(now) {
   if (state === "play" && run.you?.id === "war" && (input.forge || (input.recipe === 4 && !run.you.drawing)))
     openForge();
   else if (state === "play" && dt > 0) drawRun(dt, input);
+  else if (state === "squad") world.inspect(squad.tick(dt), prefs.reduced);
   else if (state === "gallery") {
     const impacts = world.inspect(viewer.tick(dt), prefs.reduced);
     if (impacts) for (const k of impacts) sound(k.type, k);
@@ -999,14 +1160,17 @@ function loop(now) {
     if (dirty || now - lastMenu > 1000 / 29.9) {
       if (!prefs.reduced) t += Math.min(0.118, Math.max(0, now - lastMenu) / 1000);
       if (!prefs.reduced || dirty)
-        world.title(
-          t,
-          mode.practice === "blade" ? 3 : mode.start,
-          mode.mode === "swarm",
-          mode.mode === "trial" && mode.practice !== "blade",
-          mode.practice ? false : mode.night,
-          inGlade(),
-        );
+        if (!arcade) world.title(t, 0, true);
+        else
+          world.title(
+            t,
+            mode.practice === "blade" ? 3 : mode.start,
+            mode.mode === "swarm",
+            mode.mode === "trial" && mode.practice !== "blade",
+            mode.practice ? false : mode.night,
+            inGlade(),
+            activePilot().name,
+          );
       lastMenu = now;
       dirty = false;
     }
@@ -1079,7 +1243,16 @@ async function start() {
   settings();
   resize();
   home();
-  world.title(t, mode.start, mode.mode === "swarm");
+  world.title(
+    t,
+    mode.start,
+    mode.mode === "swarm",
+    false,
+    false,
+    false,
+    arcade ? activePilot().name : defaultScout.name,
+  );
+  if (location.hash === "#campaign") story.show();
   show("loading", false);
   body.dataset.ready = "true";
   last = performance.now();

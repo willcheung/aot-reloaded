@@ -22,7 +22,7 @@ function expressionWeights(b, x, y, c) {
 // In the scout's bind pose, +z points out of the face and y runs down the
 // uniform sheet. The portrait is a separate higher resolution material.
 // Use the sharpest part for the eyes, with a new projection over the jaw.
-function face({ sweep, push, bones, p }) {
+export function scoutFace({ sweep, push, bones, p }, width = 1, jawWidth = 1) {
   const skull = [
     // height, half width, half depth, z centre
     [16, 0.1, 0.1, -8],
@@ -56,12 +56,14 @@ function face({ sweep, push, bones, p }) {
     // would put a straight strip of the atlas neck on the underside.
     const jaw = smooth((y - 128) / 33);
     const cheekEdge = smooth((a - 24) / 26) * smooth((y - 92) / 20);
-    const px = 627 + x * (9.76 - 3.8 * jaw) * (1 - 0.23 * cheekEdge);
+    const offset = x * (9.76 - 3.8 * jaw) * (1 - 0.23 * cheekEdge);
     const py = clamp(y < 92 ? 530 + (y - 92) * 10.5 : 530 + (y - 92) * 12.45 - 178 * jaw, 78, 1210);
+    const outline = 0.87 * (1254 - py);
+    const px = 627 + clamp(offset, -outline, outline);
     const shade = 1.03 - 0.22 * (1 - smooth((y - 42) / 48)) - 0.32 * smooth((y - 144) / 17);
     const temple = smooth((0.28 - c) / 0.5);
     push(
-      x,
+      x * width * lerp(1, jawWidth, smooth((y - 101) / 40)),
       y,
       height,
       p.front,
@@ -69,7 +71,7 @@ function face({ sweep, push, bones, p }) {
       p.back,
       85,
       c,
-      lerp(px, 872 + u * 36, temple),
+      lerp(px, 627 + u * 281, temple),
       lerp(py, 749 + (y - 115) * 2, temple),
       1,
       shade * (1 - 0.22 * temple),
@@ -313,7 +315,7 @@ function bob({ sweep, push, bones, p }) {
   }
 }
 export function mikasaHead(args) {
-  face(args);
+  scoutFace(args);
   bob(args);
 }
 // Slide an eyelid over each iris in atlas space, preserving eye size and
@@ -346,14 +348,14 @@ export const eyelids = `
        * (1.-smoothstep(shut-13.,shut,px.y));
    if(inside>.001) {
      vec2 pos = vFace.xy - spotEye*vec2(29.,11.)*inside/1254.;
-     surface = mix(surface,texture2D(faces,pos).rgb,smoothstep(0.,.19,inside));
+     surface = mix(surface,portraitColor(pos),smoothstep(0.,.19,inside));
    }
    float rim = mix(open,shut,closeEye);
    float mask = (1.-smoothstep(.91,1.29,abs(u))) * smoothstep(open-18.,open+3.,px.y)
      * (1.-smoothstep(590.,623.,px.y)) * smoothstep(.0,.22,closeEye);
    float lid = 1.-smoothstep(rim-5.,rim+6.,px.y);
    lid = max(lid, smoothstep(.78,.98,closeEye));
-   vec3 skin = texture2D(faces,vec2(vFace.x,1.-(657.+(px.y-540.)*.34)/1254.)).rgb;
+   vec3 skin = portraitColor(vec2(vFace.x,1.-(657.+(px.y-540.)*.34)/1254.));
    float shade = .76+.23*smoothstep(open,max(open+1.,shut+15.),px.y);
    surface = mix(surface,skin*shade*vec3(1.,.96,.94),mask*lid);
    float liner = 1.-smoothstep(4.,10.,abs(px.y-rim));

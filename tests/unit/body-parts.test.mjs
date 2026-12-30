@@ -215,7 +215,7 @@ test("Swarm • an ordinary Titan can fall without paying a kill, then be finish
   assert.equal(e.hp, 0);
 });
 test("Changing parts never spends gas, changes enemies, or grants a remote hit", () => {
-  const g = new Run(),
+  const g = new Run({ scout: "Armin" }),
     { p, e } = g;
   for (let zone = 1; zone < parts.length; zone++) {
     g.step(1 / 30, { part: 1, strike: true });

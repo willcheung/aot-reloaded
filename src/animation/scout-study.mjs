@@ -1,6 +1,7 @@
 // Rehearse the real controller against a live opponent. Advancing the same
 // 120 Hz inputs makes a paused pose independent of the viewer's frame rate.
 import { Run } from "../simulation.mjs";
+import { moves } from "../game/skills.mjs";
 import { V, clamp, lerp, smooth } from "../shared.mjs";
 // One rehearsal, three different lines through a moving target. The leg
 // needs a second approach. Keep holding the original hook until it buckles.
@@ -9,10 +10,11 @@ export const cutTakes = [
   { label: "Leg", zone: 1, hits: 2, duration: 5.12, yaw: 0.9 },
   { label: "Nape", zone: 0, hits: 1, duration: 4.45, yaw: 1.91 },
 ];
+// Offset each owner’s approach so contact stays on the original review frame.
 export const demos = [
-  { name: "Vault", button: "Vault", start: 0, lead: 15 / 120, duration: 3.62, yaw: 1.25 },
-  { name: "Crosscut", button: "Crosscut", start: 1, lead: 111 / 120, duration: 3.41, yaw: 2.16 },
-  { name: "Cyclone", button: "Cyclone", start: 0, lead: 13 / 120, duration: 3.17, yaw: 1.05 },
+  { name: "Vault", button: "Vault", start: 0, lead: 11 / 120, duration: 3.62, yaw: 1.25 },
+  { name: "Crosscut", button: "Crosscut", start: 1, lead: 108 / 120, duration: 3.41, yaw: 2.16 },
+  { name: "Cyclone", button: "Cyclone", start: 0, lead: 15 / 120, duration: 3.17, yaw: 1.05 },
   { name: "Hard landing", button: "Land", start: 0, lead: 5.59, duration: 3.49, yaw: 1.43 },
   { name: "Knockdown", button: "Fall", start: 0, lead: 5.59, duration: 3.51, yaw: 1.29 },
   { name: "Roof swing", button: "Swing", start: 0, lead: 0, duration: 2.81, yaw: 1.64 },
@@ -39,7 +41,11 @@ function perfectInputs(sim, take) {
 }
 function begin(index, take) {
   const clip = demos[index],
-    g = new Run({ start: clip.start, mode: index === 2 ? "swarm" : "hunt" });
+    g = new Run({
+      start: clip.start,
+      mode: index === 2 ? "swarm" : "hunt",
+      scout: index < 3 ? moves[index].owner : undefined,
+    });
   // Same grab on the launch terrace in both takes. The scout in the
   // second take has one hit left, so the rig takes over on release.
   if (index === 4) g.p.health = 1;
@@ -86,9 +92,11 @@ export function scoutPortrait(hero, stage, cam, key) {
     hero.bones.head.getWorldPosition(aim);
     aim.y += 0.018;
     aim.z += 0.019;
-  } else aim.y += 0.846;
-  const span = portrait ? 0.575 : 2.98;
-  const range = (span * Math.max(1, (portrait ? 0.61 : 0.82) / cam.aspect)) / stage.zoom;
+  } else aim.y += stage.pilot ? 1.4 : 0.846;
+  const span = portrait ? 0.575 : stage.pilot ? 1.31 : 2.98;
+  const range = stage.pilot
+    ? span / stage.zoom
+    : (span * Math.max(1, (portrait ? 0.61 : 0.82) / cam.aspect)) / stage.zoom;
   const yaw = stage.yaw + (portrait ? 0.074 : 0.192);
   const pitch = clamp(
     stage.pitch + (portrait ? 0.025 : 0.068),
@@ -100,6 +108,14 @@ export function scoutPortrait(hero, stage, cam, key) {
   cam.up.set(0, 1, 0);
   cam.lookAt(aim);
   cam.fov = 49;
+  if (stage.pilot) {
+    // The roster is left of the actor in landscape, below in portrait.
+    const width = 2 * Math.tan((cam.fov * Math.PI) / 360) * range;
+    const x = stage.stacked ? 0 : -width * cam.aspect * 0.219;
+    const y = stage.stacked ? width * (portrait ? 0.227 : 0.265) : 0;
+    cam.translateX(x);
+    cam.translateY(-y);
+  }
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
   key.visible = true;

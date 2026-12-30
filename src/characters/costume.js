@@ -212,13 +212,13 @@ function mechanism({ hand, thigh, s }, out) {
 }
 // Draped wool. Two diagonal laps pinch together under one cheek,
 // then open around the back of the neck to meet the loose ends.
-function collar() {
+function collar(color = 0x871425) {
   const cols = 72,
     rows = 48;
   const fabric = new T.PlaneGeometry(1, 1, cols, rows);
   const pos = fabric.attributes.position;
   const tint = new T.BufferAttribute(new Float32Array(pos.count * 3), 3);
-  const red = new T.Color(0x871425);
+  const dye = new T.Color(color);
   const bell = (q, width) => Math.exp(-(q * q) / (width * width));
   for (let i = 0; i <= cols; i++) {
     const a = (i / cols) * tau,
@@ -268,7 +268,7 @@ function collar() {
         (0.94 - 0.49 * tuck - 0.15 * bell(fold - 0.035, 0.084) + 0.075 * flank + 0.04 * ripple) *
         (0.63 + 0.37 * edge) *
         (1 - 0.22 * front * (1 - t));
-      tint.setXYZ(k, red.r * shadow, red.g * shadow, red.b * shadow);
+      tint.setXYZ(k, dye.r * shadow, dye.g * shadow, dye.b * shadow);
     }
   }
   fabric.setAttribute("color", tint);
@@ -285,11 +285,231 @@ function collar() {
     for (const k of [i, i + cols]) n.setXYZ(k, a.x, a.y, a.z);
   }
   const wool = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, side: T.DoubleSide });
-  wool.onBeforeCompile = silk.onBeforeCompile;
+  if (color === 0x871425) wool.onBeforeCompile = silk.onBeforeCompile;
   const wrap = new T.Mesh(fabric, wool);
   wrap.castShadow = wrap.receiveShadow = true;
   return wrap;
 }
+// The glasses follow the skull, independent of blinking and cheek motion.
+// Build the rims, nose bridge and folding arms into one small draw.
+function spectacles(m) {
+  const { head } = m.bones;
+  const frames = detail(head);
+  const at = (x, y, z) =>
+    new V(x * m.scale, (m.profile.bottom - y) * m.scale, z * m.scale).sub(head.userData.ref).toArray();
+  for (const side of [-1, 1]) {
+    const rim = [
+      [6, 91],
+      [9, 83],
+      [25, 81],
+      [40, 81],
+      [44, 83],
+      [44, 93],
+      [42, 102],
+      [35, 105],
+      [19, 106],
+      [10, 104],
+      [7, 100],
+      [6, 91],
+      [9, 83],
+    ];
+    frames.cable(0x343038, 0.00192, ...rim.map(([x, y]) => at(side * x, y, 73 - x * x * 0.0058)));
+    frames.cable(0xb49c7b, 0.00082, at(side * 10, 83, 74), at(side * 26, 81, 70.5), at(side * 42, 82, 64));
+    frames.cable(
+      0x342c28,
+      0.0023,
+      at(side * 44, 89, 62),
+      at(side * 51, 89, 49),
+      at(side * 57, 85, 11),
+      at(side * 56, 90, -10),
+    );
+    frames.ball(bronze, ...at(side * 45, 88, 63), 0.0028, 0.0038, 0.0028);
+  }
+  frames.cable(0x39363a, 0.0024, at(-7, 92, 73), at(0, 90, 75), at(7, 92, 73));
+  frames.build();
+}
+
+// The shoulders need a different drape from the flying hem. Keep the
+// folds around the clasp on the chest and weld them into the hood draw.
+function cloakYoke(color, pleats) {
+  const hood = collar(color);
+  const parts = [hood.geometry.scale(1.04, 0.73, 1.06).translate(0, 0.001, 0)];
+  function panel(cols, rows, tone, shape) {
+    const cloth = new T.PlaneGeometry(1, 1, cols, rows);
+    const pos = cloth.attributes.position;
+    const tint = new T.BufferAttribute(new Float32Array(pos.count * 3), 3);
+    const dye = new T.Color(tone);
+    for (let i = 0; i < pos.count; i++) {
+      const [x, y, z, light] = shape((i % (cols + 1)) / cols, Math.floor(i / (cols + 1)) / rows);
+      pos.setXYZ(i, x, y, z);
+      tint.setXYZ(i, dye.r * light, dye.g * light, dye.b * light);
+    }
+    cloth.setAttribute("color", tint);
+    cloth.computeVertexNormals();
+    parts.push(cloth);
+  }
+  panel(80, 27, color, (u, v) => {
+    const a = (u - 0.5) * tau;
+    const side = Math.sin(a),
+      front = Math.cos(a);
+    const flare = 1 - Math.pow(1 - v, 2.1);
+    const pinch = Math.pow(Math.max(front, 0), 11);
+    const fold = Math.cos(4.6 * pi * v + 3.5 * Math.abs(side) + 0.4 * side);
+    const crease = Math.sin(12 * a - 1.6 * v);
+    const depth = 0.01 * fold + 0.006 * crease;
+    const x = side * (0.073 + 0.176 * flare + depth * v);
+    const y =
+      0.015 -
+      0.162 * v +
+      (0.042 * side * side + 0.033 * pinch) * Math.sin(pi * v * 0.84) +
+      0.015 * pinch * v +
+      0.014 * crease * v * v +
+      0.005 * fold;
+    const z = front * (0.073 + (0.071 + 0.023 * side * side) * flare + depth - 0.016 * pinch);
+    const hem = 1 - smooth((v - 0.935) / 0.065);
+    return [x, y, z, (0.84 + 0.23 * fold + 0.06 * crease) * (0.56 + 0.44 * hem)];
+  });
+  if (pleats) {
+    // Two layers of ivory linen tucked behind the pin.
+    for (const inset of [0, 1])
+      panel(42, 12, 0xfff8e5, (u, v) => {
+        const s = u * 2 - 1;
+        const pleat = Math.cos(s * 3 * pi - 0.26 * v);
+        const x = s * (0.014 + v * (inset ? 0.046 : 0.056));
+        const y = -0.078 - v * ((inset ? 0.077 : 0.147) - 0.038 * Math.abs(s) + 0.006 * pleat);
+        const z = 0.143 + v * (0.013 * inset - 0.022 * s * s) + (0.003 + 0.006 * v) * pleat;
+        return [x, y, z, (0.87 + 0.12 * pleat) * (inset ? 1 : 0.64 + 0.34 * smooth((v - 0.44) / 0.22))];
+      });
+  }
+  hood.geometry = mergeGeometries(parts);
+  return hood;
+}
+
+function mantle(m) {
+  const { neck } = m.bones;
+  const hange = m.scout === "Hange",
+    levi = m.scout === "Levi";
+  if (hange) spectacles(m);
+  const color = levi ? 0x224638 : hange ? 0x2a4f44 : 0x355040;
+  // Anchor the coat at the shoulders. Looking over one shoulder mustn't
+  // drag the other half of the coat through the sleeve.
+  const shoulders = new T.Group();
+  neck.parent.add(shoulders);
+  shoulders.position.copy(neck.position);
+  shoulders.add(cloakYoke(color, levi));
+  const pin = detail(shoulders);
+  pin.ball(bronze, 0, -0.074, 0.143, 0.018, 0.02, 0.009);
+  pin.ball(hange ? 0x168a79 : 0xe1c688, 0, -0.074, 0.15, 0.012, 0.014, 0.005);
+  pin.build();
+  const cols = 32,
+    rows = 24;
+  const geometry = new T.PlaneGeometry(1, 1, cols, rows);
+  const pos = geometry.attributes.position;
+  pos.setUsage(T.DynamicDrawUsage);
+  const tint = new T.BufferAttribute(new Float32Array(pos.count * 3), 3);
+  const dye = new T.Color(color);
+  for (let i = 0; i < pos.count; i++) {
+    const u = (i % (cols + 1)) / cols,
+      v = Math.floor(i / (cols + 1)) / rows;
+    const edge = u === 0 || u === 1 || v === 1;
+    const shade = (edge ? 0.46 : 0.92) + 0.19 * Math.sin(10 * pi * u + 1.4 * v);
+    tint.setXYZ(i, dye.r * shade, dye.g * shade, dye.b * shade);
+  }
+  geometry.setAttribute("color", tint);
+  const cloth = new T.Mesh(
+    geometry,
+    new T.MeshStandardMaterial({
+      side: T.DoubleSide,
+      vertexColors: true,
+      roughness: 0.91,
+    }),
+  );
+  // Reuse the embroidered shield from the back of the jacket. Mapping
+  // the shield in cloth space makes it fold with the same vertices and
+  // light as the wool, including on a banking turn. Ghosts have no map.
+  if (m.mesh) {
+    cloth.material.map = m.mesh.material.map;
+    cloth.material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", "").replace(
+        "#include <color_fragment>",
+        `
+          #include <color_fragment>
+          vec2 stitch = vec2((.5 - vMapUv.x) * 4.94, (.518 - vMapUv.y) * 4.06);
+          float seam = max(max(abs(stitch.x), -stitch.y), stitch.y + .473 * abs(stitch.x));
+          vec2 atlas = (vec2(933., 296.) + vec2(50., 60.) * clamp(stitch, -1., 1.)) / 1254.;
+          vec3 crest = texture2D(map, vec2(atlas.x, 1. - atlas.y)).rgb;
+          float weave = .83 + .13 * sin(61. * vMapUv.x + vMapUv.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, crest * weave, 1. - smoothstep(.979, 1.018, seam));
+        `,
+      );
+    };
+  }
+  cloth.frustumCulled = false;
+  cloth.castShadow = cloth.receiveShadow = true;
+  shoulders.add(cloth);
+  const hem = new V(),
+    reel = new V(),
+    ground = new V(),
+    inverse = new T.Matrix4(),
+    fromNeck = new T.Matrix4();
+  return (t, speed, turn, tilt, menu, wind, down) => {
+    // Follow the already integrated wind field. Keep the shoulders pinned
+    // while the tip carries the bank through release and into recovery.
+    shoulders.position.copy(neck.position);
+    neck.updateWorldMatrix(true, false);
+    shoulders.updateWorldMatrix(false, false);
+    inverse.copy(shoulders.matrixWorld).invert();
+    fromNeck.multiplyMatrices(inverse, neck.matrixWorld);
+    // Centre the clearance envelope on the pressure drum in this pose,
+    // since the waist and the shoulders can rotate independently.
+    reel.set(0, 0.082, -0.168).applyMatrix4(m.bones.hips.matrixWorld).applyMatrix4(inverse);
+    const load = wind?.weight ?? speed;
+    for (let j = 0; j <= rows; j++) {
+      const v = j / rows;
+      // Sample the short streamer in its own frame. A fallen Scout has
+      // world-space cloth points instead of the wind pose in neck space.
+      const path = down ? down.cloth[1].points : wind?.paths[1];
+      if (path) {
+        const at = v * (path.length - 1);
+        const k = Math.min(path.length - 2, Math.floor(at));
+        hem.lerpVectors(path[k].p, path[k + 1].p, at - k).applyMatrix4(down ? inverse : fromNeck);
+      } else hem.set(-v * 0.2, -v * 0.51, -0.075 - 0.19 * v);
+      const shift = Math.sin(8 * v - 5 * t);
+      const weight = smooth(v * 2.75);
+      // At rest the hem hangs between the sleeves. Spread it only once
+      // the gas jets and slipstream have lifted it clear of the elbows.
+      const width = 0.11 + 0.092 * smooth(v * 4) + (0.026 + 0.119 * load) * v;
+      // The streamer's free end can fly over the head in a tumble.
+      // A full cape stays pinned across both shoulders and over the kit.
+      if (down) hem.y = Math.min(hem.y, -0.18 * v);
+      const drift = down ? reel.x * 0.4 + hem.x * 0.26 : lerp(reel.x * 0.18, hem.x * 0.5, load);
+      for (let i = 0; i <= cols; i++) {
+        const u = (i / cols) * 2 - 1;
+        const crease = (0.011 + v * 0.009) * Math.cos(5 * pi * u + v * 1.4 + 0.23 * shift);
+        const x = u * width + weight * (drift + v * 0.024 * turn);
+        const y = -0.027 - 0.55 * v - 0.042 * u * u;
+        const z = -0.075 - 0.113 * smooth(v * 4) + (0.052 - 0.041 * weight) * u * u;
+        const flutter = down ? 0 : v * v * (0.036 + 0.04 * load) * Math.sin(9 * v - 6 * t + 3 * u);
+        const fall = weight * (down ? 0.42 : 0.18 + load * 0.79);
+        const vertical = lerp(y, hem.y - 0.051 * (1 + u * u), fall) + flutter;
+        const depth = lerp(z, Math.min(-0.156, hem.z - 0.034), fall) + crease + 0.017 * shift * v;
+        const radius = ((x - reel.x) / 0.247) ** 2 + ((vertical - reel.y) / 0.222) ** 2;
+        const clearance = reel.z - 0.113 + 0.09 * radius + crease * 0.38;
+        const lift = Math.max(0, depth - clearance) * smooth(2.22 - radius) * weight;
+        const index = j * (cols + 1) + i;
+        if (down) {
+          ground.set(x, vertical, depth - lift).applyMatrix4(shoulders.matrixWorld);
+          ground.y = Math.max(ground.y, 0.009);
+          ground.applyMatrix4(inverse);
+          pos.setXYZ(index, ground.x, ground.y, ground.z);
+        } else pos.setXYZ(index, x, vertical, depth - lift);
+      }
+    }
+    pos.needsUpdate = true;
+    geometry.computeVertexNormals();
+  };
+}
+
 function scarf(bones) {
   const cloth = [];
   const wrap = collar();
@@ -436,7 +656,7 @@ export function suit(m) {
     scoutFitting(m);
     belt(m);
     for (let limb of m.sides) mechanism(limb, limb);
-    m.scarf = scarf(m.bones);
+    m.scarf = m.scout && m.scout !== "Mikasa" ? mantle(m) : scarf(m.bones);
     m.gear = scoutGear(m);
   } else if (m.id === "war") {
     ivoryCrest(m);

@@ -7,7 +7,6 @@ import { returnTarget } from "../game/follow-cut.mjs";
 import { timeLeft } from "../game/openings.mjs";
 import { canRefuel } from "../game/supply.mjs";
 import { sat } from "../shared.mjs";
-import { huntOrder } from "../characters/blueprints.mjs";
 import { releaseAt, counterWindow, clearedSwipe } from "../game/rival.mjs";
 import { parts, guidedPoint, integrity, strength, downed, priorityPart } from "../game/zones.mjs";
 import { braced, napeDefense } from "../game/vulnerability.mjs";
@@ -18,9 +17,10 @@ import { fullCharge, canShift, shiftForm, shiftRadius } from "../game/shift.mjs"
 import { horizontal } from "../characters/giant.mjs";
 import { titanReach } from "../game/grapple.mjs";
 import { dashGas } from "../game/traversal.mjs";
+import { wagonStrength } from "../game/campaign.mjs";
 import { moves } from "../game/skills.mjs";
 import { activeGate, flightTime } from "../game/trial.mjs";
-import { gates, featherCount } from "../world/woodland.mjs";
+import { featherCount } from "../world/woodland.mjs";
 const $ = (id) => document.getElementById(id);
 const write = (id, s) => {
   let a = $(id);
@@ -160,11 +160,8 @@ export function HUD() {
   let rewardAt = null;
   const needle = turnNeedle();
   const chart = radar($("radar"), $("contacts"));
-  const skills = moves.map((move, index) => {
+  const skills = moves.map((move) => {
     const button = $(move.id);
-    button.title = move.name + " · " + move.gas + " gas · " + move.detail;
-    button.setAttribute("aria-label", button.title);
-    button.setAttribute("aria-keyshortcuts", String(index + 1));
     return {
       button,
       move,
@@ -175,8 +172,11 @@ export function HUD() {
   });
   function skillBar(p) {
     for (const [i, { button, move, kbd, timer, line }] of skills.entries()) {
+      const key = pad ? move.pad : String(i + 1);
+      if (kbd.textContent !== key) kbd.textContent = key;
+      if (button.disabled) continue;
       const time = p.cooldowns[i];
-      const active = p.pass?.move === move.id;
+      const active = move.id === "strike" ? p.pass?.quickStrike : p.pass?.move === move.id;
       const queued = p.queue?.index === i || (i === 1 && !!p.relay);
       const short = p.gas < move.gas;
       const state = active ? "active" : queued ? "queued" : time ? "cooling" : short ? "empty" : "ready";
@@ -190,8 +190,6 @@ export function HUD() {
                 ? move.gas + " gas"
                 : "Empty"
               : "";
-      const key = pad ? move.pad : String(i + 1);
-      if (kbd.textContent !== key) kbd.textContent = key;
       if (button.dataset.state !== state) button.dataset.state = state;
       if (timer.textContent !== message) timer.textContent = message;
       line.style.transform =
@@ -205,6 +203,21 @@ export function HUD() {
     padKnown = null;
   function reset(g, isTouch) {
     clearReward();
+    for (const [i, { button, move, timer, line }] of skills.entries()) {
+      const owned = move.owner === g.p.scout.name;
+      button.disabled = !owned;
+      button.classList.toggle("signature", owned);
+      button.classList.remove("held");
+      button.title = owned
+        ? move.name + " · " + move.gas + " gas · " + move.cooldown + "s · " + g.p.scout.detail
+        : move.name + " · " + move.owner + " only";
+      button.setAttribute("aria-label", button.title);
+      if (owned) button.setAttribute("aria-keyshortcuts", String(i + 1));
+      else button.removeAttribute("aria-keyshortcuts");
+      button.dataset.state = owned ? "ready" : "locked";
+      timer.textContent = owned ? "" : move.owner;
+      line.style.transform = "";
+    }
     touch = isTouch;
     lastEnemy = padKnown = null;
     $("objective").classList.remove("learned");
@@ -217,7 +230,9 @@ export function HUD() {
     document.body.classList.toggle("racing", !!g.trial);
     $("progress").hidden = !g.trial;
     if (g.trial) {
-      $("gates").replaceChildren(...gates.map(() => document.createElement("i")));
+      $("gates").replaceChildren(
+        ...Array.from({ length: g.trial.finishAt }, () => document.createElement("i")),
+      );
       $("danger").hidden = $("glare").hidden = true;
     }
     document.body.classList.remove("shifting");
@@ -255,13 +270,15 @@ export function HUD() {
     rewardAt = null;
   }
   function reward(g, receipt) {
+    $("toast").classList.remove("intercept");
     showReward($("toast"), receipt);
     rewardAt = g.total;
     until = g.total + (receipt.detail ? 1.05 : 0.78);
   }
-  function popup(g, title, subtitle, duration = 1.27) {
+  function popup(g, title, subtitle, duration = 1.27, intercept = false) {
     clearReward();
     let box = $("toast");
+    box.classList.toggle("intercept", intercept);
     box.replaceChildren(document.createTextNode(title));
     if (subtitle) {
       let line = document.createElement("span");
@@ -285,8 +302,8 @@ export function HUD() {
     $("reticle").hidden = p.cable !== "";
     $("reticle").classList.toggle("attach", !pad && !touch && !!p.sight && !p.pinDown);
     mark(g, cam, needle);
-    write("objective", "Flight trial   ·   " + (g.night ? "Nightfall" : "Daylight"));
-    write("targetName", "Gate " + Math.min(t.index + 1, gates.length) + " / " + gates.length);
+    if (!g.story) write("objective", "Flight trial   ·   " + (g.night ? "Nightfall" : "Daylight"));
+    write("targetName", "Gate " + Math.min(t.index + 1, t.finishAt) + " / " + t.finishAt);
     write("targetDistance", Math.round(t.distance) + " m");
     const bars = $("gates").children;
     for (let i = 0; i < bars.length; i++) {
@@ -297,18 +314,19 @@ export function HUD() {
     write("chain", g.combo ? "×" + g.combo + " boost chain" : "Time");
     write("feathers", t.night ? t.feathers + " / " + featherCount + " feathers" : "");
     const delta = t.record && t.index ? t.splits.at(-1) - t.record[t.index - 1] : null;
-    write(
-      "split",
-      delta == null
-        ? t.record
-          ? "Best  " + flightTime(t.record.at(-1))
-          : "Gold  0:18.00"
-        : (delta < 0 ? "−" : "+") +
-            Math.abs(delta).toFixed(2) +
-            " s   ·   Best  " +
-            flightTime(t.record.at(-1)),
-    );
-    $("split").className = delta == null ? "" : delta < 0 ? "ahead" : "behind";
+    if (!g.story)
+      write(
+        "split",
+        delta == null
+          ? t.record
+            ? "Best  " + flightTime(t.record.at(-1))
+            : "Gold  0:18.00"
+          : (delta < 0 ? "−" : "+") +
+              Math.abs(delta).toFixed(2) +
+              " s   ·   Best  " +
+              flightTime(t.record.at(-1)),
+      );
+    $("split").className = g.story || delta == null ? "" : delta < 0 ? "ahead" : "behind";
     write("pace", Math.round(p.vel.length()) + " m/s");
     write("lock", p.pin ? "Anchored" : "Free look");
     tank(p.gas);
@@ -376,7 +394,7 @@ export function HUD() {
           (g.forest ? "Elderwood  " : "Hunt  ") +
             String(g.defeated + 1).padStart(2, "0") +
             " / " +
-            String(huntOrder.length).padStart(2, "0"),
+            String(g.targets.length).padStart(2, "0"),
         );
         $("segments").replaceChildren(...Array.from({ length: e.maxHp }, () => document.createElement("i")));
       } else {
@@ -415,6 +433,9 @@ export function HUD() {
       else if (k.type === "daze") popup(g, "Dazed", braced(e) ? "Cut a leg" : "Nape exposed", 0.88);
       else if (k.type === "resist") popup(g, "Recovering", "Switch targets", 0.75);
       else if (k.type === "hurt") popup(g, "−" + k.number + " HP", null, 0.69);
+      else if (k.type === "lifeline")
+        popup(g, "Levi blocked the hit", k.number + " damage prevented", 2.1, true);
+      else if (k.type === "slipstream") popup(g, "Slipstream", "+" + Math.round(k.number) + " gas", 1.2);
       else if (k.type === "grappleMode")
         popup(
           g,
@@ -444,7 +465,16 @@ export function HUD() {
           0.72,
         );
       else if (k.type === "deflect")
-        popup(g, "Blocked", braced(e) ? "Cut a leg" : "Wait for blue or use Cyclone", 0.83);
+        popup(
+          g,
+          "Blocked",
+          braced(e)
+            ? "Cut a leg"
+            : p.scout.move === "cyclone"
+              ? "Wait for blue or use Cyclone"
+              : "Wait for blue",
+          0.83,
+        );
       else if (k.type === "disarm") {
         const detail = k.number ? parts[k.number] + " disabled" : "Cyclone";
         if (k.data?.bonus) reward(g, { label: "Guard broken", points: k.data.bonus, detail });
@@ -473,8 +503,14 @@ export function HUD() {
       if (g.total >= until) clearReward();
       else pulseReward($("toast"), g.total - rewardAt, until - g.total, reduced);
     }
-    write("score", String(g.score).padStart(5, "0"));
-    write("chain", g.combo > 1 ? "×" + g.combo + " chain" : "Score");
+    if (g.story) {
+      const m = g.story;
+      write("score", g.swarm ? m.saved + " / 300" : g.defeated + " / " + g.targets.length);
+      write("chain", g.swarm ? "Evacuated" : "Titans down");
+    } else {
+      write("score", String(g.score).padStart(5, "0"));
+      write("chain", g.combo > 1 ? "×" + g.combo + " chain" : "Score");
+    }
     const threat = fastestThreat(g);
     const counter = !(p.zone && p.ready) && counterWindow(g, threat);
     const armed = !you && p.counter && threat === p.counter.attacker;
@@ -589,7 +625,11 @@ export function HUD() {
           atBell
             ? "Bell under attack"
             : s.precise >= 2
-              ? "✦  Bonus secured"
+              ? g.story
+                ? !s.alive && g.story.wagon && g.story.lastRepair && s.strength < wagonStrength + 8
+                  ? "✦  Bell +8 · Wagon moving"
+                  : "✦  Repair used"
+                : "✦  Bonus secured"
               : "✦  Perfect cuts  " + s.precise + " / 2",
         );
         chart(g, cam);
@@ -607,6 +647,7 @@ export function HUD() {
       $("followUp").hidden = !left;
       if (left) {
         write("followFrom", g.opening.part);
+        write("followTo", g.story?.team === "knee" ? "Knee" : "Nape");
         write("followTime", (Math.ceil(left * 10) / 10).toFixed(1) + "s");
         bar("followBar", left / g.opening.duration);
       }

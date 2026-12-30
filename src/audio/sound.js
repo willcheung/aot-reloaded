@@ -1,3 +1,4 @@
+import { dispatch } from "./dispatch.js";
 import { battleScore, prepareScore } from "./score.js";
 import { bladeFoley } from "./blades.js";
 import { foley } from "./foley.js";
@@ -40,10 +41,12 @@ export function mix(ctx) {
   compressor.ratio.value = 5;
   compressor.attack.value = 0.003;
   compressor.release.value = 0.25;
-  fx.connect(master);
+  const background = ctx.createGain();
+  fx.connect(background).connect(master);
   master.connect(compressor).connect(ctx.destination);
   master.gain.value = muted ? 0 : 0.57;
-  const orchestra = battleScore(ctx, master);
+  const orchestra = battleScore(ctx, background);
+  const call = dispatch(ctx, master, background);
   let seed = 731,
     previousRun,
     foot = -1,
@@ -70,7 +73,7 @@ export function mix(ctx) {
   hall.buffer = impulse;
   wet.gain.value = 0.257;
   fx.connect(hall);
-  hall.connect(wet).connect(master);
+  hall.connect(wet).connect(background);
   function tone(a, b, d, v, type = "sine", delay = 0, bus = fx, attack = 0.01, filter = 0) {
     let time = ctx.currentTime + delay;
     let source = ctx.createOscillator(),
@@ -160,6 +163,9 @@ export function mix(ctx) {
       return;
     }
     switch (name) {
+      case "call":
+        call(muted ? null : event);
+        break;
       case "sling":
       case "gate": {
         const quick = name === "sling";
@@ -184,7 +190,7 @@ export function mix(ctx) {
           tone(237, 1047, 0.38, 0.083, "triangle");
           noiseSweep(440, 4860, 0.55, 0.38, 1.06);
           noiseSweep(2400, 402, 0.43, 0.32, 0.86, 0.38);
-        } else if (event.id === "crosscut") {
+        } else if (event.id === "crosscut" || event.id === "strike") {
           blades.metal(0.14);
           noiseSweep(1213, 5662, 0.238, 0.42, 0.79);
         } else {
@@ -213,6 +219,18 @@ export function mix(ctx) {
         noiseSweep(211, 53, 0.71, 0.59 * gain, 0.54);
         break;
       }
+      case "distress":
+        drum(57, 0.68);
+        noiseSweep(1730, 71, 2.24, 0.53, 0.7);
+        play(bronze, 0.67, 0.72);
+        break;
+      case "signal":
+        noiseSweep(230, 4100, 0.52, 0.32, 1.3);
+        bell(392, 1.41, 0.19);
+        break;
+      case "crossing":
+        play(bronze, 0.7, 1.02);
+        break;
       case "breach":
         noiseSweep(819, 109, 1.3, 0.43, 0.65);
         play(bronze, 0.25, 0.78);
@@ -334,6 +352,7 @@ export function mix(ctx) {
         }
         if (event?.type !== "propel") blades.sweep(Boolean(event?.id));
         break;
+      case "rescueCut":
       case "counter":
         blades.metal(0.65);
         noiseSweep(4650, 790, 0.41, 0.32, 1.6);
@@ -474,6 +493,7 @@ export function mix(ctx) {
     ctx,
     sound: s,
     setMuted(on) {
+      if (on) call(null);
       master.gain.setTargetAtTime(on ? 0 : 0.57, ctx.currentTime, 0.031);
     },
     setMusic: orchestra.setMusic,

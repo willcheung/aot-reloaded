@@ -198,6 +198,9 @@ export function makeWorld(scene) {
   return {
     tick,
     stage,
+    get gate() {
+      return stages[active].gate;
+    },
     damage,
     lighting,
     sight,

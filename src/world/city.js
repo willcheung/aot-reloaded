@@ -31,7 +31,8 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
     col = new T.Color();
   // Only the changing pieces need saved transforms. Plinths, lamps and
   // the distant skyline never leave the original batches.
-  const pieces = new Map();
+  const pieces = new Map(),
+    gate = [];
   let owner = null,
     part = "";
   function instance(geo, color, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) {
@@ -224,6 +225,9 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
         ca = Math.cos(yaw),
         sa = Math.sin(yaw);
       let h = height + Math.floor(rand() * 2);
+      // Reserve the east gate's existing instance slots for the campaign.
+      const bay = i === segments - 1 ? -1 : i;
+      part = !arena && bay >= -1 && bay <= 3 ? "gate" : "";
       let at = (u, v, y, w, d, l, geo, c) =>
         instance(geo, c, ca * u + sa * v, y, -sa * u + ca * v, w, d, l, 0, yaw);
       let col = 0xcec9b8;
@@ -238,6 +242,7 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
         at(0, -178, 55.42, 8.8, 3.1, 8.8, spireBase, 0xc2b39a);
         at(0, -178, 59, 7.21, 5, 7.21, spire, lead);
       }
+      part = "";
     }
   }
   for (let b of blocks) {
@@ -365,7 +370,8 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
     let m = new T.InstancedMesh(geo, geo.userData.paint || white, objects.length);
     if (sightLine && geo !== paving) m.material.clippingPlanes = [sightLine];
     objects.forEach(({ m: matrix, c, owner, part }, j) => {
-      if (part === "stem") {
+      if (part === "gate") gate.push({ mesh: m, index: j, matrix });
+      else if (part === "stem") {
         if (!stems.has(owner)) stems.set(owner, []);
         stems.get(owner).push({ mesh: m, index: j, matrix });
       } else if (owner && part) {
@@ -419,6 +425,7 @@ export function buildCity(scene, arena = false, dusk = { value: 0 }, sight = new
   return {
     lean,
     repair,
+    gate,
     cargo: moveCargo(pieces),
     chimneys,
     flags,

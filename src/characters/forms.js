@@ -3,6 +3,7 @@ import { swarmBody } from "./swarm-body.js";
 import { scoutFitting, coatWeights } from "./scout-fitting.mjs";
 import { scoutGlove } from "./scout-glove.mjs";
 import { eyelids, mikasaHead } from "./mikasa.js";
+import { wardHead, hairstyles } from "./ward-scout.js";
 import { swarmHead } from "./swarm-head.js";
 import { streetMaterial } from "./swarm-skin.js";
 import { groom } from "./groom.js";
@@ -51,9 +52,10 @@ function grain() {
   map.needsUpdate = true;
   return (grainTexture = map);
 }
-function portraitMat(map, faceMap, id, effort) {
-  const key = map;
-  if (!effort && atlasMaterial.has(key)) return atlasMaterial.get(key);
+function portraitMat(map, faceMap, id, effort, cut) {
+  // Two live Scouts can blink and look in different directions.
+  const key = id === "rider" ? null : map;
+  if (key && !effort && atlasMaterial.has(key)) return atlasMaterial.get(key);
   let m = new T.MeshStandardMaterial({ map, roughness: 0.74, metalness: 0.025 });
   if (map === textures.mikasa) {
     m.userData.partLips = { value: 0 };
@@ -62,6 +64,9 @@ function portraitMat(map, faceMap, id, effort) {
   }
   const paint = (shader) => {
     shader.uniforms.faces = { value: faceMap };
+    shader.uniforms.faceTile = { value: new T.Vector2(cut ? 1 / 3 : 1, cut ? cut.tile / 3 : 0) };
+    shader.uniforms.hairColor = { value: new T.Vector3(...(cut?.color ?? [0.016, 0.017, 0.022])) };
+    shader.uniforms.hairGlint = { value: new T.Vector3(...(cut?.glint ?? [0.051, 0.055, 0.074])) };
     Object.assign(shader.uniforms, iris(id, faceMap.image));
     shader.uniforms.spotEye = m.userData.gaze ?? { value: new T.Vector2() };
     shader.uniforms.partLips = m.userData.partLips ?? { value: 0 };
@@ -101,6 +106,11 @@ function portraitMat(map, faceMap, id, effort) {
  uniform vec4 eyeRegion,eyeReflect;
  uniform sampler2D faces;uniform float eyeLight;uniform float closeEye;uniform float partLips;uniform vec2 spotEye;
  uniform sampler2D grainMap;
+ uniform vec2 faceTile;
+ uniform vec3 hairColor,hairGlint;
+ vec3 portraitColor(vec2 uv) {
+   return texture2D(faces,vec2(uv.x*faceTile.x+faceTile.y,uv.y)).rgb;
+ }
  varying vec3 vRest;
  varying vec3 vAxis;
  varying vec3 vB;
@@ -123,13 +133,13 @@ function portraitMat(map, faceMap, id, effort) {
    float strand=max(.09,1.+thin*(.67*strands+.34*cos(.78*x))+dot(fur,vec3(.44,.92,.36)));
    surface=surface*(.63+.58*strand)+vec3(.019,.009,.005)*gloss*gloss*(.77+thin*.61*strands);
  }else if(vFace.z>2.5){
-   // Cool blue-black cut, with a broad highlight swept along each lock.
+   // Sweep a broad highlight along each lock.
    float x=vFace.x+.17*sin(7.*vFace.y+vFace.x*.29);
    float band=1.-smoothstep(.24,1.6,fwidth(x));
    float fibres=.48*sin(2.6*x)+.26*cos(5.8*x)+.26*sin(9.7*x);
    float h=(vFace.y-.345-.018*sin(.7*x)-.007*cos(x*1.9))*11.;
-   surface=vec3(.016,.017,.022)*(1.+.53*band*fibres+.22*cos(x*.78))
-      +vec3(.051,.055,.074)*exp(-h*h)*(.65+.51*band*fibres);
+   surface=hairColor*(1.+.53*band*fibres+.22*cos(x*.78))
+      +hairGlint*exp(-h*h)*(.65+.51*band*fibres);
  }else if(vFace.z>1.5){
    // Long dark hair has its own curved UV field. Filter out the narrow
    // highlights when a lock gets smaller than a pixel in play.
@@ -139,7 +149,7 @@ function portraitMat(map, faceMap, id, effort) {
    float sheen=pow(max(0.,cos(10.*(vFace.y-.36)+x*.14)),8.);
    surface=vec3(.019,.0144,.0142)*(1.+.52*band*strand+.21*cos(x*.77))
      +vec3(.029,.024,.026)*sheen*(.72+.52*band*strand);
- }else if(vFace.z>.001)surface=mix(surface,texture2D(faces,vFace.xy).rgb,vFace.z);
+ }else if(vFace.z>.001)surface=mix(surface,portraitColor(vFace.xy),vFace.z);
  ${eyelids}
  // Fine detail is mapped in bind space. It stays fixed to the skin even
  // where the two painted views meet, including the shoulders and elbows.
@@ -236,7 +246,7 @@ function portraitMat(map, faceMap, id, effort) {
         );
   };
   m.onBeforeCompile = effort ? titanPainter(paint, id, effort) : paint;
-  if (!effort) atlasMaterial.set(key, m);
+  if (key && !effort) atlasMaterial.set(key, m);
   return m;
 }
 // Interpolating lofts retain the profile ridges but avoid hard joins at knees and elbows.
@@ -258,7 +268,8 @@ function section(rows, y) {
 }
 const bump = (x, y, cx, cy, w, h) => Math.exp(-(((x - cx) / w) ** 2 + ((y - cy) / h) ** 2));
 const streetGeometry = new Map();
-export function makeFigure(id, slot = 0) {
+export function makeFigure(id, slot = 0, scout = "Mikasa") {
+  const cut = id === "rider" && hairstyles[scout];
   const skeleton = figureRig(id, slot),
     p = skeleton.profile,
     rider = id === "rider",
@@ -268,7 +279,9 @@ export function makeFigure(id, slot = 0) {
     faceMap = p.normal
       ? textures.swarmFaces
       : rider
-        ? textures.mikasaFace
+        ? cut
+          ? textures.scouts
+          : textures.mikasaFace
         : updated
           ? textures.revised
           : textures.faces;
@@ -293,7 +306,7 @@ export function makeFigure(id, slot = 0) {
     const skinLoad = sides[0].scapula ? { value: new T.Vector4(0, 0, 0, 0) } : null;
     const material = p.normal
       ? streetMaterial(p, faceMap, grain(), streetLids)
-      : portraitMat(map, faceMap, id, skinLoad);
+      : portraitMat(map, faceMap, id, skinLoad, cut);
     const mesh = new T.SkinnedMesh(geo, material);
     mesh.add(hips);
     mesh.bind(new T.Skeleton(bones));
@@ -302,7 +315,19 @@ export function makeFigure(id, slot = 0) {
     mesh.frustumCulled = false;
     root.add(mesh);
     root.scale.setScalar(p.height / 1.8);
-    return { id, root, bones: table, sides, mesh, scale, profile: p, headH: H * scale, streetLids, skinLoad };
+    return {
+      id,
+      scout: rider ? scout : undefined,
+      root,
+      bones: table,
+      sides,
+      mesh,
+      scale,
+      profile: p,
+      headH: H * scale,
+      streetLids,
+      skinLoad,
+    };
   }
   if (p.normal && streetGeometry.has(p)) return bind(streetGeometry.get(p));
   const flexSkin = sides[0].scapula ? {} : null;
@@ -322,6 +347,7 @@ export function makeFigure(id, slot = 0) {
     // Portrait weights in [0,1] sample the portrait atlas. Negative
     // weights mark hardening and higher values select hair materials.
     if (blend < 0 || blend > 1) port.push(fa, fb, blend);
+    else if (rider) port.push(fa / 1254, 1 - fb / 1254, blend);
     else port.push(fa / faceMap.image.width, 1 - fb / faceMap.image.height, blend);
     ao.push(sh);
     const [a, b = a, t = 0, extra, share = 0, muscle, load = 0] = attach;
@@ -480,7 +506,8 @@ export function makeFigure(id, slot = 0) {
       }
       let zone = (y - rib) / (hip - rib);
       if (c > 0) {
-        let breast = (rider ? 12 : 16) * bump(s, y, P * 0.48, pec + 6, P * 0.42, (rib - shoulder) * 0.45);
+        let breast =
+          (cut ? 5 : rider ? 12 : 16) * bump(s, y, P * 0.48, pec + 6, P * 0.42, (rib - shoulder) * 0.45);
         let abs =
           (ape ? 0.25 : 1) *
           smooth(zone * 7) *
@@ -527,6 +554,12 @@ export function makeFigure(id, slot = 0) {
         skinY += (ape ? 49 : chin + 3 - high) * occlusion * mask;
         sh *= 1 - occlusion * 0.46 * mask;
       }
+      if (cut) {
+        // Tailor the upper jacket without moving the rig or the cable sockets.
+        const jacket = smooth((y - 183) / 74) * smooth((499 - y) / 95);
+        x *= 1 + jacket * (scout === "Levi" ? 0.105 : scout === "Armin" ? 0.061 : 0.041);
+        v *= 1 + jacket * 0.048;
+      }
       const skin = chain(y, bodyChain);
       if (flexSkin) {
         sculptTorso(skeleton, x, y, c, skin, flexSkin);
@@ -555,7 +588,9 @@ export function makeFigure(id, slot = 0) {
       push(x, y, z, 0, 0, 0, 0, 0, fx, fy, hair ? -hair : strength, shade, attach);
     swarmHead({ p, sweep, emit, bones: table });
   } else if (rider) {
-    mikasaHead({ p, sweep, push, bones: table });
+    const head = { p, sweep, push, bones: table };
+    if (cut) wardHead(head, scout);
+    else mikasaHead(head);
   } else {
     bossHead({ id, p, table, height, portrait, section, sweep, push });
   }

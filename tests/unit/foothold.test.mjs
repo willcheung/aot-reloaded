@@ -76,7 +76,7 @@ test("A precision landing loads both pots and transfers weight through an about-
 });
 
 test("The double cut can skim a rooftop, cushion a narrow landing and turn back to face the target", () => {
-  const g = new Run({ start: 1 });
+  const g = new Run({ start: 1, scout: "Levi" });
   const read = observer();
   let landed = 0,
     hip = Infinity,

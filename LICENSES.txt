@@ -10,6 +10,14 @@ Versilian Studios Chamber Orchestra 2 Community Edition (CC0 1.0).
 https://github.com/sgossner/VSCO-2-CE
 https://creativecommons.org/publicdomain/zero/1.0/
 
+The Fall of Vesper Ward
+
+The six campaign illustrations in assets/vesper and the portrait atlas
+assets/textures/cast/scouts.png were created with OpenAI ImageGen.
+The characters belong to their respective rights holders. Dialogue in
+assets/audio/ward-calls.mp3 uses synthetic voices generated with OpenAI
+Sound for this fan game.
+
 Blade sounds
 
 assets/audio/blades.s16le contains edited, layered and resampled selections

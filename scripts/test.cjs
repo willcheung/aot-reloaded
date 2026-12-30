@@ -26,6 +26,7 @@ const suites = {
   browser: [
     ["tests/browser/standalone.cjs"],
     ["tests/browser/selection.cjs"],
+    ["tests/browser/campaign.cjs"],
     ["tests/browser/leaderboard-offline.cjs"],
     ["tests/browser/lock.cjs"],
     ["tests/browser/score.cjs"],

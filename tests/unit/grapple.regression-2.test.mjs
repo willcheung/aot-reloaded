@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Run } from "../../src/simulation.mjs";
+import { moves } from "../../src/game/skills.mjs";
 import { V } from "../../src/shared.mjs";
 import { poseGiant } from "../../src/characters/giant.mjs";
 import { PerspectiveCamera } from "three";
@@ -295,7 +296,7 @@ test("precision uses the new aim if the camera flick and trigger land together",
   assert.equal(p.hooked, null);
 });
 test("precision Space does not disable a separately requested combat move", () => {
-  const g = setup(),
+  const g = setup({ scout: "Armin" }),
     { p } = g;
   p.grappleAssist = false;
   g.step(tick, { skill: 1 });
@@ -345,9 +346,9 @@ test("a missed side shot stays spent while looking back at a valid anchor", () =
 });
 
 test("special moves cannot bypass an empty shot or an out-of-range Titan", () => {
-  for (const skill of [1, 2, 3])
+  for (const skill of [1, 2, 3, 4])
     for (const far of [false, true]) {
-      const g = setup(),
+      const g = setup({ scout: moves[skill - 1].owner }),
         { p } = g;
       if (far) {
         enemy(g, 0, -72);

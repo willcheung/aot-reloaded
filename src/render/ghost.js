@@ -9,7 +9,7 @@ import { recorder, replay } from "../game/pace.mjs";
 // second animated scarf and the vapor trail make the silhouette legible
 // against both the shadowed trunks and the sunlit gaps between them.
 function double(scene, hero) {
-  const m = suit(rig("rider", 0, true));
+  const m = suit({ ...rig("rider", 0, true), scout: hero.scout });
   const material = new T.MeshLambertMaterial({
     color: 0xbba3ec,
     emissive: 0x845ce2,

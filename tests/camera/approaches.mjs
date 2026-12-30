@@ -21,7 +21,7 @@ for (const opener of starts)
     for (const x of [-1, 1]) {
       for (const press of [0, 59, 113, 177, 215])
         for (const [i, move] of moves.entries()) {
-          const g = new Run({ ...opener, night }),
+          const g = new Run({ ...opener, night, scout: move.owner }),
             p = g.p;
           let ready = false,
             relay = 0;
@@ -38,7 +38,7 @@ for (const opener of starts)
           const note = [move.id, opener.mode, opener.start, night, x, press].join(" ");
           assert.ok(!p.pass && !p.queue && !p.relay, note);
           if (move.id === "vault") assert.ok(ready && !g.hits, note);
-          else assert.ok(g.hits >= 1 && g.hits <= (move.id === "cyclone" ? 1 : 2), note);
+          else assert.ok(g.hits >= 1 && g.hits <= (move.id === "crosscut" ? 2 : 1), note);
           assert.ok(!relay || (move.id === "crosscut" && g.swarm && relay === 1 && g.hits === 2), note);
           totals[i]++;
           transfers += relay;
@@ -52,7 +52,7 @@ for (const aspect of [16 / 9, 390 / 844]) {
     tightest = Infinity;
   for (const [i, move] of moves.entries())
     for (const opener of starts) {
-      const g = new Run(opener),
+      const g = new Run({ ...opener, scout: move.owner }),
         cam = new PerspectiveCamera(60, aspect, 0.065, 800),
         lens = cameraRig(cam);
       for (let j = 0; j < 140; j++) {
@@ -90,9 +90,9 @@ for (const mode of ["hunt", "swarm"])
   for (const night of [false, true]) {
     const uses = moves.map(() => 0);
     let relays = 0;
-    const options = mode === "swarm" ? [2, 3, 1] : [1, 2, 3];
     for (const [start, boss] of roster.entries()) {
-      const g = new Run({ mode, start, night }),
+      const key = (start % moves.length) + 1;
+      const g = new Run({ mode, start, night, scout: moves[key - 1].owner }),
         p = g.p;
       while (!g.result && g.total < 180) {
         if (g.swarm?.interlude) assert.ok(resupply(g, g.swarm.wave === 1 ? 1 : 2));
@@ -109,14 +109,8 @@ for (const mode of ["hunt", "swarm"])
           !p.reload &&
           p.gas >= 39
         ) {
-          for (const key of options) {
-            if (!p.cooldowns[key - 1] && !(key === 1 && p.ready) && (key !== 3 || p.gas >= 46)) {
-              skill = key;
-              break;
-            }
-          }
+          if (!p.cooldowns[key - 1] && !(key === 1 && p.ready) && (key !== 3 || p.gas >= 46)) skill = key;
         }
-        if (p.pass?.move === "vault" && p.pass.progress > 0.6 && !p.cooldowns[1] && p.gas > 23) skill = 2;
         const foe = fastestThreat(g);
         const danger = Math.min(
           sweepTime(foe),

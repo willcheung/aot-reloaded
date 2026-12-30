@@ -9,6 +9,7 @@ import attack from "../../assets/textures/revised/attack.png";
 import revised from "../../assets/textures/revised/faces.png";
 import mikasa from "../../assets/textures/cast/mikasa.png";
 import mikasaFace from "../../assets/textures/cast/mikasa-face.png";
+import scouts from "../../assets/textures/cast/scouts.png";
 import faces from "../../assets/textures/cast/portraits.png";
 import horizon from "../../assets/textures/ward/horizon.png";
 import facade from "../../assets/textures/ward/stonework.png";
@@ -34,6 +35,7 @@ const sources = {
   revised,
   mikasa,
   mikasaFace,
+  scouts,
   faces,
   horizon,
   facade,

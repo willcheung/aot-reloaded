@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Line3, Quaternion } from "three";
 import { Run } from "../../src/simulation.mjs";
+import { moves } from "../../src/game/skills.mjs";
 import { rig } from "../../src/animation/rig.mjs";
 import { V, pi, tau } from "../../src/shared.mjs";
 import { replayScoutInput, shoulderApproach } from "../helpers/scout-input.mjs";
@@ -267,22 +268,23 @@ test("a sprinting strike can flow into a landing and a running dash can leave it
   }
 });
 
-test("Vault can hand off to either special without resetting the pose", () => {
+test("Vault ignores locked powers and flows into a regular nape cut without resetting the pose", () => {
   const m = rider(true);
-  for (const next of [2, 3]) {
-    const g = new Run({ start: 1 });
+  for (const next of [2, 3, 4]) {
+    const g = new Run({ start: 1, scout: "Armin" });
     const sample = continuity(m, { hand: 0.18, foot: 0.19, head: 0.102, tip: 0.51 });
     const sequence = new Set();
     let hits = 0;
     for (let j = 0; j < 410; j++) {
-      g.step(dt, { skill: j === 0 ? 1 : j === 136 ? next : 0 });
+      g.step(dt, { skill: j === 0 ? 1 : j === 136 ? next : 0, strike: g.p.ready && !hits });
+      assert.equal(g.p.bufferMove, 0);
       draw(m, g);
       sample();
-      if (g.p.pass) sequence.add(g.p.pass.move);
+      if (g.p.pass) sequence.add(g.p.pass.move ?? "strike");
       if (g.take().some((k) => ["hit", "break"].includes(k.type))) hits++;
     }
-    assert.deepEqual([...sequence], ["vault", next === 2 ? "crosscut" : "cyclone"]);
-    assert.equal(hits, next === 2 ? 2 : 1);
+    assert.deepEqual([...sequence], ["vault", "strike"]);
+    assert.equal(hits, 1);
   }
 });
 
@@ -290,10 +292,10 @@ test("both flanks align the moving prop with the existing hit marker on all seve
   const m = rider(true);
   let count = 0,
     maxGap = 0;
-  for (const skill of [0, 1, 2, 3])
+  for (const skill of [0, 1, 2, 3, 4])
     for (const [start, entry] of roster.entries())
       for (const dir of [-1, 1]) {
-        const g = new Run({ start }),
+        const g = new Run({ start, scout: moves[skill - 1]?.owner }),
           { p } = g;
         p.side = dir;
         let hits = 0,
@@ -318,7 +320,7 @@ test("both flanks align the moving prop with the existing hit marker on all seve
         }
         assert.ok(hits > 0, entry.id + " skill " + skill + " flank " + dir);
       }
-  assert.equal(count, roster.length * 2 * 5); // Crosscut lands both passes on every boss.
+  assert.equal(count, roster.length * 2 * 6); // Crosscut lands both passes on every boss.
   assert.ok(maxGap > 0);
 });
 
@@ -326,7 +328,7 @@ test("Crosscut follows a retreating neck during the Colossal steam intake on bot
   const m = rider(true);
   for (const x of [-1, 1])
     for (const hz of [30, 45, 60, 90, 100, 120]) {
-      const g = new Run({ start: roster.findIndex((t) => t.id === "colossal"), night: true }),
+      const g = new Run({ start: roster.findIndex((t) => t.id === "colossal"), night: true, scout: "Levi" }),
         { p, e } = g;
       const events = [];
       let paid = 0;
@@ -437,10 +439,18 @@ test("regression sequences for switching cables, catching a fall and brushing a 
   for (const [powered, seeds] of runs)
     for (const seed of seeds) {
       const sample = continuity(m, { hand: 0.32, foot: 0.32, head: 0.14 });
-      replayScoutInput(seed, powered, 665, (g) => {
-        draw(m, g);
-        sample();
-      });
+      // Keep the Cyclone entries and the Vault in these recorded input sequences.
+      const scout = [285, 490, 720].includes(seed) ? "Hange" : seed === 201 ? "Armin" : "Mikasa";
+      replayScoutInput(
+        seed,
+        powered,
+        665,
+        (g) => {
+          draw(m, g);
+          sample();
+        },
+        scout,
+      );
     }
 });
 

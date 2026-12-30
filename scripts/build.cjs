@@ -88,19 +88,29 @@ async function build(testPage = false) {
   const result = await esbuild.build({
     entryPoints: ["src/main.js"],
     // Compile the release roster into the menu and hunt rotation. No live unlock flag.
-    define: { "import.meta.previewTitans": JSON.stringify(testPage ? [] : ["jaw", "war"]) },
+    define: {
+      "import.meta.previewTitans": JSON.stringify(testPage ? [] : ["jaw", "war"]),
+      "import.meta.webBuild": JSON.stringify(web),
+    },
     bundle: true,
     publicPath: web ? "/" : "",
     assetNames: "assets/[name]-[hash]",
     entryNames: "assets/[name]-[hash]",
     outdir: output,
-    loader: { ".s16le": "binary", ".png": web ? "file" : "dataurl", ".mp3": web ? "file" : "binary" },
+    loader: {
+      ".s16le": "binary",
+      ".png": web ? "file" : "dataurl",
+      ".webp": web ? "file" : "dataurl",
+      ".mp3": web ? "file" : "binary",
+    },
     plugins: [assets],
     minify: true,
     write: false,
   });
   const js = result.outputFiles.find((file) => file.path.endsWith(".js"));
-  const input = ["web/style.css", "web/wordmark.css", "web/leaderboard.css"].map(read).join("\n");
+  const input = ["web/style.css", "web/wordmark.css", "web/leaderboard.css", "web/campaign.css"]
+    .map(read)
+    .join("\n");
   let html;
   if (web) {
     // All emitted file names are content-addressed.

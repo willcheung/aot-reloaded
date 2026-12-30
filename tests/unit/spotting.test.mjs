@@ -7,6 +7,7 @@ import { scoutStudy } from "../../src/animation/scout-study.mjs";
 import { pilotMotion } from "../../src/animation/acrobatics.mjs";
 import { V, pi, deltaAngle } from "../../src/shared.mjs";
 import { Run } from "../../src/simulation.mjs";
+import { moves } from "../../src/game/skills.mjs";
 import { strokeWeight } from "../../src/game/flight.mjs";
 
 function scout() {
@@ -83,7 +84,7 @@ test("The head leads the shoulders into a second catch, then holds the exit thro
 test("A full inversion keeps the chin tucked and a target behind the scout cannot wrench the head around", () => {
   const hero = scout();
   for (const skill of [0, 1, 2, 3]) {
-    const g = new Run({ start: 6 }),
+    const g = new Run({ start: 6, scout: moves[skill - 1]?.owner }),
       { p } = g;
     p.free = true;
     let prev,

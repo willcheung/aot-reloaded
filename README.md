@@ -2,17 +2,34 @@
 
 [Play in your browser](https://aot-reloaded.vibecodingdad.com/) · [Gameplay preview](https://vibecodingdad.com/static/images/projects/aot-reloaded.mp4) · [Field guide](docs/playing.md) · [Run locally](#run-locally)
 
-Play as Mikasa Ackerman. Defend the bell in Vesper Ward, hunt five Titans or race through the trees of Elderwood. This single-player Three.js fan game works with a mouse and keyboard, touch controls or a gamepad.
+Start as Mikasa Ackerman. Race Levi through Elderwood, protect three convoys and bring the squad home in [The Fall of Vesper Ward](#the-fall-of-vesper-ward). This single-player Three.js fan game works with a mouse and keyboard, touch controls or a gamepad.
 
 [![Mikasa faces the Attack Titan above the rooftops of Vesper Ward](web/rooftop.webp)](https://aot-reloaded.vibecodingdad.com/)
 
+## The Fall of Vesper Ward
+
+Choose **Start campaign** on the title screen or press **C**. Each mission unlocks one playable Scout. Preview all four in **Scout roster**. Each Scout has one power. The other three buttons stay grey and ignore input.
+
+| Scout | Key | Power |
+| --- | --- | --- |
+| Mikasa | **4** | Quick Strike reels in and cuts at the first clear nape opening. |
+| Armin | **1** | Vault flips behind the Titan and restores up to 12 gas. |
+| Hange | **3** | Cyclone interrupts nearby Titans and shatters incoming stones. |
+| Levi | **2** | Crosscut deals double damage on the return blade when both cuts land. |
+
+**Continue campaign** opens the next mission. Completed missions have a check mark and can be replayed without losing your best results. Open **Dialogue** on pause or after a mission to catch up on a missed call. [Campaign controls and objectives](docs/playing.md#the-fall-of-vesper-ward)
+
 ## Your first flight
 
-Aim until the ring turns gold, then **click once**. The Scout grapples, lines up the opening and cuts. To pick a body part, aim at a face, arm or leg before clicking. On touch, tap **Strike**. On a controller, press **X**.
+In **The First Breach**, hold **Space**, **Hook** on touch or **RT** on a controller to follow Levi. When a ring turns gold, click, tap **Boost** or press **X**. After the red flare, earn three boosts to protect the bell from its first hit. Finish all 20 rings to unlock Armin.
 
-**WASD** steers. Hold **S** to brake on a line. **Shift** dodges a red warning. Try the optional moves when you want a different approach. **1** vaults behind a Titan, **2** cuts twice and **3** breaks a guard.
+### Your first fight
 
-**Train first.** Open **Flight trial → Air drills** for five flying moves, then **Blade drills** to take down Armored. Both drills are unranked. Choose **Race** to return to the timed course.
+Aim at a Titan until the ring turns gold, then **click once**. The Scout grapples, lines up the opening and cuts. To pick a body part, aim at a face, arm or leg before clicking. On touch, tap **Strike**. On a controller, press **X**.
+
+**WASD** steers. Hold **S** to brake on a line. **Shift** dodges a red warning. Use your Scout’s power for a different approach. **1** activates Armin’s Vault, **2** Levi’s Crosscut, **3** Hange’s Cyclone and **4** Mikasa’s Quick Strike.
+
+**Practice in Arcade.** Open **Flight trial → Air drills** for five flying moves, then **Blade drills** to take down Armored. Both drills are unranked. Choose **Race** to return to the timed course.
 
 **[Try a dive](https://aot-reloaded.vibecodingdad.com/#dive).** From the starting roof, hold **Space** and click once before the ring turns blue. You can also click once without steering or grappling first. The Scout climbs above the shoulder, rolls over the belt and dives. For a longer approach, try **Elderwood**. For a cross cut, hold **W** and click without Space. Pull back with **S** before the draw to cancel.
 
@@ -29,6 +46,8 @@ Aim until the ring turns gold, then **click once**. The Scout grapples, lines up
 | ![The scout swings past the Colossal Titan’s shoulder](docs/images/forest.jpg) | ![A golden feather hangs inside a glowing forest gate](docs/images/flight.jpg) |
 
 ## Pick a mode
+
+Choose **Arcade** below the roster for quick play or training. All four modes are available from the start.
 
 | Mode | Goal | Something to try |
 | --- | --- | --- |
@@ -70,12 +89,12 @@ The portable game works offline. Personal bests and flight ghosts stay on this d
 
 ## Run locally
 
-Use Node.js 22 or newer, npm and a WebGL 2 browser.
+Use Node.js 22 or newer, npm and a WebGL 2 browser. Follow the [parallel Cloud workflow](docs/cloud-development.md) to start a task. Until the campaign is merged into `main`, select `integration/vesper-ward` to play the latest development build. After the merge, omit the `--branch` option.
 
 ```sh
-git clone https://github.com/willcheung/aot-reloaded.git
+git clone --branch integration/vesper-ward https://github.com/willcheung/aot-reloaded.git
 cd aot-reloaded
-npm ci
+npm ci --include=dev
 npm start
 ```
 

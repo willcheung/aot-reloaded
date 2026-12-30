@@ -6,8 +6,8 @@ import { suit } from "./costume.js";
 import { scoutPose, titanPose } from "../animation/motion.mjs";
 export { loadTextures } from "../render/assets.js";
 
-export function createActor(id, slot = 0) {
-  const actor = suit(makeFigure(id, slot));
+export function createActor(id, slot = 0, scout) {
+  const actor = suit(makeFigure(id, slot, scout));
   const pose = id === "rider" ? scoutPose : titanPose;
   // The owner supplies time and optional motion controls. Advance neither
   // the game nor the other actors, including duplicates of this profile.

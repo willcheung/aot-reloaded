@@ -36,7 +36,8 @@ function marquee() {
   $("scoreLights").append(path);
 }
 
-const web = ["https:", "http:"].includes(location.protocol);
+// A self-contained offline edition stays offline, even when opened over HTTP.
+const web = import.meta.webBuild && ["https:", "http:"].includes(location.protocol);
 const format = (n, timed) => (timed ? flightTime(n / 100) : n.toLocaleString("en-US"));
 
 function goal({ me, ahead }, timed) {
@@ -117,7 +118,7 @@ export function leaderboard({ read, write, sound, play, reduced }) {
     $("rivalScore").hidden = true;
     lastScore = -1;
     ticket = null;
-    if (run.practice || !web) return;
+    if (run.practice || run.story || run.p.scout.name !== "Mikasa" || !web) return;
     const request = shared(courseOf(run), run.night, { action: "start" });
     ticket = request;
     request.then((data) => {

@@ -1,6 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
+  "git": {
+    "deploymentEnabled": {
+      "integration/vesper-ward": false,
+      "feature/**": false
+    }
+  },
   "installCommand": "npm ci --include=dev --no-fund --no-audit",
   "buildCommand": "npm run build:web",
   "outputDirectory": "dist",

@@ -1,21 +1,24 @@
 // World units are metres. Fixed substeps keep presses, contacts and the
 // time-slowing strike window consistent over different rendering frame rates.
+import {
+  signalLevi,
+  advanceRescue,
+  leadScout,
+  flyWithLevi,
+  watchTrail,
+  intercept,
+} from "./game/companions.mjs";
+import { profile } from "./game/scouts.mjs";
+import { missionEvent } from "./game/campaign.mjs";
 import { armStrike, manualDive, powerInput, previewStrike } from "./game/strike-drive.mjs";
 import { maneuver } from "./game/maneuvers.mjs";
 import { makeStyle, groundStyle, trackStyle, cutStyle } from "./game/style.mjs";
 import { takeFollowUp } from "./game/openings.mjs";
 import { respond } from "./animation/reaction.mjs";
-import {
-  registerCut,
-  napeSurface,
-  bladeStop,
-  bladeTime,
-  focusStep,
-  quickStrikeSeconds,
-} from "./game/blade.mjs";
+import { registerCut, napeSurface, bladeStop, bladeTime, focusStep, quickWindow } from "./game/blade.mjs";
 import { stepBell, breachTime } from "./world/gantry.mjs";
 import { placeCanister, refuel } from "./game/supply.mjs";
-import { cancelApproach } from "./game/skills.mjs";
+import { cancelApproach, canUseMove } from "./game/skills.mjs";
 import { aimHook } from "./game/grapple.mjs";
 import { returnTarget } from "./game/follow-cut.mjs";
 import { attachPin } from "./game/swing.mjs";
@@ -190,6 +193,9 @@ export class Run {
     assisted = false,
     strikes = null,
     practice = "",
+    targets = huntOrder,
+    story = null,
+    scout,
   } = {}) {
     this.practice = makePractice(practice);
     if (this.practice) {
@@ -201,6 +207,8 @@ export class Run {
       assisted = true;
     }
     this.start = start;
+    this.targets = targets;
+    this.story = story;
     this.rival = rival;
     this.mode = mode;
     this.assisted = assisted && (mode === "hunt" || mode === "swarm");
@@ -210,6 +218,7 @@ export class Run {
     this.falls = [];
     this.night = night;
     this.p = pilot(strikes);
+    this.p.scout = profile(this.practice || mode === "clash" ? null : scout);
     if (this.forest) {
       this.p.pos.copy(clearingStart);
       this.p.surface = this.p.floor = clearingStart.y;
@@ -242,12 +251,20 @@ export class Run {
     else if (mode === "trial") {
       setupTrial(this, splits);
       this.trial.practice = !!this.practice;
+      if (story) this.levi = leadScout(new Run({ mode: "trial" }));
     } else if (mode === "swarm") setupSwarm(this);
     else this.spawn(intro);
     if (!this.you) placeCanister(this);
   }
   emit(type, point, number = 0, id = "", data = null) {
     if (this.practice) lessonContact(this, type);
+    if (this.story) missionEvent(this, type, number);
+    if (type === "lifeline") {
+      this.escape = intercept(this);
+      // Use the existing blade recovery so input stays live throughout
+      // the single rescue pass, including on low refresh displays.
+      bladeStop(this, 52);
+    }
     if (type === "hurt" || type === "wave") groundStyle(this.style);
     if (type === "disarm" && number && !this.practice) {
       // Only a blade that actually knocked a guarding hand away qualifies.
@@ -278,8 +295,8 @@ export class Run {
       let i = (this.defeated + 3) % locations.length;
       [x, z] = locations[i];
     }
-    const first = Math.max(0, huntOrder.indexOf(this.start));
-    const index = huntOrder[(first + this.defeated) % huntOrder.length];
+    const first = Math.max(0, this.targets.indexOf(this.start));
+    const index = this.targets[(first + this.defeated) % this.targets.length];
     this.e = giant(index, x, z, Math.atan2(p.pos.x - x, p.pos.z - z));
     this.e.hunt = true;
     if (this.night) {
@@ -301,6 +318,7 @@ export class Run {
     p.swing = 0;
     if (p.hooked) breakLine(p);
     this.next = 0;
+    if (this.story && !this.defeated) this.escape = watchTrail(this);
     this.emit("spawn", e.pos, this.defeated + 1, e.id);
   }
   toggleLook() {
@@ -358,7 +376,7 @@ export class Run {
     bladeStop(this, e.hp ? 8 : 12);
     const style = cutStyle(this, perfect, !e.hp, follow);
     if (style) gain += style.points;
-    const quick = pass?.quick && !this.practice ? 100 : 0;
+    const quick = pass?.quick && this.p.scout.move === "strike" && !this.practice ? 100 : 0;
     this.style.points += quick;
     gain += quick;
     if (!e.hp) {
@@ -396,6 +414,9 @@ export class Run {
     // Once the yoke has failed the result is fixed. Finish simulating
     // the fall without accepting a late kill, supply, shift or repair.
     const input = this.swarm?.failure ? { ...neutral } : { ...neutral, ...keys };
+    // Ignore other Scouts' keys before they can cancel a grapple, reset aim
+    // to the nape or enter the hit-stop buffer.
+    if (input.skill && !canUseMove(this, input.skill)) input.skill = 0;
     input.aimed = input.strike && this.p?.ready && this.p.aligned ? this.e : null;
     // Use the blue cue the player saw, before targeting or substeps advance.
     // An early buffered slash may still connect, but earns no reaction bonus.
@@ -424,13 +445,8 @@ export class Run {
     )
       input.hook = true;
     input.quick =
-      input.strike &&
-      !input.auto &&
-      wasReady &&
-      !this.p.zone &&
-      this.p.focus <= quickStrikeSeconds + this.p.firstFocus + 1e-8
-        ? this.e
-        : null;
+      input.strike && !input.auto && wasReady && !this.p.zone && quickWindow(this.p) ? this.e : null;
+    if (input.shift && this.story?.index === 2) signalLevi(this);
     if (input.tap) maneuver(this, input);
     let danger = false;
     if (!this.you && !this.down && (input.dashHeld || this.p.brakeTime)) {
@@ -589,11 +605,12 @@ export class Run {
         }
         if (input.strike) this.swings++;
         fly(this, input, q);
+        if (this.escape && this.story.rescued) advanceRescue(this, q, neutral);
         trackStyle(this);
         if (this.next) {
           this.next -= q;
           if (this.next <= 0) {
-            const lastInWave = this.swarm ? !this.swarm.alive : this.defeated === huntOrder.length;
+            const lastInWave = this.swarm ? !this.swarm.alive : this.defeated === this.targets.length;
             if (lastInWave && pendingLanding(this)) this.next = 0.05;
             else if (this.swarm) {
               finishTransfer(this);
@@ -607,6 +624,7 @@ export class Run {
       input.skill = 0;
       if (this.mode !== "clash") input.jump = false;
     }
+    if (this.levi) flyWithLevi(this);
     // A cue that opened between substeps was not yet visible. Give the
     // player the full 350 ms from the first frame that actually showed it.
     if (!wasReady && this.p?.ready)

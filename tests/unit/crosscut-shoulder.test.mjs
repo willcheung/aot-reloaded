@@ -41,7 +41,7 @@ test("Crosscut keeps both hands and boots clear of the heaving back on both cuts
   ];
   const start = roster.findIndex((b) => b.id === "colossal");
   for (const x of [-1, 1]) {
-    const g = new Run({ start, night: true, mode: "hunt" });
+    const g = new Run({ start, night: true, mode: "hunt", scout: "Levi" });
     const { p, e } = g;
     const hits = [];
     for (let i = 0; i < 435; i++) {
@@ -65,26 +65,26 @@ test("Crosscut keeps both hands and boots clear of the heaving back on both cuts
         assert.ok(gap > 0, joint.name + " through shoulder at " + i + " by " + -gap);
       }
     }
-    assert.deepEqual(hits, x < 0 ? [331, 401] : [336, 406]);
+    assert.deepEqual(hits, x < 0 ? [330, 400] : [334, 404]);
   }
 });
 
 test("a late Crosscut stays in the nape lane as the opponent turns side-on", () => {
   const start = roster.findIndex((b) => b.id === "attack");
-  const g = new Run({ start, night: true, mode: "hunt" });
+  const g = new Run({ start, night: true, mode: "hunt", scout: "Levi" });
   const hits = [];
   let gas;
   for (let i = 0; i < 380; i++) {
     g.step(1 / 120, { hook: i < 215, skill: i === 215 ? 2 : 0, x: -1 });
     for (const ev of g.take()) {
       if (ev.type === "skill") gas = g.p.gas;
-      if (ev.type === "hit") {
+      if (ev.type === "hit" || ev.type === "break") {
         assert.equal(g.p.gas, gas);
         assert.ok(Math.abs(g.p.angle) > 2.07);
         hits.push(i);
       }
     }
   }
-  assert.deepEqual(hits, [275, 345]);
+  assert.deepEqual(hits, [273, 343]);
   assert.equal(g.precise, 0);
 });

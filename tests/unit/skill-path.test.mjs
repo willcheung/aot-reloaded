@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Run } from "../../src/simulation.mjs";
+import { moves } from "../../src/game/skills.mjs";
 import { roster } from "../../src/characters/blueprints.mjs";
 
 const dt = 1 / 120;
 test("A special picks up the incoming line at the existing speed and heading", () => {
   for (const [start] of roster.entries())
     for (const skill of [1, 2, 3]) {
-      const g = new Run({ start }),
+      const g = new Run({ start, scout: moves[skill - 1].owner }),
         { p } = g;
       for (let i = 0; i < 600 && !p.pass; i++) g.step(dt, { skill: i ? 0 : skill });
       assert.ok(p.pass?.move);
@@ -21,7 +22,7 @@ test("A special picks up the incoming line at the existing speed and heading", (
 test("Both crossing cuts keep their hit tick and the outgoing line carries a continuous arc", () => {
   for (const [start] of roster.entries())
     for (const x of [-1, 1]) {
-      const g = new Run({ start }),
+      const g = new Run({ start, scout: "Levi" }),
         { p } = g;
       let age = 0,
         steps = 0,
@@ -36,7 +37,7 @@ test("Both crossing cuts keep their hit tick and the outgoing line carries a con
         g.step(dt, { skill: i ? 0 : 2, x });
         if (!pass) continue;
         age++;
-        for (const k of g.take()) if (k.type === "hit") contacts.push(age);
+        for (const k of g.take()) if (k.type === "hit" || k.type === "break") contacts.push(age);
         const elapsed = g.time - before;
         if (pass.arc && elapsed > 0) {
           steps++;
@@ -58,7 +59,7 @@ test("Both crossing cuts keep their hit tick and the outgoing line carries a con
 test("Cyclone carves across the moving neck without stalling or changing velocity on release", () => {
   for (const [start] of roster.entries())
     for (const x of [-1, 1]) {
-      const g = new Run({ start });
+      const g = new Run({ start, scout: "Hange" });
       const { p } = g;
       let steps = 0,
         contact = 0;

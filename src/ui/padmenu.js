@@ -10,6 +10,10 @@ export function menuNavigation() {
     if (screen === "menu") {
       return [
         "#scores,#inspect,#audio,#settings",
+        "#campaign",
+        "#squadLink",
+        "#arcadeLink",
+        "#arcadeBar button",
         ".modeGroup button",
         "#terrain button",
         "#faces button",
@@ -18,6 +22,12 @@ export function menuNavigation() {
         "#start",
         "#menuFoot button",
       ]
+        .map(group)
+        .filter((r) => r.length);
+    }
+    if (screen === "log") return group("#dialogue button").map((b) => [b]);
+    if (screen === "campaign") {
+      return ["#dispatchBar button", "#recruit", "#orders button", "#chapters button"]
         .map(group)
         .filter((r) => r.length);
     }
@@ -59,13 +69,19 @@ export function menuNavigation() {
     if (!items.length) return;
     const focus = document.activeElement;
     const initial =
-      screen === "menu"
-        ? get("start")
-        : forge
-          ? document.querySelector("#designChoices button[aria-pressed=true]") || items[0][0]
-          : !get("stores").hidden
-            ? get("supply0")
-            : get("resume");
+      screen === "campaign"
+        ? get("deployStory")
+        : screen === "menu"
+          ? get("choose").hidden
+            ? get("campaign")
+            : get("start")
+          : screen === "log"
+            ? get("closeLog")
+            : forge
+              ? document.querySelector("#designChoices button[aria-pressed=true]") || items[0][0]
+              : !get("stores").hidden
+                ? get("supply0")
+                : get("resume");
     let index = items.findIndex((r) => r.includes(focus));
     if (index < 0)
       index = Math.max(
@@ -85,7 +101,8 @@ export function menuNavigation() {
     }
     if (node !== focus) {
       node.focus({ preventScroll: true });
-      if (screen === "panel") node.scrollIntoView({ block: "nearest" });
+      if (screen === "panel" || screen === "campaign" || screen === "log")
+        node.scrollIntoView({ block: "nearest" });
     }
     if (tap(0)) node.click();
   };

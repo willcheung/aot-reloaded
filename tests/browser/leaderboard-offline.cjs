@@ -9,7 +9,11 @@ async function offline(b) {
   });
   const external = [];
   page.on("request", (req) => {
-    if (req.url().startsWith("http")) external.push(req.url());
+    if (
+      req.url().startsWith("http") &&
+      !(req.isNavigationRequest() && req.url() === page.url().split("#")[0])
+    )
+      external.push(req.url());
   });
   await click("#clash");
   await click("#faces button:nth-child(6)");
