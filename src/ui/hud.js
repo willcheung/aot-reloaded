@@ -7,7 +7,6 @@ import { returnTarget } from "../game/follow-cut.mjs";
 import { timeLeft } from "../game/openings.mjs";
 import { canRefuel } from "../game/supply.mjs";
 import { sat } from "../shared.mjs";
-import { huntOrder } from "../characters/blueprints.mjs";
 import { releaseAt, counterWindow, clearedSwipe } from "../game/rival.mjs";
 import { parts, guidedPoint, integrity, strength, downed, priorityPart } from "../game/zones.mjs";
 import { braced, napeDefense } from "../game/vulnerability.mjs";
@@ -205,6 +204,14 @@ export function HUD() {
     padKnown = null;
   function reset(g, isTouch) {
     clearReward();
+    for (const { button, move } of skills) {
+      const scout = g.p.scout;
+      const special = scout.move === move.id;
+      const title = move.name + " · " + move.gas + " gas · " + (special ? scout.detail : move.detail);
+      button.title = title;
+      button.setAttribute("aria-label", title);
+      button.classList.toggle("signature", special);
+    }
     touch = isTouch;
     lastEnemy = padKnown = null;
     $("objective").classList.remove("learned");
@@ -255,13 +262,15 @@ export function HUD() {
     rewardAt = null;
   }
   function reward(g, receipt) {
+    $("toast").classList.remove("intercept");
     showReward($("toast"), receipt);
     rewardAt = g.total;
     until = g.total + (receipt.detail ? 1.05 : 0.78);
   }
-  function popup(g, title, subtitle, duration = 1.27) {
+  function popup(g, title, subtitle, duration = 1.27, intercept = false) {
     clearReward();
     let box = $("toast");
+    box.classList.toggle("intercept", intercept);
     box.replaceChildren(document.createTextNode(title));
     if (subtitle) {
       let line = document.createElement("span");
@@ -285,7 +294,7 @@ export function HUD() {
     $("reticle").hidden = p.cable !== "";
     $("reticle").classList.toggle("attach", !pad && !touch && !!p.sight && !p.pinDown);
     mark(g, cam, needle);
-    write("objective", "Flight trial   ·   " + (g.night ? "Nightfall" : "Daylight"));
+    if (!g.story) write("objective", "Flight trial   ·   " + (g.night ? "Nightfall" : "Daylight"));
     write("targetName", "Gate " + Math.min(t.index + 1, gates.length) + " / " + gates.length);
     write("targetDistance", Math.round(t.distance) + " m");
     const bars = $("gates").children;
@@ -297,18 +306,19 @@ export function HUD() {
     write("chain", g.combo ? "×" + g.combo + " boost chain" : "Time");
     write("feathers", t.night ? t.feathers + " / " + featherCount + " feathers" : "");
     const delta = t.record && t.index ? t.splits.at(-1) - t.record[t.index - 1] : null;
-    write(
-      "split",
-      delta == null
-        ? t.record
-          ? "Best  " + flightTime(t.record.at(-1))
-          : "Gold  0:18.00"
-        : (delta < 0 ? "−" : "+") +
-            Math.abs(delta).toFixed(2) +
-            " s   ·   Best  " +
-            flightTime(t.record.at(-1)),
-    );
-    $("split").className = delta == null ? "" : delta < 0 ? "ahead" : "behind";
+    if (!g.story)
+      write(
+        "split",
+        delta == null
+          ? t.record
+            ? "Best  " + flightTime(t.record.at(-1))
+            : "Gold  0:18.00"
+          : (delta < 0 ? "−" : "+") +
+              Math.abs(delta).toFixed(2) +
+              " s   ·   Best  " +
+              flightTime(t.record.at(-1)),
+      );
+    $("split").className = g.story || delta == null ? "" : delta < 0 ? "ahead" : "behind";
     write("pace", Math.round(p.vel.length()) + " m/s");
     write("lock", p.pin ? "Anchored" : "Free look");
     tank(p.gas);
@@ -376,7 +386,7 @@ export function HUD() {
           (g.forest ? "Elderwood  " : "Hunt  ") +
             String(g.defeated + 1).padStart(2, "0") +
             " / " +
-            String(huntOrder.length).padStart(2, "0"),
+            String(g.targets.length).padStart(2, "0"),
         );
         $("segments").replaceChildren(...Array.from({ length: e.maxHp }, () => document.createElement("i")));
       } else {
@@ -415,6 +425,9 @@ export function HUD() {
       else if (k.type === "daze") popup(g, "Dazed", braced(e) ? "Cut a leg" : "Nape exposed", 0.88);
       else if (k.type === "resist") popup(g, "Recovering", "Switch targets", 0.75);
       else if (k.type === "hurt") popup(g, "−" + k.number + " HP", null, 0.69);
+      else if (k.type === "lifeline")
+        popup(g, "Levi blocked the hit", k.number + " damage prevented", 2.1, true);
+      else if (k.type === "slipstream") popup(g, "Slipstream", "+" + Math.round(k.number) + " gas", 1.2);
       else if (k.type === "grappleMode")
         popup(
           g,
@@ -473,8 +486,14 @@ export function HUD() {
       if (g.total >= until) clearReward();
       else pulseReward($("toast"), g.total - rewardAt, until - g.total, reduced);
     }
-    write("score", String(g.score).padStart(5, "0"));
-    write("chain", g.combo > 1 ? "×" + g.combo + " chain" : "Score");
+    if (g.story) {
+      const m = g.story;
+      write("score", g.swarm ? m.saved + " / 300" : g.defeated + " / " + g.targets.length);
+      write("chain", g.swarm ? "Evacuated" : "Titans down");
+    } else {
+      write("score", String(g.score).padStart(5, "0"));
+      write("chain", g.combo > 1 ? "×" + g.combo + " chain" : "Score");
+    }
     const threat = fastestThreat(g);
     const counter = !(p.zone && p.ready) && counterWindow(g, threat);
     const armed = !you && p.counter && threat === p.counter.attacker;
@@ -589,7 +608,9 @@ export function HUD() {
           atBell
             ? "Bell under attack"
             : s.precise >= 2
-              ? "✦  Bonus secured"
+              ? g.story
+                ? "✦  Repair used"
+                : "✦  Bonus secured"
               : "✦  Perfect cuts  " + s.precise + " / 2",
         );
         chart(g, cam);

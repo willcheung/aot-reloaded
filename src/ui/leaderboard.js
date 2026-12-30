@@ -117,7 +117,7 @@ export function leaderboard({ read, write, sound, play, reduced }) {
     $("rivalScore").hidden = true;
     lastScore = -1;
     ticket = null;
-    if (run.practice || !web) return;
+    if (run.practice || run.story || run.p.scout.name !== "Mikasa" || !web) return;
     const request = shared(courseOf(run), run.night, { action: "start" });
     ticket = request;
     request.then((data) => {

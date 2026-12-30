@@ -24,9 +24,12 @@ async function check(browser, base, mobile) {
   await page.addInitScript(() => {
     // Observe the two decoded loop sources while the real game clock runs.
     window.stems = [];
+    window.dispatches = [];
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
       if (this.loop && this.buffer?.duration > 100) window.stems.push(this.buffer.duration);
+      if (!this.loop && this.buffer?.duration > 43 && this.buffer.duration < 44)
+        window.dispatches.push(args.slice(1));
       return start.apply(this, args);
     };
   });
@@ -66,6 +69,9 @@ async function check(browser, base, mobile) {
       "All seven portraits must be painted when the menu opens",
     );
     await page.screenshot({ path: join(dir, mobile ? "web-phone.jpg" : "web-desktop.jpg") });
+    assert.ok(await page.isVisible("#campaign"));
+    assert.ok(await page.isHidden("#choose"));
+    await click("#arcadeLink");
     assert.equal(await page.getAttribute("#swarm", "aria-pressed"), "true");
     await click("#settings");
     assert.equal(await page.textContent("#songName"), "Bells of Vesper");
@@ -146,14 +152,40 @@ async function check(browser, base, mobile) {
     await click("#swarm");
     assert.match(await page.textContent("#description"), /scenery/);
     const count = (ext) => [...requests].filter((path) => ext.test(path)).length;
-    assert.equal(count(/\.(webp|png)$/), 19);
+    assert.equal(count(/\.(webp|png)$/) - count(/\/levi-.*\.webp$/), 20);
+    assert.equal(count(/\/levi-.*\.webp$/), 1);
     assert.equal(count(/\.mp3$/), 2);
     assert.equal(count(/\.m4a$/), 0);
+    const scores = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/scores") scores.push(request.method());
+    });
+    await page.goto(new URL("#campaign", base).href);
+    await page.reload();
+    await page.waitForSelector("body[data-ready][data-screen=campaign]", {
+      state: "attached",
+      timeout: 45000,
+    });
+    assert.equal(await page.textContent("#missionTitle"), "The First Breach");
+    await page.locator("#chapterArt").evaluate((img) => img.decode());
+    await click("#deployStory");
+    await page.waitForFunction(() => window.dispatches.length > 0, null, { timeout: 12000 });
+    assert.deepEqual(await page.evaluate(() => window.dispatches[0]), [0, 2.2]);
+    if (mobile) await click("#pauseGame");
+    else await page.keyboard.press("p");
+    await click("#pauseLog");
+    assert.ok(await page.isHidden("#logNote"));
+    await click("#transcript li:first-child button");
+    await page.waitForFunction(() => window.dispatches.length === 2);
+    assert.deepEqual(await page.evaluate(() => window.dispatches[1]), [0, 2.2]);
+    await click("#closeLog");
+    assert.equal(count(/\/ward-calls-.*\.mp3$/), 1);
+    assert.deepEqual(scores, [], "campaign must never start a ranked run");
     assert.deepEqual(failures, []);
     console.log(
       "WEB",
       mobile ? "phone" : "desktop",
-      "menu, leg combo link, saved camera settings, fonts, 19 textures, stereo score and hunt passed",
+      "menu, leg combo link, saved camera settings, fonts, 20 textures, stereo score, hunt and unranked campaign voice passed",
     );
   } finally {
     await ctx.close();

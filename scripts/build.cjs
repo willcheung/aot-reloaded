@@ -94,13 +94,20 @@ async function build(testPage = false) {
     assetNames: "assets/[name]-[hash]",
     entryNames: "assets/[name]-[hash]",
     outdir: output,
-    loader: { ".s16le": "binary", ".png": web ? "file" : "dataurl", ".mp3": web ? "file" : "binary" },
+    loader: {
+      ".s16le": "binary",
+      ".png": web ? "file" : "dataurl",
+      ".webp": web ? "file" : "dataurl",
+      ".mp3": web ? "file" : "binary",
+    },
     plugins: [assets],
     minify: true,
     write: false,
   });
   const js = result.outputFiles.find((file) => file.path.endsWith(".js"));
-  const input = ["web/style.css", "web/wordmark.css", "web/leaderboard.css"].map(read).join("\n");
+  const input = ["web/style.css", "web/wordmark.css", "web/leaderboard.css", "web/campaign.css"]
+    .map(read)
+    .join("\n");
   let html;
   if (web) {
     // All emitted file names are content-addressed.

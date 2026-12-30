@@ -12,6 +12,9 @@ import { V, smooth, pi } from "../shared.mjs";
 import { skinCuts } from "./cuts.js";
 import { crowdVeil } from "./crowd-frame.mjs";
 import { lens, targetLight, scoutLight, bodyLabels } from "./lens.js";
+import { breach } from "./breach.js";
+import { lanterns } from "./lanterns.js";
+import { flares } from "./flares.js";
 import { haze } from "./weather.js";
 import { steamFlow } from "./steam.mjs";
 import { makeWorld } from "./sky.js";
@@ -47,10 +50,25 @@ export function viewport(canvas, playSound) {
   const world = makeWorld(scene),
     film = lens(renderer, world),
     weather = haze(scene, world.chimneys, world.dusk);
-  const hero = createActor("rider"),
-    props = roost(scene);
-  const pace = pacePilot(scene, hero);
-  const edge = scoutLight(hero.mesh.material);
+  const props = roost(scene);
+  const scouts = new Map();
+  let hero, pace, edge;
+  function dress(name = "Mikasa") {
+    if (hero?.scout === name) return;
+    if (hero) {
+      hero.root.visible = false;
+      pace.clear();
+    }
+    if (!scouts.has(name)) {
+      const model = createActor("rider", 0, name);
+      scene.add(model.root);
+      scouts.set(name, { hero: model, pace: pacePilot(scene, model), edge: scoutLight(model.mesh.material) });
+    }
+    ({ hero, pace, edge } = scouts.get(name));
+    hero.root.visible = true;
+    edge.value = 0;
+    demo = null;
+  }
   const inspectionLight = studioKey(scene);
   const preview = manifestations(scene);
   let previewForm = null;
@@ -69,12 +87,11 @@ export function viewport(canvas, playSound) {
     }
     preview.draw(age * (form.type === "wall" ? 1.51 : 1.08));
   }
-  hero.root.position.copy(launch);
-  scene.add(hero.root);
+
   const castCache = {};
   const tower = belfry(scene, world.sight);
   const spare = canister(scene);
-  let foe;
+  let foe, signals, lights, gate;
   const camera = cameraRig(cam),
     fx = effects(scene, world.sight),
     fragments = debris(scene, (at, speed) => {
@@ -109,6 +126,9 @@ export function viewport(canvas, playSound) {
     return castCache[key];
   }
   function resetCast() {
+    signals?.clear();
+    lights?.clear();
+    gate?.clear();
     pace.clear();
     hero.fallen = null;
     for (const m of Object.values(castCache)) {
@@ -137,7 +157,8 @@ export function viewport(canvas, playSound) {
     cam.aspect = w / h;
     cam.updateProjectionMatrix();
   }
-  function title(t, idx = 0, swarm = false, trial = false, night = false, forest = false) {
+  function title(t, idx = 0, swarm = false, trial = false, night = false, forest = false, scout) {
+    dress(scout);
     demo = null;
     inspectionLight.visible = false;
     tower(null);
@@ -216,6 +237,7 @@ export function viewport(canvas, playSound) {
     if (m.id !== "rider") titanDetail(m, t, a.pose, a.fall);
   }
   function launchGame(g, reduced, savedFlight = null) {
+    dress(g.p.scout.name);
     previewForge(null);
     inspectionLight.visible = false;
     props(null);
@@ -228,7 +250,8 @@ export function viewport(canvas, playSound) {
     hero.root.visible = !g.you;
     world.stage(g.trial ? "forest" : g.forest ? "glade" : !!g.you);
     world.damage(g.district);
-    world.lighting(g.night);
+    // The rescue takes place at dusk, without imposing Arcade Nightfall rules.
+    world.lighting(g.night || !!(g.story && (g.forest || g.swarm?.wave === 3)));
     if (!g.trial && !g.forest) fragments.prepare(film, cam, fx.impacts);
     flash = hurt = last = 0;
   }
@@ -360,6 +383,13 @@ export function viewport(canvas, playSound) {
     spare(studyView ? null : g.district.supply, p.pos, cam.position);
     if (g.trial) pace.frame(g, cam, still);
     world.tick(t, cam, actor.root.position, g.trial, still);
+    if (g.story) {
+      (signals ??= flares(scene)).draw(g);
+      if (g.swarm) {
+        (lights ??= lanterns(scene)).draw(g);
+        (gate ??= breach(scene, world.gate)).draw(g);
+      }
+    }
     weather(
       t,
       hero.root.visible ? hero : actor,
@@ -442,6 +472,7 @@ export function viewport(canvas, playSound) {
     fallView = false,
     demo = null;
   function inspect(stage, reduced = false) {
+    dress(stage.pilot);
     // The white shell catches the afternoon sun from behind. Hold detail
     // in its ridges as the user turns the figure towards the key light.
     inspectionLight.intensity =
@@ -462,6 +493,7 @@ export function viewport(canvas, playSound) {
         tower(null);
         spare(null);
         hero.root.visible = true;
+        if (stage.pilot) world.lighting(false);
         hero.root.position.copy(launch);
         hero.root.rotation.set(0, 0, 0);
       }
@@ -567,6 +599,8 @@ export function viewport(canvas, playSound) {
     film.draw(scene, cam, stage.clock, 0, 0, 0, motion.range);
     scene.fog.density = fog;
   }
+  dress();
+  hero.root.position.copy(launch);
   resize();
   return {
     scene,
@@ -575,8 +609,10 @@ export function viewport(canvas, playSound) {
     world,
     film,
     weather,
-    hero,
-    bestFlight: pace.finish,
+    get hero() {
+      return hero;
+    },
+    bestFlight: (time) => pace.finish(time),
     select,
     resize,
     title,

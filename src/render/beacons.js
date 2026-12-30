@@ -68,7 +68,7 @@ function hoop(root) {
   }
   group.add(sockets);
   const matrix = new T.Matrix4();
-  return function draw(gate, rad, time, role, alpha, gold) {
+  return function draw(gate, rad, time, role, alpha, gold, distress) {
     group.visible = !!gate && alpha > 0.001;
     if (!group.visible) return;
     group.position.copy(gate.center);
@@ -80,7 +80,15 @@ function hoop(root) {
     t.value = time;
     sockets.visible = active;
     bright.color.setHex(gold ? 0xffff96 : 0x97fff9);
-    ink.value.setRGB(...(gold ? [3.75, 1.42, 0.089] : active ? [0.11, 2.32, 2.67] : [0.18, 0.85, 1.27]));
+    ink.value.setRGB(
+      ...(gold
+        ? [3.75, 1.42, 0.089]
+        : distress
+          ? [3.1, 0.19, 0.075]
+          : active
+            ? [0.11, 2.32, 2.67]
+            : [0.18, 0.85, 1.27]),
+    );
     opacity.value = alpha;
   };
 }
@@ -195,8 +203,8 @@ export function beacons(root) {
     const age = time - t.last;
     feather(t.night && gates[i], time, 1);
     preview(t.night && gates[i + 1], time, 0.49);
-    rings[0](gates[i], r, time, 0, 1, ready);
-    rings[1](gates[i + 1], r, time, 1, 0.39, false);
+    rings[0](gates[i], r, time, 0, 1, ready, t.distress);
+    rings[1](gates[i + 1], r, time, 1, 0.39, false, t.distress);
     rings[2](gates[i + 2], r, time, 2, i > 0 ? 0.1 : 0, false);
     rings[3](gates[i - 1], r * (1 + age * 0.85), time, 3, still ? 0 : 1 - smooth(age / 0.29), t.hit);
     bloom.visible = !still && i > 0 && age < 0.75;

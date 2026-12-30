@@ -151,17 +151,18 @@ export function gateReel(g, p, input, dt) {
   }
   p.hookTime += dt;
   const speed =
-    20.5 +
-    input.z * 5.7 +
-    Math.min(5, g.combo * 0.92) +
-    (t.burst ? 10.8 : p.boost ? 8.2 : 0) +
-    10 * smooth(t.draft * 3);
+    p.scout.speed *
+    (20.5 +
+      input.z * 5.7 +
+      Math.min(5, g.combo * 0.92) +
+      (t.burst ? 10.8 : p.boost ? 8.2 : 0) +
+      10 * smooth(t.draft * 3));
   // Approach under tension, preserving sideways velocity. Releasing at
   // the rim lets momentum carry through the centre into the next arc.
   const dir = t.axis.clone();
   const exit = smooth((5.1 - t.distance) / 5.1);
   if (dir.dot(gate.dir) > 0.06) dir.lerp(gate.dir, exit * 0.68).normalize();
-  const wish = dir.multiplyScalar(speed).addScaledVector(gate.right, 13 * input.x);
+  const wish = dir.multiplyScalar(speed).addScaledVector(gate.right, 13 * input.x * p.scout.agility);
   // Give a requested turn clearance above the launch lane. Redirect the
   // existing pull upward, never add speed or skip the gate's crossing test.
   if (p.flightState.bankRequest && p.pos.y - p.floor < 3.15) {

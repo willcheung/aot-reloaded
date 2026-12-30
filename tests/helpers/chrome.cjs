@@ -104,6 +104,7 @@ async function play(
     record = false,
     edition = "current",
     localSite = null,
+    landing = false,
     fullCast = false,
     assisted,
   } = {},
@@ -174,10 +175,14 @@ async function play(
     await page.waitForSelector("body[data-ready]", { state: "attached" });
     await page.evaluate(() => document.fonts.ready);
   };
-  await page.goto(
+  const entry = new URL(
     (fullCast ? await castFixture() : localSite) ??
       (edition === "current" ? url : pathToFileURL(path.resolve(offline, edition, "index.html")).href),
   );
+  // Existing arcade fixtures start at their mode picker. Title and
+  // campaign tests exercise the actual fresh-player entry point.
+  if (!landing && !entry.hash && edition === "current") entry.hash = "arcade";
+  await page.goto(entry.href);
   await ready();
   const box = async (s) => {
     const r = await page.locator(s).boundingBox();

@@ -137,7 +137,7 @@ export function transferCut(g) {
 }
 function interrupt(g) {
   const { e } = g,
-    radius = 28;
+    radius = g.p.scout.name === "Hange" ? 42 : 28;
   let count = 0;
   for (const other of g.swarm?.units ?? [e]) {
     if (!other.hp || horizontal(other.pos, e.pos) > radius) continue;
@@ -268,6 +268,11 @@ function finish(g, a) {
   const { p, e } = g;
   p.pass = null;
   if (a.move === "vault") {
+    if (p.scout.name === "Armin") {
+      const restored = min(12, 100 - p.gas);
+      p.gas += restored;
+      if (restored > 0) g.emit("slipstream", p.pos, restored);
+    }
     p.glide = 0.41;
     p.assist = p.gas ? 0.48 : 0;
     p.hookTime = max(1.38, p.hookTime);
@@ -319,7 +324,8 @@ export function performMove(g, dt, collision, survey) {
       // Both cuts strike the top of a crawler's neck. The returning
       // shoulder rolls back, but the contact normal still points up.
       const contact = e.low && a.move === "crosscut" ? { ...a, slope: pi / 2, low: true } : a;
-      g.critical(a.crit && !a.connected, speed, contact);
+      const returning = p.scout.name === "Levi" && a.move === "crosscut" && a.landed;
+      a.landed = g.critical(a.crit && !a.connected, speed, returning ? { ...contact, damage: 2 } : contact);
       if (a.move === "crosscut" && (!a.double || a.connected)) a.releasing = true;
       a.connected = true;
       if (p.gas && !e.hp && g.swarm?.alive && a.move === "crosscut" && !a.double && !a.second)

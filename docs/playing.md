@@ -1,12 +1,41 @@
 # Field guide
 
-[Play in a browser](https://aot-reloaded.vibecodingdad.com/) · [Controls](#controls) · [Back to the project](../README.md)
+[Play in a browser](https://aot-reloaded.vibecodingdad.com/) · [Campaign](#the-fall-of-vesper-ward) · [Controls](#controls) · [Back to the project](../README.md)
+
+## The Fall of Vesper Ward
+
+Choose **Start campaign** on the title screen or press **C** on a keyboard or **View** on a controller. The campaign follows one route. **Continue campaign** opens the next mission. A check mark means you finished that mission and can replay it.
+
+1. **The First Breach** · Hold **Space**, **Hook** on touch or **RT** on a controller. Race Levi to the sixth ring. He turns back at the red flare. Finish all 20 rings. When a ring turns gold, click, tap **Boost** or press **X**. Three boosts after the flare earn a shield against the first hit on the bell.
+2. **The Bell** · Defend the tower for three waves. Hange rings the bell automatically when a convoy crosses. Each wave can save 80 people on foot and 20 more by wagon if the bell has at least 75 strength when the last attacker falls. Two perfect cuts repair up to 8 strength once per wave. Choose [supplies](#between-waves) between waves. If the bell falls, retry the defense.
+3. **The Last Flare** · Find Levi at the green flare. Use the mouse wheel, tap the Titan’s name or press left or right on the D-pad to [target a leg](#target-a-body-part). Cut the same leg until the first Titan falls. Killing it also frees Levi. Watch for **Levi blocks next hit**. He swoops in on the next hit that would cost health. A dodge or parry saves his block for later. Defeat all three Titans to finish the campaign.
+
+**Missed a line?** Captions stay on even with sound or hints off. Open **Dialogue** while paused, between waves or on the mission report to read the log for this attempt. With sound on, select the speaker next to a voiced line to hear it again.
+
+**Mission select** leaves the current attempt. Restart the mission from the beginning or choose a completed one. This browser keeps mission progress, the fastest flight, the shield, the highest evacuation count and your Scout choice. If storage is blocked, progress lasts for the session. For a shortcut, add `#campaign` or `#arcade` to the game address.
+
+### Scout roster
+
+Drag to turn the Scout and choose **Face** for a closer look. You can preview anyone. Choose **Equip** once they are unlocked. Speed affects running, reeling in and flying through the gates. Agility affects air steering and how soon you can dodge again.
+
+| Scout | Unlock | Speed | Agility | Signature |
+| --- | --- | ---: | ---: | --- |
+| Mikasa | Available from the start | 100% | 100% | **Quick Strike** adds 100 points for a nape cut started within 0.35 seconds of blue. |
+| Armin | Finish The First Breach | 112% | 104% | **Slipstream** restores up to 12 gas when a Vault finishes. |
+| Hange | Finish The Bell | 96% | 118% | **Wide Cyclone** interrupts Titans and destroys rocks within 42 m. The normal radius is 28 m. |
+| Levi | Finish The Last Flare | 108% | 125% | **Spinning Cut** deals two points of damage on the return blade when both Crosscut strikes land. |
+
+These are bonuses to the usual controls. In a mission where the selected Scout is already your partner, is at the bell or needs rescuing, Mikasa leads unless you pick someone else. Your selection returns when the Scout is free.
+
+**Arcade** is available immediately below the roster. You can use unlocked Scouts in Scout hunt, Swarm and Flight trial races. Each Scout keeps separate personal records. For global scores, ranked challenges and drills, the Scout uses Mikasa’s standard kit. Campaign results stay separate from Arcade. Titan clash keeps its Titan controls.
 
 ## First flight
 
-**Aim at the Titan and click once.** The Scout grapples and cuts when the path opens. You can let go right away. Pull back with **S** before the draw to cancel. On touch, tap **Strike**. On a controller, press **X**. Each new attack needs a fresh press.
+In **The First Breach** or **Arcade → Flight trial → Race**, hold **Space**, **Hook** on touch or **RT** on a controller. Steer through the rings. Click, tap **Boost** or press **X** as a ring turns gold.
 
 ### Your first hunt
+
+**Aim at the Titan and click once.** The Scout grapples and cuts when the path opens. You can let go right away. Pull back with **S** before the draw to cancel. On touch, tap **Strike**. On a controller, press **X**. Each new attack needs a fresh press.
 
 **Jaw and War Hammer** are preview only. Select either gray portrait and choose **Inspect** to view the Titan. Choose an unlocked portrait to start a match.
 
@@ -171,7 +200,7 @@ In Hunt, disabling the left arm prevents Attack’s swipe or Beast’s throw. Wa
 
 **Read your score.** The large number is the total gained on that hit. The smaller line shows the bonuses already included. A perfect dodge earns **110** and cutting a guarding arm earns **150**.
 
-- **Quick Strike** adds **100** if you press attack within **0.35 seconds** of blue and land the nape cut. It stacks with speed, precision and combo bonuses.
+- **Mikasa’s Quick Strike** adds **100** if you press attack within **0.35 seconds** of blue and land the nape cut. It stacks with speed, precision and combo bonuses.
 - Complete a corkscrew, stay airborne and hit the nape within **2.15 seconds** for **300** extra.
 - Disable the supporting arm, cut the knee on that side, then strike the exposed nape before the timer runs out. That takedown adds **250** to the usual follow-up.
 - Keep the hit chain alive. The third nape hit adds **100**, the sixth adds **200**, and every third hit from the ninth adds **300**.

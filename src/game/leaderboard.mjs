@@ -14,7 +14,7 @@ export function courseOf({ mode, forest }) {
 }
 
 export function mark(run) {
-  if (run.practice || !run.result) return 0;
+  if (run.practice || run.story || (run.p?.scout && run.p.scout.name !== "Mikasa") || !run.result) return 0;
   if (run.trial) return run.result === "finished" ? Math.round(run.trial.clock * 100) : 0;
   return run.score;
 }

@@ -293,12 +293,59 @@ async function check(browser, localSite) {
     "Global · four flights, 24 ranked players, scroll past 10, #24 to #2, no duplicates, tie, slower run, reload, day/night and touch swipe passed",
   );
 }
+// Scout speed affects trial times. A faster kit gets its own splits
+// and pace ghost, and must never request a ranked score ticket.
+async function scoutRecords(browser, localSite) {
+  const {
+    page: p,
+    frame,
+    ready,
+    click,
+    done,
+  } = await play(browser, { localSite, reduce: true, landing: true });
+  const requests = [];
+  p.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/scores" && request.method() === "POST")
+      requests.push(request.method());
+  });
+  await p.evaluate(() => localStorage.setItem("bellfall.2.vesper.1", JSON.stringify({ flight: 2600 })));
+  await p.reload();
+  await ready();
+  await click("#squadLink");
+  await click("#candidates button:nth-child(2)");
+  await click("#equip");
+  await click("#arcadeLink");
+  await click("#trial");
+  assert.match(await p.textContent("#arcadeScout"), /Armin/);
+  await click("#start");
+  await p.keyboard.down("Space");
+  await frame(410, 80);
+  await p.keyboard.up("Space");
+  assert.match(await p.textContent("#result"), /20 gates.*New personal best/);
+  assert.ok(await p.isHidden("#arcade"));
+  await click("#quit");
+  const time = await p.textContent("#recordTime");
+  assert.notEqual(time, "—");
+  assert.ok(await p.isVisible("#paceGhost"));
+  for (const index of [1, 2]) {
+    await click("#arcadeScout");
+    await click("#candidates button:nth-child(" + index + ")");
+    await click("#equip");
+    assert.equal(await p.textContent("#recordTime"), index === 1 ? "—" : time);
+    assert.equal(await p.isVisible("#paceGhost"), index === 2);
+  }
+  assert.deepEqual(requests, []);
+  await done();
+  console.log("Scout records · Armin keeps a separate time and ghost, no ranked ticket");
+}
+
 (async () => {
   const app = server(undefined, () => time);
   app.listen(0, "127.0.0.1");
   await once(app, "listening");
   const browser = await launch();
   try {
+    await scoutRecords(browser, "http://127.0.0.1:" + app.address().port + "/");
     await check(browser, "http://127.0.0.1:" + app.address().port + "/");
     await controller(browser, "http://127.0.0.1:" + app.address().port + "/");
   } finally {

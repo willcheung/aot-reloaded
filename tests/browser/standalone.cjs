@@ -40,6 +40,8 @@ async function check(browser, file) {
   assert.equal(await p.textContent("h1"), "Attack on Titan Reloaded");
   assert.equal(await p.title(), "Attack on Titan Reloaded · Titan Hunt");
   assert.equal(await p.getAttribute("canvas#game", "aria-label"), "Attack on Titan Reloaded game view");
+  assert.ok(await p.isVisible("#campaign"));
+  await p.locator("#arcadeLink").dispatchEvent("click");
   await p.locator("#hunt").dispatchEvent("click");
   await p.keyboard.press("ArrowRight");
   await p.keyboard.press("Enter");
@@ -85,6 +87,20 @@ async function check(browser, file) {
   await p.locator("#quit").evaluate((el) => el.click());
   await step(3);
   assert.equal(await page(), "menu");
+  // With storage blocked, a finished flight should still unlock the
+  // next mission and survive a trip back to the arcade menu.
+  await p.keyboard.press("c");
+  await p.keyboard.press("Enter");
+  await p.keyboard.down("Space");
+  await p.evaluate(() => {
+    for (let i = 0; i < 650 && document.body.dataset.screen === "play"; i++) window.advance(1, 60);
+  });
+  await p.keyboard.up("Space");
+  assert.equal(await page(), "campaign");
+  assert.match(await p.textContent("#saveStatus"), /this session/);
+  await p.keyboard.press("Escape");
+  await p.keyboard.press("c");
+  assert.equal(await p.textContent("#missionTitle"), "The Bell");
   assert.deepEqual(network, [], "the portable file requested another asset");
   assert.deepEqual(errors, []);
   console.log(

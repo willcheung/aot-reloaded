@@ -1,3 +1,5 @@
+import { guardHit } from "./campaign.mjs";
+import { defaultScout } from "./scouts.mjs";
 import { carriesLanding, followWall, vault } from "./parkour.mjs";
 import { brushRibs } from "../world/ribs.mjs";
 import { balanceOnCap, landingLoad } from "./foothold.mjs";
@@ -62,6 +64,7 @@ import { napeDefense } from "./vulnerability.mjs";
 const { sin, cos, abs, atan2, max, min } = Math;
 export function pilot(strikes = null) {
   const p = {
+    scout: defaultScout,
     pos: launch.clone(),
     vel: new V(),
     yaw: 0,
@@ -259,7 +262,7 @@ function hook(g, p, e, input, dt) {
   const excess = r - radius + (paired && !e.low ? rear * reelAllowance(e, p.queue, rad, dt) : 0);
   const near = 1 - smooth((excess - 1.5) / 25);
   const cruise = (1 + input.z * 0.19) * (1 + 0.25 * (g.swarm?.ranks[1] || 0));
-  const speed = (p.boost > 0 ? 52 : 34) * cruise;
+  const speed = (p.boost > 0 ? 52 : 34) * cruise * p.scout.speed;
   const rate = lerp(2.53, 0.59, rear);
   const desiredSide = near * min(r * rate, 22.5) * p.dir * cruise;
   const desired = -clamp(excess * (excess > 0 ? 4.25 : 12), -22, speed);
@@ -536,7 +539,7 @@ function collision(g, p, e, dt, cutting = false, forward = false) {
 }
 export function hurt(g, loss, kick) {
   let p = g.p;
-  if (p.invuln > 0 || !p.health) return false;
+  if (p.invuln > 0 || !p.health || guardHit(g, loss)) return false;
   if (g.practice) loss = Math.min(loss, p.health - 1);
   if (loss >= p.health) p.releaseMotion = pilotMotion(p);
   p.health = max(0, p.health - loss);
@@ -769,7 +772,7 @@ function steer(g, input, dt) {
     p.thrust = null;
     p.powerState = "";
     p.dash = 0.173;
-    p.cd = 0.89;
+    p.cd = 0.89 / p.scout.agility;
     p.boost = 0.31;
     // A neutral dodge on a taut rear line follows the arc under tension.
     // A straight burst here can overshoot a small target by a full orbit.
@@ -844,7 +847,7 @@ function steer(g, input, dt) {
       } else {
         vel.x *= Math.exp(-0.43 * dt);
         vel.z *= Math.exp(-0.43 * dt);
-        vel.addScaledVector(move, 20.6 * dt);
+        vel.addScaledVector(move, 20.6 * dt * p.scout.agility);
       }
     }
   }

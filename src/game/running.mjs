@@ -40,7 +40,7 @@ function startTurn(p, f, move, speed, dt) {
   };
 }
 
-const sprintSpeed = 9.6;
+const pace = (p) => 9.6 * p.scout.speed;
 function clearToRun(p, f) {
   return (
     !p.swing &&
@@ -119,7 +119,7 @@ export function runGround(p, move, dt, supply) {
     Math.max(f.run, previous?.drive || 0) > 0.68 &&
     f.weight < 0.05 &&
     speed > 6.92 &&
-    speed < 10.1
+    speed < 10.1 * p.scout.speed
   ) {
     f.cutback = startTurn(p, f, move, speed, dt) || previous;
   }
@@ -136,10 +136,10 @@ export function runGround(p, move, dt, supply) {
       }
     }
   }
-  f.running = ready && !turn?.held && speed > 3.15 && speed < 10.1;
+  f.running = ready && !turn?.held && speed > 3.15 && speed < 10.1 * p.scout.speed;
   if (f.running && !opposite && !turn && !f.setoff && !f.cadence) sidestep(p, move, dt, supply);
-  v.x = lerp(v.x, move.x * sprintSpeed, decay(groundResponse, dt));
-  v.z = lerp(v.z, move.z * sprintSpeed, decay(groundResponse, dt));
+  v.x = lerp(v.x, move.x * pace(p), decay(groundResponse, dt));
+  v.z = lerp(v.z, move.z * pace(p), decay(groundResponse, dt));
 }
 
 // Distance due to the incoming velocity under exponential steering,
@@ -189,7 +189,7 @@ export function settleRun(g, dt, input) {
     const hold = redirect ? 0.069 * smooth((Math.abs(deltaAngle(f.yaw, lane)) - 0.98) / 1.93) : 0;
     const horizon = redirect ? 0.1 + hold : Infinity;
     const time = coastTime(dt, horizon);
-    const drive = redirect ? sprintSpeed * (horizon - time) : 0;
+    const drive = redirect ? pace(p) * (horizon - time) : 0;
     const marks = bootMarks(p, g.time - dt);
     const first =
       Math.abs(marks[1].lift - marks[0].lift) > 0.023
@@ -214,8 +214,8 @@ export function settleRun(g, dt, input) {
       // Match the incoming stride to the new foothold under load.
       const d = 0.121 + hold,
         push = coastTime(dt, d);
-      const dx = p.vel.x * push + sprintSpeed * Math.sin(lane) * (d - push);
-      const dz = p.vel.z * push - sprintSpeed * Math.cos(lane) * (d - push);
+      const dx = p.vel.x * push + pace(p) * Math.sin(lane) * (d - push);
+      const dz = p.vel.z * push - pace(p) * Math.cos(lane) * (d - push);
       const distance = Math.hypot(dx, dz);
       const phase = (first < 0 ? 0.5 : 0) + 0.104;
       stop.phase = deltaAngle(f.gait + distance * sprintRate, tau * phase);

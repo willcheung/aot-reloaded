@@ -64,7 +64,23 @@
    </div>
   </div>
  </div>
- <div id="choose">
+ <div id="routes">
+  <button id="campaign" aria-keyshortcuts="C">
+   <span id="routeTag"><svg><use href="#bell"/></svg>Campaign <small id="campaignTag">Start here</small></span>
+   <strong>The Fall of Vesper Ward</strong>
+   <span id="campaignNext"></span>
+   <span id="routeProgress" aria-hidden="true"><i></i><i></i><i></i></span>
+   <span id="campaignAction"><svg><use href="#play"/></svg><b id="campaignLabel">Start campaign</b><svg class="enter"><use href="#enter"/></svg></span>
+  </button>
+  <button id="squadLink"><svg><use href="#blades"/></svg>Scout roster <span id="squadCount"></span><svg><use href="#chevron"/></svg></button>
+  <button id="arcadeLink"><span>Arcade</span><small>Quick play &amp; training</small><svg><use href="#chevron"/></svg></button>
+ </div>
+ <div id="choose" hidden>
+  <div id="arcadeBar">
+    <button id="backTitle"><svg><use href="#back"/></svg>Title</button>
+    <span>Arcade</span>
+    <button id="arcadeScout"></button>
+  </div>
   <div class="modeGroup" aria-label="Game mode">
    <button id="hunt" aria-pressed="false">Scout hunt</button><button id="swarm" aria-pressed="true">Swarm</button><button id="clash" aria-pressed="false">Titan clash</button>
    <button id="trial" aria-pressed="false">Flight trial</button>
@@ -105,6 +121,54 @@
  <button id="settings" title="Settings" aria-label="Settings"><svg><use href="#controls"/></svg></button>
  <button id="full" title="Full screen" aria-label="Full screen"><svg><use href="#screen"/></svg></button>
 </div>
+<section id="chronicle" hidden aria-labelledby="missionTitle">
+ <img id="chapterArt" alt="">
+ <div id="paper">
+  <div id="dispatchBar">
+   <button id="backTitleStory"><svg><use href="#back"/></svg>Title</button>
+   <span>The Fall of Vesper Ward</span>
+   <button id="reportLog" hidden><svg><use href="#book"/></svg>Dialogue</button>
+   <button id="storyScout"><svg><use href="#blades"/></svg><b></b></button>
+  </div>
+  <div id="brief">
+   <div id="missionArea"></div>
+   <h2 id="missionTitle" aria-live="polite"></h2>
+   <p id="dispatch"></p>
+   <div id="task"><svg><use id="taskIcon" href="#bolt"/></svg><div><strong id="order"></strong><span id="reward"></span></div></div>
+   <div id="orders">
+    <button id="deployStory" class="primary"><svg><use href="#play"/></svg><span></span></button>
+    <button id="retryStory" hidden>Replay</button>
+   </div>
+   <button id="recruit" hidden><i class="likeness"></i><span></span><svg><use href="#chevron"/></svg></button>
+   <div id="saveStatus" role="status"></div>
+  </div>
+  <nav id="chapters" aria-label="Campaign missions"></nav>
+ </div>
+</section>
+<dialog id="dialogue" aria-labelledby="logTitle">
+ <header><h2 id="logTitle">Dialogue</h2><button id="closeLog" autofocus>Close</button></header>
+ <p id="logNote" hidden>Sound is off. Turn it on in Settings to replay voices.</p>
+ <ol id="transcript"></ol>
+</dialog>
+<section id="squad" hidden aria-labelledby="rosterTitle">
+ <div id="spinScout" aria-label="Drag to rotate"></div>
+ <div id="rosterTools">
+  <button id="backSquad"><svg><use href="#back"/></svg>Back</button>
+  <button id="closeUp"><svg><use href="#magnify"/></svg><span>Face</span></button>
+ </div>
+ <div id="rosterPanel">
+  <div id="rosterTitle" class="smallcaps">Scout roster</div>
+  <h2 id="pilotName" aria-live="polite"></h2>
+  <div id="candidates" role="group" aria-label="Preview a Scout"></div>
+  <div id="pilotStats">
+   <div>Speed <b></b><span><i></i></span></div>
+   <div>Agility <b></b><span><i></i></span></div>
+  </div>
+  <div id="scoutTechnique"><strong></strong><p></p></div>
+  <button class="primary" id="equip"><svg><use href="#play"/></svg><span></span></button>
+  <div id="pilotStatus"></div>
+ </div>
+</section>
 <section id="gallery" hidden aria-label="Character viewer">
  <div id="turntable" aria-label="Drag to rotate, scroll or pinch to zoom"></div>
  <header>
@@ -154,6 +218,7 @@
  </div>
 </section>
 <section id="hud" hidden>
+ <div id="radio" hidden role="status"><i class="likeness"></i><div><strong></strong><span></span></div></div>
  <div id="scope">
   <div class="leftTop">
    <div class="smallcaps" id="objective"></div>
@@ -164,6 +229,7 @@
     <div id="bellStatus"><svg><use href="#bell"/></svg>Bell <span><i id="bellBar"></i></span><b id="integrity"></b><em id="barrier" hidden></em></div>
     <div id="bonus"></div>
    </div>
+   <div id="missionGoal" hidden></div>
    <div id="followUp" hidden><span id="followFrom"></span> → Nape <b id="followTime"></b><i id="followBar"></i></div>
   </div>
   <canvas id="radar" aria-label="District map. Gold is the bell, red marks Titans, blue is the scout, cyan is the spare." width="340" height="340" hidden></canvas>
@@ -207,7 +273,7 @@
    </div>
  </div>
  <div class="rightTop">
-   <div id="tally"><span id="score"></span><small id="chain"></small><small id="rivalScore" hidden></small></div>
+   <div id="tally"><span id="score"></span><small id="chain"></small><div id="crossingMarks" hidden aria-hidden="true"></div><small id="rivalScore" hidden></small></div>
    <button id="pauseGame" title="Pause" aria-label="Pause"><svg><use href="#pause"/></svg></button>
  </div>
  <div id="timer" hidden></div>
@@ -290,6 +356,7 @@
   </section>
   <button id="playCourse" class="primary" hidden>Play</button>
   <div id="stores" hidden>
+    <div id="convoy" hidden><i class="likeness" data-scout="Hange"></i><div><strong id="convoyCount"></strong><span id="convoyCall"></span></div></div>
     <div id="summary"></div>
     <div id="kits"></div>
   </div>
@@ -320,6 +387,7 @@
   </button>
   <div id="pauseOptions">
    <button id="otherLesson" hidden>Next drill</button>
+   <button id="pauseLog" hidden>Dialogue</button>
    <button id="restart">Restart</button>
    <button id="instructions">Field guide</button>
    <button id="preferences">Settings</button>

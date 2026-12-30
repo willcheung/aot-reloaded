@@ -86,9 +86,11 @@ export function scoutPortrait(hero, stage, cam, key) {
     hero.bones.head.getWorldPosition(aim);
     aim.y += 0.018;
     aim.z += 0.019;
-  } else aim.y += 0.846;
-  const span = portrait ? 0.575 : 2.98;
-  const range = (span * Math.max(1, (portrait ? 0.61 : 0.82) / cam.aspect)) / stage.zoom;
+  } else aim.y += stage.pilot ? 1.4 : 0.846;
+  const span = portrait ? 0.575 : stage.pilot ? 1.31 : 2.98;
+  const range = stage.pilot
+    ? span / stage.zoom
+    : (span * Math.max(1, (portrait ? 0.61 : 0.82) / cam.aspect)) / stage.zoom;
   const yaw = stage.yaw + (portrait ? 0.074 : 0.192);
   const pitch = clamp(
     stage.pitch + (portrait ? 0.025 : 0.068),
@@ -100,6 +102,14 @@ export function scoutPortrait(hero, stage, cam, key) {
   cam.up.set(0, 1, 0);
   cam.lookAt(aim);
   cam.fov = 49;
+  if (stage.pilot) {
+    // The roster is left of the actor in landscape, below in portrait.
+    const width = 2 * Math.tan((cam.fov * Math.PI) / 360) * range;
+    const x = stage.stacked ? 0 : -width * cam.aspect * 0.219;
+    const y = stage.stacked ? width * (portrait ? 0.227 : 0.265) : 0;
+    cam.translateX(x);
+    cam.translateY(-y);
+  }
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
   key.visible = true;
