@@ -9,6 +9,9 @@
   "scripts": {
     "start": "npm run build:web && node scripts/serve.cjs",
     "start:cloud": "npm run build:web && node scripts/serve.cjs --cloud",
+    "setup:cloud": "bash scripts/cloud-install.sh",
+    "task:start": "bash scripts/start-task.sh",
+    "test:cloud": "node tests/browser/cloud.cjs",
     "build": "node scripts/build.cjs",
     "build:archive": "node scripts/build.cjs --editions-only",
     "build:classic": "npm --prefix legacy/classic run build",
@@ -56,7 +59,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/willcheung/aot-reloaded.git"
+    "url": "git+https://github.com/willcheung/aot-reloaded-dev.git"
   },
   "homepage": "https://aot-reloaded.vibecodingdad.com/"
 }

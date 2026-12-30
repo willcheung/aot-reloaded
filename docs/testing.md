@@ -2,7 +2,7 @@
 
 [Project overview](../README.md) · [Field guide](playing.md) · [Captures](../studio/README.md)
 
-Run these commands from the repository root after `npm ci`. Node.js 22 or newer runs the simulation tests. Browser tests use Playwright with an installed Google Chrome by default. To use Playwright’s Chromium instead, run `npx playwright install chromium` and set `CHROME_CHANNEL=chromium`. Use a browser with WebGL 2 enabled.
+Run these commands from the repository root after `npm ci`. Node.js 22 or newer runs the simulation tests. Browser tests use Playwright. On Linux the harness prefers system Chromium, then a Playwright installation, then Chrome. To use Playwright’s Chromium instead, run `npx playwright install chromium` and set `CHROME_CHANNEL=chromium`. Use a browser with WebGL 2 enabled.
 
 ```sh
 npm run qa
@@ -11,6 +11,8 @@ npm run qa
 The full run checks links, builds the offline game, exercises the simulation and camera, opens the offline game in a browser, then builds and tests the web edition. Browser scenarios run in sequence to keep the graphics workload predictable. Allow several minutes.
 
 ## Run a smaller check
+
+For a fresh [Cloud checkout](cloud-development.md), run `npm run setup:cloud`, `npm run build:web` and `npm run test:cloud`. The smoke test serves only that checkout on loopback port 3000. Use `QA_LOOPBACK=ipv6 npm run test:cloud` if an IPv4 preview already occupies the port. It verifies campaign launch, media decoding, animated gameplay, four playable Scouts, locked powers and real hits in an isolated profile. It seeds a completed save only inside that profile. The full campaign playthrough still exercises unlock progression from a fresh save.
 
 | Command | Coverage |
 | --- | --- |

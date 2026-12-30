@@ -8,7 +8,14 @@ Start as Mikasa Ackerman. Race Levi through Elderwood, protect three convoys and
 
 ## The Fall of Vesper Ward
 
-Choose **Start campaign** on the title screen or press **C**. Each mission unlocks one playable Scout. Armin recovers gas on a Vault, Hange interrupts attacks at a greater distance and Levi hits harder on the return pass of a Crosscut. Preview all four characters in **Scout roster**.
+Choose **Start campaign** on the title screen or press **C**. Each mission unlocks one playable Scout. Preview all four in **Scout roster**. Each Scout has one power. The other three buttons stay grey and ignore input.
+
+| Scout | Key | Power |
+| --- | --- | --- |
+| Mikasa | **4** | Quick Strike reels in and cuts at the first clear nape opening. |
+| Armin | **1** | Vault flips behind the Titan and restores up to 12 gas. |
+| Hange | **3** | Cyclone interrupts nearby Titans and shatters incoming stones. |
+| Levi | **2** | Crosscut deals double damage on the return blade when both cuts land. |
 
 **Continue campaign** opens the next mission. Completed missions have a check mark and can be replayed without losing your best results. Open **Dialogue** on pause or after a mission to catch up on a missed call. [Campaign controls and objectives](docs/playing.md#the-fall-of-vesper-ward)
 
@@ -82,12 +89,12 @@ The portable game works offline. Personal bests and flight ghosts stay on this d
 
 ## Run locally
 
-Use Node.js 22 or newer, npm and a WebGL 2 browser.
+Use Node.js 22 or newer, npm and a WebGL 2 browser. For parallel work, follow the [private Cloud workflow](docs/cloud-development.md).
 
 ```sh
-git clone https://github.com/willcheung/aot-reloaded.git
-cd aot-reloaded
-npm ci
+git clone https://github.com/willcheung/aot-reloaded-dev.git
+cd aot-reloaded-dev
+npm ci --include=dev
 npm start
 ```
 

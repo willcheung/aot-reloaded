@@ -39,7 +39,10 @@ async function launch() {
     headless: true,
     ...(systemChromium
       ? { executablePath: "/usr/bin/chromium" }
-      : { channel: process.env.CHROME_CHANNEL || "chrome" }),
+      : {
+          channel:
+            process.env.CHROME_CHANNEL || (fs.existsSync(chromium.executablePath()) ? "chromium" : "chrome"),
+        }),
     args: ["--enable-unsafe-swiftshader"],
   });
 }
