@@ -10,10 +10,10 @@ Under **Scripts → Install script**, run the following from the repository.
 
 ```sh
 npm run setup:cloud
-npm run build
 npm run build:web
-npm run test:cloud
 ```
+
+For the first checkout verification, run `npm run build` and `npm run test:cloud` after installation. On a software renderer use `QA_PIXEL_RATIO=0.35 QA_TIMEOUT_MS=180000 npm run test:cloud` to reduce pixel work while rendering every frame. Allow several minutes for the full playthrough.
 
 The setup script uses the lockfile and development dependencies. It checks Playwright, headless Chromium and WebGL 2. On Linux, the managed system Chromium avoids an extra browser download. If the image lacks Chromium, the script attempts a Playwright Chromium install. The browser needs its Linux runtime libraries. Prefer a Cloud image with those libraries and system Chromium installed.
 
@@ -36,7 +36,7 @@ gh repo view willcheung/aot-reloaded-dev --json nameWithOwner,visibility,default
 npm run task:start -- scout-animation
 ```
 
-Confirm **PRIVATE** and **main**. The helper checks the fetch and push destinations, stops for uncommitted work, fetches `origin/main`, and creates a new local branch at that commit. It appends UTC time and a random suffix to avoid collisions. Keep the printed base SHA. If a new branch includes a dependency change since the cached setup, run `npm run setup:cloud` again. When resuming, check the existing feature branch and its remote tip instead of creating another branch. Never reset or clean a shared checkout.
+Confirm **PRIVATE** and **main**. The helper checks the fetch and push destinations, stops for uncommitted work, checks repository metadata when the GitHub CLI is authenticated, fetches `origin/main`, and creates a new local branch at that commit. It appends UTC time and a random suffix to avoid collisions. Keep the printed base SHA. When the CLI is unavailable, use the GitHub connector to confirm visibility and the default branch. If a new branch includes a dependency change since the cached setup, run `npm run setup:cloud` again. When resuming, check the existing feature branch and its remote tip instead of creating another branch. Never reset or clean a shared checkout.
 
 | Example branch prefix | Suggested scope |
 | --- | --- |
