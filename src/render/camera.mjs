@@ -1204,12 +1204,18 @@ export function cameraRig(cam) {
     // A trunk during a rise or a fast knockback across the line of sight
     // can split the pilot from the shoulder. Keep the scout in the portrait
     // safe area until the next opening. Manual aim keeps control of the lens.
-    if (locked && portrait && !p.ready && !p.pass) {
+    // In Swarm the last runner can fall behind a fast Scout while the
+    // next shoulder is already in reach. Follow the harness between
+    // targets even on a wide screen, leaving room for the new cue.
+    const transfer = !p.free && g.swarm?.alive && g.next && !e.hp;
+    const weight = transfer ? 1 : portrait;
+    if (locked && weight && !p.ready && !p.pass) {
       const aim = probe.subVectors(focus, cam.position);
       const subject = anchor.clone().sub(cam.position).setLength(aim.length());
       const angle = aim.angleTo(subject);
-      const limit = Math.atan(cam.aspect * (recovery ? 0.64 : 0.8));
-      if (angle > limit) focus.lerp(subject.add(cam.position), portrait * (1 - limit / angle));
+      const width = transfer ? min(cam.aspect, 0.65) : cam.aspect;
+      const limit = Math.atan(width * (recovery ? 0.64 : 0.8));
+      if (angle > limit) focus.lerp(subject.add(cam.position), weight * (1 - limit / angle));
     }
   }
   function shiftShot(district, a, still) {
