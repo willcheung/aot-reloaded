@@ -1366,3 +1366,90 @@ body.touch #hud.story #toast.intercept {
     letter-spacing: 0.03em;
   }
 }
+
+/* A short duel lives inside the flight report. The two clocks stay separate. */
+#raceTimes {
+  display: block;
+  margin: 0.28em 0;
+  color: #f9efdb;
+  font-size: 0.94em;
+  letter-spacing: 0.045em;
+  font-variant-numeric: tabular-nums;
+}
+#task.photoFinish {
+  border-color: #99e4c2;
+}
+#task.photoFinish #order {
+  color: #abf2cb;
+}
+#rematchStory {
+  height: 2.85em;
+  padding-inline: 0.9em;
+  border: 1px solid #e9c4809c;
+  color: #ffe2aa;
+  background: #17190ee0;
+  white-space: nowrap;
+}
+#rematchStory:hover {
+  background: #342915;
+}
+#orders:has(#rematchStory:not([hidden])) {
+  max-width: 100%;
+  gap: 0.45em;
+  flex-wrap: wrap;
+}
+#orders:has(#rematchStory:not([hidden])) button {
+  padding-inline: 0.83em;
+  letter-spacing: 0.06em;
+}
+#orders:has(#rematchStory:not([hidden])) #deployStory {
+  flex: 1;
+  min-width: max-content;
+}
+#orders:has(#rematchStory:not([hidden])) #retryStory {
+  flex: 0 1 auto;
+}
+@media (orientation: portrait), (max-height: 525px) {
+  #orders:has(#rematchStory:not([hidden])) button {
+    font-size: clamp(12px, 3.4vw, 15px);
+    padding-inline: 0.58em;
+    letter-spacing: 0.035em;
+    min-height: 40px;
+  }
+  #raceTimes {
+    font-size: max(12px, 0.87em);
+  }
+}
+@media (orientation: portrait) and (max-width: 365px) {
+  #orders:has(#rematchStory:not([hidden])) #deployStory {
+    flex-basis: 100%;
+  }
+  #orders:has(#rematchStory:not([hidden])) button {
+    flex-grow: 1 !important;
+  }
+}
+
+#lastWagon {
+  width: 100%;
+  border-bottom: 1px solid #ead69988;
+  color: #ffdf92;
+  overflow: hidden;
+}
+#lastWagon svg {
+  display: block;
+  animation: crossBridge 1.7s ease-out both;
+}
+@keyframes crossBridge {
+  from {
+    margin-left: 0;
+  }
+  to {
+    margin-left: calc(100% - 40px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #lastWagon svg {
+    animation: none;
+    margin-left: auto;
+  }
+}

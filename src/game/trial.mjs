@@ -1,6 +1,7 @@
 import { V, decay, deltaAngle, lerp, smooth, clamp } from "../shared.mjs";
 import { Woodland, gates, startPoint, featherRadius } from "../world/woodland.mjs";
 import { resetBalance } from "../animation/acrobatics.mjs";
+import { alarmGate } from "./campaign.mjs";
 import { breakLine } from "./traversal.mjs";
 
 export const goals = [18, 22, 30];
@@ -28,6 +29,7 @@ export function setupTrial(g, splits) {
   g.remaining = 0;
   const t = (g.trial = {
     index: 0,
+    finishAt: g.story?.rematch ? alarmGate : gates.length,
     clock: 0,
     started: false,
     splits: [],
@@ -225,7 +227,7 @@ export function endTrialStep(g, dt) {
       g.emit("gate", gate.center, t.index);
     }
     breakLine(p);
-    if (t.index === gates.length) {
+    if (t.index === t.finishAt) {
       t.clock = instant;
       g.result = "finished";
       g.emit("won", gate.center);

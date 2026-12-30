@@ -247,6 +247,29 @@ function guardedReturn(scout) {
   return stats;
 }
 
+// Levi uses his own blades and pilot. Sample every tick of the approach
+// against the posed Armored mesh, including both edges on the hit frame.
+function teamReturn() {
+  const scout = createActor("rider", 0, "Levi"),
+    actor = createActor("armored");
+  const stats = { passes: 0, contacts: 0, maxError: 0, minHand: Infinity };
+  const game = Run.play({
+    forest: true,
+    start: roster.findIndex((s) => s.id === "armored"),
+    story: { index: 2, rescued: true },
+  });
+  game.escape.departed = true;
+  for (let i = 0; i < 1000; i++) {
+    game.step(1 / 120, { hook: true, strike: game.p.ready && !game.e.guard, shift: !!game.e.guard });
+    const hit = game.take().find((e) => e.type === "arm");
+    if (!game.escape.guard) continue;
+    pose({ p: game.escape.p, e: game.e, time: game.time }, actor, scout);
+    probe(actor.mesh, scout, hit, "Levi " + i, stats, false, !hit);
+    if (hit) return stats;
+  }
+  throw Error("Levi missed the guard");
+}
+
 export async function run() {
   await loadTextures();
   const scout = createActor("rider").poseAt(0, { menu: true });
@@ -325,5 +348,6 @@ export async function run() {
     shoulder: shoulderPasses(scout),
     driven: drivenPasses(scout),
     guard: guardedReturn(scout),
+    team: teamReturn(),
   };
 }

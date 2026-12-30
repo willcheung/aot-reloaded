@@ -96,6 +96,38 @@ async function journey(browser) {
   assert.match(await label("transcript"), /Armin.*East gate.*Levi.*hold the pass/);
   await picture("log");
   await click("#closeLog");
+  assert.match(await label("raceTimes"), /Ring 6.*Mikasa.*Levi/);
+  assert.match(await label("retryStory"), /20/);
+  assert.match(await label("deployStory"), /Next.*Bell/);
+  const save = () => page.evaluate(() => localStorage.getItem("bellfall.2.vesper.1"));
+  const before = await save();
+  await click("#rematchStory");
+  await key.press("p");
+  await click("#restart");
+  assert.equal(await page.locator("#gates i").count(), 6);
+  await key.down("Space");
+  await frame(145, 75);
+  await key.up("Space");
+  assert.equal(await label("missionTitle"), "Race to the flare");
+  assert.match(await label("order"), /Levi beat you/);
+  assert.match(await label("raceTimes"), /Best/);
+  assert.match(await label("reward"), /ring 2/);
+  assert.ok(await page.isHidden("#recruit"));
+  await click("#rematchStory");
+  await key.down("Space");
+  for (let n = 0; n < 155 && (await screen()) === "play"; n++) {
+    if (await page.isVisible("#cue.gold")) await pressMouse(page);
+    await frame(1, 65);
+  }
+  await key.up("Space");
+  assert.match(await label("order"), /You beat Levi by/);
+  assert.match(await label("saveStatus"), /personal best/);
+  assert.doesNotMatch(await label("transcript"), /East gate/);
+  assert.match(await label("chapters"), /Completed · Replay.*Up next/);
+  assert.equal(await save(), before);
+  const best = await page.evaluate(() => JSON.parse(localStorage.getItem("bellfall.2.flare.Mikasa")));
+  assert.ok(best > 0);
+  await picture("rematch");
   await click("#backTitleStory");
   assert.equal(await label("campaignLabel"), "Continue campaign");
   await click("#arcadeLink");
@@ -105,6 +137,7 @@ async function journey(browser) {
   assert.equal(await label("recordTime"), "—");
   await page.reload();
   await ready();
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("bellfall.2.flare.Mikasa"))), best);
   await click("#campaign");
   assert.equal(await label("missionTitle"), "The Bell");
   await picture("bell");

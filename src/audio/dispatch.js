@@ -1,8 +1,14 @@
+import team from "../../assets/audio/ward-team.mp3";
 import calls from "../../assets/audio/ward-calls.mp3";
 
 // Start and end in the single mono dialogue track. The subtitle travels
 // with its take, including when the audio device or connection is absent.
 export const lines = {
+  oneCut: ["Hange", "One clean cut! I can get the wagon across.", 0, 2.9, team],
+  across: ["Hange", "They’re across!", 2.94, 4, team],
+  team: ["Levi", "I’ll take the arm. You take the knee!", 4.02, 6.45, team],
+  nape: ["Levi", "Now! The nape!", 6.52, 8.06, team],
+  crowd: ["Crowd", "[Cheering]", 8.12, 10.43, team],
   race: ["Levi", "Last one home buys breakfast!", 0, 2.2],
   return: ["Levi", "Go on! I’ll hold the pass.", 2.42, 5.02],
   knee: ["Levi", "Take out a knee. I can slip past.", 5.24, 8.24],
@@ -20,18 +26,25 @@ export const lines = {
   guard: ["Hange", "Break the guard. Cut the leg, then the nape!", 39.88, 43.16],
 };
 
-let loading;
+const buffers = new Map();
 export function prepareCalls() {
-  if (!loading)
-    loading = (async () => {
-      const decoder = new OfflineAudioContext(1, 1, 24000);
-      const data =
-        typeof calls === "string" ? await (await fetch(calls)).arrayBuffer() : calls.slice().buffer;
-      return decoder.decodeAudioData(data);
-    })().catch(() => {
-      loading = null;
-    });
-  return loading;
+  load(team);
+  return load(calls);
+}
+function load(track) {
+  if (!buffers.has(track))
+    buffers.set(
+      track,
+      (async () => {
+        const decoder = new OfflineAudioContext(1, 1, 24000);
+        const data =
+          typeof track === "string" ? await (await fetch(track)).arrayBuffer() : track.slice().buffer;
+        return decoder.decodeAudioData(data);
+      })().catch(() => {
+        buffers.delete(track);
+      }),
+    );
+  return buffers.get(track);
 }
 
 export function dispatch(ctx, master, background) {
@@ -47,7 +60,7 @@ export function dispatch(ctx, master, background) {
       background.gain.setTargetAtTime(1, now, 0.13);
     }
     if (!id) return;
-    const buffer = await prepareCalls();
+    const buffer = await load(lines[id][4] ?? calls);
     if (!buffer || ticket !== request) return;
     const [, , start, end] = lines[id];
     const src = ctx.createBufferSource(),
@@ -63,5 +76,11 @@ export function dispatch(ctx, master, background) {
       background.gain.setTargetAtTime(1, ctx.currentTime, 0.14);
     };
     src.start(0, start, end - start);
+    if (id === "across") {
+      const crowd = ctx.createBufferSource();
+      crowd.buffer = buffer;
+      crowd.connect(master);
+      crowd.start(ctx.currentTime + 0.28, lines.crowd[2], lines.crowd[3] - lines.crowd[2]);
+    }
   };
 }

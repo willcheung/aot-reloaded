@@ -1,4 +1,4 @@
-import { convoys, alarmGate, warningBoosts, wagonStrength } from "../game/campaign.mjs";
+import { convoys, flareSplit, warningBoosts, wagonStrength } from "../game/campaign.mjs";
 import { flightTime } from "../game/trial.mjs";
 
 export function briefing(index, book, { pad, touch, assist }) {
@@ -32,20 +32,26 @@ export function briefing(index, book, { pad, touch, assist }) {
     order: "Free Levi and defeat all three Titans",
     reward:
       pick +
-      " to target a leg. Topple or defeat the first Titan to free Levi. He’ll block the next hit you take.",
+      " to target a leg. Topple or defeat the first Titan to free Levi. He’ll block the next hit unless you trade it for his help against armor.",
     action: "Rescue Levi",
   };
 }
 
 export function missionGuide(g) {
+  if (g.story.rematch)
+    return "Beat Levi to ring 6. Boost on gold before the flare. Your campaign and bell shield stay the same.";
   if (g.trial)
     return "Hold Hook to fly. After the red flare, boost three times on gold to shield the bell in the next mission.";
   if (g.swarm)
     return "Hange rings the bell after each wave. Finish at 75+ to save 20 more per convoy. Two perfect cuts restore 8 bell strength.";
+  if (g.story.team)
+    return "Block spent. Strike the exposed knee, then the nape. If the opening closes, resume normal attacks.";
   if (!g.story.rescued)
     return "Cut the same leg until the first Titan falls, or kill it. Levi will block one hit once he’s free.";
   return (
-    (g.story.returned ? "Levi used his block. " : "Levi will block the next hit. ") +
+    (g.story.returned
+      ? "Levi used his block. "
+      : "Keep Levi’s block or trade it for an arm cut when the guard rises. ") +
     "Against armor, cut the guarding arm, the weak knee and then the nape."
   );
 }
@@ -74,9 +80,11 @@ export function report(g, book) {
         ? "Hange gets " +
           m.saved +
           " people across before the street is overrun. The tower has to stand until the third bell."
-        : m.returned
-          ? "Levi caught the first blow. The second snapped your line. His flare is still burning."
-          : "The trees close over the trail. You lose sight of the flare. Try a different approach.",
+        : m.team
+          ? "You spent Levi’s block. Dodge the next blow and circle back."
+          : m.returned
+            ? "Levi caught the first blow. The second snapped your line. His flare is still burning."
+            : "The trees close over the trail. You lose sight of the flare. Try a different approach.",
       order: g.swarm ? "Protect the tower for three waves" : "Clear all three Titans",
       reward: g.swarm
         ? "Follow the pulsing map markers. Stop attackers at the bell first. Take a repair between waves."
@@ -85,28 +93,39 @@ export function report(g, book) {
           : "Dodge when the warning turns red. Strike on blue.",
       action: "Retry mission",
     };
-  if (g.trial)
+  if (g.trial) {
+    const split = flareSplit(g);
+    const time = (n) => (n / 1000).toFixed(3) + " s";
+    const verdict = !split
+      ? "Race to the flare"
+      : !split.gap
+        ? "Dead heat at the flare"
+        : (split.gap < 0 ? "You beat Levi by " : "Levi beat you by ") + time(Math.abs(split.gap));
+    const advice = m.resetEarly
+      ? "Stay on line. Each reset costs 1.5 s."
+      : split?.missed
+        ? "Try boosting on gold at ring " + split.missed + "."
+        : "Boost at the first flash of gold to carry speed into ring 6.";
+    const shield =
+      m.warning >= warningBoosts
+        ? "Your warning reached Hange. The bell will block the first hit."
+        : book.warned
+          ? "The tower keeps its shield from your best flight."
+          : "Shield " + m.warning + "/3 · Boost three times after the flare.";
     return {
-      title: "The gate is gone",
-      text:
-        (g.trial.splits[alarmGate - 1] < g.levi.trial.splits[alarmGate - 1]
-          ? "You beat Levi to the flare."
-          : "Levi beat you to the flare.") +
-        " He turns back to hold the forest pass. Below you, the east gate buckles. Hange is alone at the bell.",
-      order:
-        flightTime(g.trial.clock) +
-        "   ·   " +
-        m.warning +
-        (m.warning === 1 ? " boost" : " boosts") +
-        " after the alarm",
-      reward:
-        m.warning >= warningBoosts
-          ? "Your warning reached Hange. The bell will block the first hit."
-          : book.warned
-            ? "The tower keeps its shield from your best flight."
-            : "Next time, boost three times after the red flare to shield the bell.",
+      title: m.rematch ? "Race to the flare" : "The gate is gone",
+      text: m.rematch
+        ? "Six rings through Elderwood. " +
+          (split?.gap < 0 ? "Levi owes you breakfast." : "Breakfast is on the line.")
+        : "Levi turns back to hold the pass. The east gate buckles. Hange is alone at the bell.",
+      split,
+      rematch: !!m.rematch,
+      order: verdict,
+      reward: m.rematch ? advice : "20 rings · " + flightTime(g.trial.clock) + "   /   " + shield,
+      coaching: advice,
       action: "Next · The Bell",
     };
+  }
   if (g.swarm)
     return {
       title: "The crossing holds",
@@ -114,7 +133,7 @@ export function report(g, book) {
       order: m.saved + " / 300 evacuated   ·   Bell " + g.swarm.strength,
       reward:
         m.saved === 300
-          ? "Every wagon crossed. The pass is clear for a rescue."
+          ? "280 on the far bank + 20 in the last wagon. All 300 are safe."
           : "Your best evacuation was " +
             book.saved +
             ". Keep the bell at 75+ at each crossing to save every wagon.",
@@ -124,9 +143,14 @@ export function report(g, book) {
     title: "Breakfast on the wall",
     text: "Levi tears a loaf in two and offers Mikasa the bigger half. “Last one home,” he says. Armin stops the watch. For once, Hange lets the bell stay quiet.",
     order: m.saved + " evacuated   ·   All four Scouts home",
-    reward: m.returned
-      ? "Levi blocked " + m.blocked + " damage on the way back."
-      : "Levi was ready to protect you. You made it home without needing his block.",
+    reward:
+      m.team === "complete"
+        ? "Levi took the arm. You cut the knee and nape."
+        : m.team
+          ? "You spent Levi’s block and finished the fight."
+          : m.returned
+            ? "Levi blocked " + m.blocked + " damage on the way back."
+            : "Levi was ready to protect you. You made it home without needing his block.",
     action: "Play Arcade",
   };
 }

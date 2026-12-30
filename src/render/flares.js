@@ -116,7 +116,7 @@ export function flares(scene) {
         left.fire(t, lookout, 0x1cfa89);
         last = 0;
       }
-      if (g.story.returned && !blocked) {
+      if (g.story.blocked && !blocked) {
         blocked = true;
         right.fire(t, g.escape.p.pos, 0xffbc51);
       }

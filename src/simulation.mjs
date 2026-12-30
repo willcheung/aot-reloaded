@@ -1,6 +1,13 @@
 // World units are metres. Fixed substeps keep presses, contacts and the
 // time-slowing strike window consistent over different rendering frame rates.
-import { leadScout, flyWithLevi, watchTrail, intercept, escapeClearing } from "./game/companions.mjs";
+import {
+  signalLevi,
+  advanceRescue,
+  leadScout,
+  flyWithLevi,
+  watchTrail,
+  intercept,
+} from "./game/companions.mjs";
 import { profile } from "./game/scouts.mjs";
 import { missionEvent } from "./game/campaign.mjs";
 import { armStrike, manualDive, powerInput, previewStrike } from "./game/strike-drive.mjs";
@@ -258,7 +265,7 @@ export class Run {
   }
   emit(type, point, number = 0, id = "", data = null) {
     if (this.practice) lessonContact(this, type);
-    if (this.story) missionEvent(this, type);
+    if (this.story) missionEvent(this, type, number);
     if (type === "lifeline") {
       this.escape = intercept(this);
       // Use the existing blade recovery so input stays live throughout
@@ -449,6 +456,7 @@ export class Run {
       this.p.focus <= quickStrikeSeconds + this.p.firstFocus + 1e-8
         ? this.e
         : null;
+    if (input.shift && this.story?.index === 2) signalLevi(this);
     if (input.tap) maneuver(this, input);
     let danger = false;
     if (!this.you && !this.down && (input.dashHeld || this.p.brakeTime)) {
@@ -607,7 +615,7 @@ export class Run {
         }
         if (input.strike) this.swings++;
         fly(this, input, q);
-        if (this.escape && this.story.rescued && !this.escape.departed) escapeClearing(this, q, neutral);
+        if (this.escape && this.story.rescued) advanceRescue(this, q, neutral);
         trackStyle(this);
         if (this.next) {
           this.next -= q;

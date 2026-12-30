@@ -677,7 +677,7 @@ function home() {
   displayMenu();
 }
 function begin() {
-  if (run?.story) return story.start();
+  if (run?.story) return story.start(!!run.story.rematch);
   if (!arcade) return $("campaign").click();
   // Enter, gamepad Start and leaderboard challenges invoke this directly.
   if (selectionLocked()) {

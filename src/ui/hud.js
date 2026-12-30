@@ -17,9 +17,10 @@ import { fullCharge, canShift, shiftForm, shiftRadius } from "../game/shift.mjs"
 import { horizontal } from "../characters/giant.mjs";
 import { titanReach } from "../game/grapple.mjs";
 import { dashGas } from "../game/traversal.mjs";
+import { wagonStrength } from "../game/campaign.mjs";
 import { moves } from "../game/skills.mjs";
 import { activeGate, flightTime } from "../game/trial.mjs";
-import { gates, featherCount } from "../world/woodland.mjs";
+import { featherCount } from "../world/woodland.mjs";
 const $ = (id) => document.getElementById(id);
 const write = (id, s) => {
   let a = $(id);
@@ -224,7 +225,9 @@ export function HUD() {
     document.body.classList.toggle("racing", !!g.trial);
     $("progress").hidden = !g.trial;
     if (g.trial) {
-      $("gates").replaceChildren(...gates.map(() => document.createElement("i")));
+      $("gates").replaceChildren(
+        ...Array.from({ length: g.trial.finishAt }, () => document.createElement("i")),
+      );
       $("danger").hidden = $("glare").hidden = true;
     }
     document.body.classList.remove("shifting");
@@ -295,7 +298,7 @@ export function HUD() {
     $("reticle").classList.toggle("attach", !pad && !touch && !!p.sight && !p.pinDown);
     mark(g, cam, needle);
     if (!g.story) write("objective", "Flight trial   ·   " + (g.night ? "Nightfall" : "Daylight"));
-    write("targetName", "Gate " + Math.min(t.index + 1, gates.length) + " / " + gates.length);
+    write("targetName", "Gate " + Math.min(t.index + 1, t.finishAt) + " / " + t.finishAt);
     write("targetDistance", Math.round(t.distance) + " m");
     const bars = $("gates").children;
     for (let i = 0; i < bars.length; i++) {
@@ -609,7 +612,9 @@ export function HUD() {
             ? "Bell under attack"
             : s.precise >= 2
               ? g.story
-                ? "✦  Repair used"
+                ? !s.alive && g.story.wagon && g.story.lastRepair && s.strength < wagonStrength + 8
+                  ? "✦  Bell +8 · Wagon moving"
+                  : "✦  Repair used"
                 : "✦  Bonus secured"
               : "✦  Perfect cuts  " + s.precise + " / 2",
         );
@@ -628,6 +633,7 @@ export function HUD() {
       $("followUp").hidden = !left;
       if (left) {
         write("followFrom", g.opening.part);
+        write("followTo", g.story?.team === "knee" ? "Knee" : "Nape");
         write("followTime", (Math.ceil(left * 10) / 10).toFixed(1) + "s");
         bar("followBar", left / g.opening.duration);
       }

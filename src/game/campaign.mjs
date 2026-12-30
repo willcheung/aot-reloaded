@@ -54,7 +54,8 @@ export function availableScout(book, name, index) {
   const choice = profile(name, cleared(book));
   return supportingRole(choice, index) ? scouts[0] : choice;
 }
-export function mission(book, index) {
+export function mission(book, index, rematch = false) {
+  if (rematch) return index === 0 && book.flight ? { index, rematch: true, warning: 0 } : null;
   if (!Number.isInteger(index) || !chapters[index] || index > currentChapter(book)) return null;
   if (index === 0) return { index, warning: 0 };
   if (index === 1) return { index, shield: book.warned, saved: 0, wave: 0 };
@@ -68,19 +69,39 @@ function evacuation(g) {
   if (story.wave !== s.wave) {
     story.wave = s.wave;
     story.previous = story.saved;
+    story.lastRepair = false;
     if (s.wave === 1 && story.shield) s.shield++;
   }
   const wagons = s.alive === 0 && s.strength >= wagonStrength ? 20 : 0;
+  story.wagon = !!wagons;
   story.saved = story.previous + Math.floor((80 * (s.count - s.alive)) / s.count) + wagons;
 }
 
-export function missionEvent(g, type) {
+// A captain can still take several nape cuts. Count only whole hits
+// we can rely on, and never offer a second repair in the same wave.
+export function wagonCall(s) {
+  if (!s.alive || s.failure) return "";
+  if (s.strength >= wagonStrength) return "moving";
+  if (s.precise >= 2 || s.strength + 8 < wagonStrength) return "stranded";
+  if (s.precise === 1) return "oneCut";
+  return s.alive > 1 || s.captain?.hp > 1 ? "stopped" : "stranded";
+}
+
+export function missionEvent(g, type, number) {
   const m = g.story;
   if (g.trial) {
+    if (type === "sling" && g.trial.index < alarmGate) m.boosts = (m.boosts || 0) | (1 << g.trial.index);
+    if (type === "rewind" && g.trial.index < alarmGate) m.resetEarly = true;
+    if (m.rematch) return;
     g.trial.distress = g.trial.index >= alarmGate;
     if (type === "sling" && g.trial.index > alarmGate) m.warning++;
   } else if (g.swarm) {
+    if (type === "bonus" && !g.swarm.alive) m.lastRepair = true;
     if (type === "spawn" || type === "break") evacuation(g);
+  } else if (m.team === "knee" && type === "topple") {
+    m.team = number === m.knee ? "nape" : "missed";
+  } else if (m.team === "nape" && (type === "hit" || type === "break")) {
+    m.team = "complete";
   } else if (!m.rescued && (type === "topple" || type === "break")) {
     // A direct kill opens the same exit as a knee cut. Never leave a
     // stranded ally behind an already defeated Titan.
@@ -100,11 +121,22 @@ export function guardHit(g, damage) {
   return true;
 }
 
+// Keep milliseconds from the swept crossing, separate from the full-course
+// result in hundredths. Never compare a player's finish with an unfinished rival.
+export function flareSplit(g) {
+  const player = g.trial?.splits[alarmGate - 1];
+  const levi = g.levi?.trial.splits[alarmGate - 1];
+  if (!Number.isFinite(player) || !Number.isFinite(levi)) return null;
+  const gap = Math.round(player * 1000) - Math.round(levi * 1000);
+  const missed = [2, 1, 3, 4, 5].find((i) => !(g.story.boosts & (1 << i)));
+  return { time: Math.round(player * 1000), rival: Math.round(levi * 1000), gap, missed };
+}
+
 export function recordMission(book, g) {
   const m = g.story;
-  if (!m || !g.result) return book;
+  if (!m || m.rematch || !g.result) return book;
   const started = m.index < cleared(book) && book.started;
-  if (m.index === 0 && g.result === "finished") {
+  if (m.index === 0 && g.result === "finished" && g.trial.index === 20) {
     const time = Math.max(1, Math.round(g.trial.clock * 100));
     return {
       ...book,

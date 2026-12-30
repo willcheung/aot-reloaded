@@ -106,26 +106,47 @@ export function chronicle({ read, write, open, home, arcade, launch, device, int
     if (art.getAttribute("src") !== picture) art.src = picture;
     art.classList.toggle("finale", !!after && index === 2);
     $("chronicle").classList.toggle("still", device().reduced);
-    const heading = outcome
-      ? outcome.lost
-        ? "Mission failed"
-        : index === 2
-          ? "Campaign complete"
-          : "Mission complete"
-      : (replay ? "Replay" : "Mission") + " " + (index + 1) + " / 3   ·   " + chapter.task;
+    const heading = outcome?.rematch
+      ? "Rematch   ·   6 rings"
+      : outcome
+        ? outcome.lost
+          ? "Mission failed"
+          : index === 2
+            ? "Campaign complete"
+            : "Mission complete"
+        : (replay ? "Replay" : "Mission") + " " + (index + 1) + " / 3   ·   " + chapter.task;
     $("missionArea").textContent = heading + "   /   " + chapter.place;
     $("missionTitle").textContent = info.title || chapter.title;
     $("dispatch").textContent = info.text;
     $("taskIcon").setAttribute("href", "#" + icons[index]);
     $("order").textContent = info.order;
     $("reward").textContent = info.reward;
+    const split = info.split;
+    $("raceTimes").hidden = !split;
+    $("task").classList.toggle("photoFinish", !!split && split.gap <= 0);
+    if (split) {
+      const time = (n) => (n / 1000).toFixed(3);
+      $("raceTimes").textContent =
+        "Ring 6   ·   " +
+        pilot(index).name +
+        " " +
+        time(split.time) +
+        "   /   Levi " +
+        time(split.rival) +
+        "   /   Best " +
+        time(info.best);
+    }
+    $("rematchStory").hidden = index !== 0 || !replay;
+    $("rematchStory").textContent = info.rematch ? "Race again" : "Rematch Levi";
+    $("rematchStory").title = "Six rings only · No change to campaign progress";
+    $("retryStory").textContent = split ? "Replay 20" : "Replay";
     $("deployStory").querySelector("span").textContent = !outcome && replay ? "Replay mission" : info.action;
-    $("retryStory").hidden = !after;
+    $("retryStory").hidden = !after || info.rematch;
     $("storyScout").hidden = !!after;
     $("storyScout").querySelector("b").textContent = "Play as " + pilot(index).name;
     $("reportLog").hidden = !outcome || !hasLog();
     const member = scouts[index + 1];
-    $("recruit").hidden = !after;
+    $("recruit").hidden = !after || info.rematch;
     $("recruit").querySelector("i").dataset.scout = member.name;
     $("recruit").querySelector("span").textContent =
       member.name + (outcome?.earned ? " unlocked" : " available") + " · View roster";
@@ -137,17 +158,21 @@ export function chronicle({ read, write, open, home, arcade, launch, device, int
     const selected = pilot();
     $("saveStatus").textContent = !persisted
       ? "Progress kept for this session only"
-      : after
-        ? "Saved on this device · Best results kept"
-        : outcome
-          ? "Retry from the start of this mission"
-          : pilot(index) !== selected
-            ? selected.name + " is on support duty · " + pilot(index).name + " leads"
-            : replay
-              ? best + " · Replaying keeps your progress"
-              : book.started
-                ? "Started · Restart from the beginning"
-                : "Complete to unlock " + member.name;
+      : info.rematch
+        ? (info.improved ? "New personal best   ·   " : "") + "Campaign and shield unchanged"
+        : split
+          ? "6-ring rematch   ·   " + info.coaching
+          : after
+            ? "Saved on this device · Best results kept"
+            : outcome
+              ? "Retry from the start of this mission"
+              : pilot(index) !== selected
+                ? selected.name + " is on support duty · " + pilot(index).name + " leads"
+                : replay
+                  ? best + " · Replaying keeps your progress"
+                  : book.started
+                    ? "Started · Restart from the beginning"
+                    : "Complete to unlock " + member.name;
     progress();
   }
   function show(i, result = null) {
@@ -158,8 +183,8 @@ export function chronicle({ read, write, open, home, arcade, launch, device, int
     $("chronicle").scrollTop = 0;
     $("deployStory").focus({ preventScroll: true });
   }
-  function start() {
-    const next = mission(book, index);
+  function start(rematch = false) {
+    const next = mission(book, index, rematch);
     if (!next) return;
     if (index === cleared(book) && !book.started) store({ ...book, started: true });
     outcome = null;
@@ -174,6 +199,10 @@ export function chronicle({ read, write, open, home, arcade, launch, device, int
     else if (index < 2) show(index + 1);
     else arcade();
   };
+  $("rematchStory").onclick = () => {
+    interact();
+    start(true);
+  };
   $("retryStory").onclick = () => {
     interact();
     start();
@@ -187,8 +216,17 @@ export function chronicle({ read, write, open, home, arcade, launch, device, int
 
   function finish(g) {
     const count = cleared(book);
-    store(recordMission(book, g));
-    show(g.story.index, { ...report(g, book), earned: cleared(book) > count });
+    if (!g.story.rematch) store(recordMission(book, g));
+    const result = report(g, book);
+    if (result.split) {
+      const key = "flare." + g.p.scout.name;
+      const best = read(key, null);
+      const prior = Number.isSafeInteger(best) && best > 0 ? best : Infinity;
+      result.best = Math.min(prior, result.split.time);
+      result.improved = result.best < prior;
+      if (result.improved && !write(key, result.best)) persisted = false;
+    }
+    show(g.story.index, { ...result, earned: cleared(book) > count });
   }
   function equip(name) {
     chosen = availableScout(book, name).name;

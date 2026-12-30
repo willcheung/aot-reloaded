@@ -173,6 +173,9 @@ function survey(g, auto) {
       inRange && (p.zone ? !knee || !line || kneeOpening(p, district) : proneOpening(p, e, district, travel));
     p.ready =
       active &&
+      // Follow the wrist through Levi's pass. Offer the next blue
+      // strike only once his blades have actually opened the knee.
+      !(g.story?.team==="arm" && p.zone>=3 && p.zone<=4) &&
       !!e.hp &&
       !p.stun &&
       !p.reload &&

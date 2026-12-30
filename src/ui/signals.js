@@ -1,4 +1,5 @@
-import { alarmGate, convoys, warningBoosts, wagonStrength } from "../game/campaign.mjs";
+import { alarmGate, convoys, warningBoosts, wagonStrength, wagonCall } from "../game/campaign.mjs";
+import { canSignal } from "../game/companions.mjs";
 import { lines } from "../audio/dispatch.js";
 
 const $ = (id) => document.getElementById(id);
@@ -10,7 +11,7 @@ export function fieldSignals(sound, isMuted) {
   const radio = $("radio"),
     log = $("dialogue"),
     transcript = $("transcript");
-  let mission, until, alarm, braced, found, wagon, crossed, turned, tipAt;
+  let currentCall, mission, until, alarm, braced, found, wagon, crossed, turned, tipAt;
   const queue = [];
 
   function archive(g, name, text, id) {
@@ -67,15 +68,19 @@ export function fieldSignals(sound, isMuted) {
     radio.querySelector("strong").textContent = line.name;
     radio.querySelector("span").textContent = line.text;
     until = g.total + line.duration;
+    currentCall = line.id;
     sound("call", line.id);
   }
   function reset(g) {
     if (mission !== g.story) transcript.replaceChildren();
+    currentCall = null;
     mission = g.story;
     queue.length = 0;
     until = 0;
     alarm = braced = found = turned = crossed = false;
-    wagon = !g.swarm || g.swarm.strength >= wagonStrength;
+    wagon = "moving";
+    $("lastWagon").hidden = true;
+    $("tShift").textContent = "Shift";
     tipAt = g.total + 7;
     radio.hidden = true;
     $("missionGoal").hidden = !mission || !!g.trial;
@@ -96,19 +101,14 @@ export function fieldSignals(sound, isMuted) {
   function mark(g) {
     const { wave, saved, previous } = g.story;
     for (const [i, part] of [...$("crossingMarks").children].entries()) {
-      const fraction =
-        i < wave - 1 || (i === wave - 1 && !g.swarm.alive)
-          ? 1
-          : i === wave - 1
-            ? (saved - previous) / 100
-            : 0;
+      const fraction = i < wave - 1 ? 1 : i === wave - 1 ? (saved - previous) / 100 : 0;
       part.style.setProperty("--crossed", fraction * 100 + "%");
     }
   }
   function flight(g, touch, pad) {
     const m = g.story,
       i = g.trial.index;
-    if (!alarm && i >= alarmGate) {
+    if (!m.rematch && !alarm && i >= alarmGate) {
       alarm = true;
       sound("distress");
       say(g, "alarm");
@@ -123,7 +123,7 @@ export function fieldSignals(sound, isMuted) {
       say(g, "warning");
     }
     const boost = pad ? "X" : touch ? "Boost" : "Click";
-    write("objective", alarm ? "Return to the ward" : "Race Levi");
+    write("objective", m.rematch ? "Rematch · Beat Levi" : alarm ? "Return to the ward" : "Race Levi");
     const split = Math.min(i, g.levi.trial.index, alarmGate) - 1;
     const delta = split < 0 ? 0 : g.trial.splits[split] - g.levi.trial.splits[split];
     const race =
@@ -144,24 +144,30 @@ export function fieldSignals(sound, isMuted) {
   function defense(g, events) {
     const { swarm: s, story: m } = g;
     const ready = s.strength >= wagonStrength;
-    if (wagon !== ready && s.alive) {
-      wagon = ready;
-      if (ready || (s.strength >= wagonStrength - 8 && s.precise < 2))
-        say(g, ready ? "moving" : "stopped", null, "Hange", true);
-      else say(g, null, "The wagon’s stuck. Keep the footbridge clear!");
+    const call = wagonCall(s);
+    if (call && wagon !== call) {
+      wagon = call;
+      if (call === "stranded") say(g, null, "Leave the wagon! Keep the footbridge clear.", "Hange", true);
+      else say(g, call, null, "Hange", true);
     }
     if (events.some((e) => e.type === "ward")) say(g, "held");
     if (events.some((e) => e.type === "break")) mark(g);
     if (!s.alive && !crossed) {
       crossed = true;
       sound("crossing");
-      say(
-        g,
-        null,
-        convoys[s.wave - 1] + " across. " + (m.saved - m.previous) + " people safe.",
-        "Bell",
-        true,
-      );
+      if (m.wagon) {
+        $("lastWagon").hidden = false;
+        say(g, "across", null, "Hange", true);
+        archive(g, "Bell", m.saved - 20 + " across. Last wagon +20. " + m.saved + " safe.");
+        archive(g, "Crowd", "[Cheering]", "crowd");
+      } else
+        say(
+          g,
+          null,
+          convoys[s.wave - 1] + " across. " + (m.saved - m.previous) + " people safe.",
+          "Bell",
+          true,
+        );
     }
     write(
       "missionGoal",
@@ -169,12 +175,18 @@ export function fieldSignals(sound, isMuted) {
         (s.alive
           ? ready
             ? " · Wagon safe at 75+"
-            : " · Wagon needs 75"
-          : " · " + (m.saved - m.previous) + " safe"),
+            : call === "oneCut"
+              ? " · 1 perfect cut → +8"
+              : call === "stopped"
+                ? " · 2 perfect cuts → +8"
+                : " · Footbridge only"
+          : m.wagon
+            ? " · " + (m.saved - 20) + " + 20 → " + m.saved
+            : " · " + (m.saved - m.previous) + " safe"),
     );
     $("missionGoal").classList.toggle("urgent", !ready && !!s.alive);
   }
-  function rescue(g, events) {
+  function rescue(g, events, touch, pad) {
     const m = g.story;
     if (m.rescued && !found) {
       found = true;
@@ -184,21 +196,50 @@ export function fieldSignals(sound, isMuted) {
     if (events.some((e) => e.type === "lifeline")) {
       sound("signal");
       say(g, "cover", null, "Levi", true);
-    } else if (g.e.id === "armored" && events.some((e) => e.type === "spawn")) say(g, "guard");
+    } else if (g.e.id === "armored" && events.some((e) => e.type === "spawn")) {
+      if (m.returned) say(g, "guard");
+      else
+        say(
+          g,
+          null,
+          "Keep my block, or call me when his arm rises. I’ll cut it. You take the knee.",
+          "Levi",
+          true,
+        );
+    }
+    const offer = canSignal(g);
+    $("tShift").hidden = !touch || !offer;
+    if (offer) write("tShift", "Levi");
+    if (events.some((e) => e.type === "team")) say(g, "team", null, "Levi", true);
+    if (m.team === "nape" && events.some((e) => e.type === "topple")) say(g, "nape", null, "Levi", true);
+    if (m.team === "missed" && ["team", "nape"].includes(currentCall))
+      say(g, null, "Opening closed. Finish it your way!", "Levi", true);
+    const command = pad ? "D-pad ↑" : touch ? "Levi" : "V";
+    const status = {
+      arm: "Levi → Arm · You → Knee",
+      knee: "Cut the " + (m.knee === 1 ? "left" : "right") + " knee",
+      nape: "Now strike the nape!",
+      missed: "Opening closed · No block",
+      complete: "Team cut · No block",
+    };
     write(
       "missionGoal",
-      !m.rescued
-        ? "Free Levi · Topple or kill"
-        : m.returned
-          ? "Levi blocked " + m.blocked + " damage"
-          : "Levi blocks next hit",
+      offer
+        ? command + " · Trade block for arm"
+        : m.team
+          ? status[m.team]
+          : !m.rescued
+            ? "Free Levi · Topple or kill"
+            : m.returned
+              ? "Levi blocked " + m.blocked + " damage"
+              : "Levi blocks next hit",
     );
   }
   function draw(g, events, touch, pad, hints) {
     if (g.trial) flight(g, touch, pad);
     else {
       if (g.swarm) defense(g, events);
-      else rescue(g, events);
+      else rescue(g, events, touch, pad);
       if (events.some((e) => ["hit", "break", "arm", "daze", "wound", "topple"].includes(e.type)))
         tipAt = g.total + 7;
       const { p } = g;

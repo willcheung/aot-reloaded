@@ -134,9 +134,10 @@
    <div id="missionArea"></div>
    <h2 id="missionTitle" aria-live="polite"></h2>
    <p id="dispatch"></p>
-   <div id="task"><svg><use id="taskIcon" href="#bolt"/></svg><div><strong id="order"></strong><span id="reward"></span></div></div>
+   <div id="task"><svg><use id="taskIcon" href="#bolt"/></svg><div><strong id="order"></strong><span id="raceTimes" hidden></span><span id="reward"></span></div></div>
    <div id="orders">
     <button id="deployStory" class="primary"><svg><use href="#play"/></svg><span></span></button>
+    <button id="rematchStory" hidden>Rematch Levi</button>
     <button id="retryStory" hidden>Replay</button>
    </div>
    <button id="recruit" hidden><i class="likeness"></i><span></span><svg><use href="#chevron"/></svg></button>
@@ -230,7 +231,8 @@
     <div id="bonus"></div>
    </div>
    <div id="missionGoal" hidden></div>
-   <div id="followUp" hidden><span id="followFrom"></span> → Nape <b id="followTime"></b><i id="followBar"></i></div>
+   <div id="lastWagon" hidden aria-hidden="true"><svg viewBox="0 0 48 28" width="38" height="23" fill="currentColor"><path d="M3 12h33l-4 8H7zM7 10Q7 0 15 1h12q6 0 6 9zM32 15l15 -5v3l-15 5z"/><circle cx="12" cy="23" r="4"/><circle cx="28" cy="23" r="4"/></svg></div>
+   <div id="followUp" hidden><span id="followFrom"></span> → <span id="followTo">Nape</span> <b id="followTime"></b><i id="followBar"></i></div>
   </div>
   <canvas id="radar" aria-label="District map. Gold is the bell, red marks Titans, blue is the scout, cyan is the spare." width="340" height="340" hidden></canvas>
   <div id="supplyMarker" hidden><i></i><span id="gasDistance"></span></div>
