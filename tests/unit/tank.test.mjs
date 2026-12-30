@@ -39,7 +39,7 @@ test("Empty gear cuts both lines, ignores power controls and leaves the scout pl
     sightline(g, null);
     assert.ok(!p.sight && !p.preview);
     g.take();
-    g.step(0.05, { hook: true, rise: true, skill: 1, dash: true });
+    g.step(0.05, { hook: true, rise: true, skill: 4, dash: true });
     g.step(0.05, { left: true, right: true, pin: true, skill: 3 });
     assert.ok(!p.cable && !p.jet && !p.queue && !p.dash && !p.pin);
     assert.equal(p.gas, 0);
@@ -61,7 +61,7 @@ test("Paying the exact last burst or special cost emits empty once and cannot re
   assert.ok(dash.p.dash && !dash.p.cable);
   assert.equal(dash.p.gas, 0);
   assert.equal(dash.take().filter((e) => e.type === "empty").length, 1);
-  const g = new Run(),
+  const g = new Run({ scout: "Levi" }),
     { p } = g;
   for (let i = 0; i < 300 && !p.ready; i++) g.step(1 / 60, { hook: true });
   assert.ok(p.ready);

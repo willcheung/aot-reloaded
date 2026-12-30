@@ -1,5 +1,5 @@
 import { carryFromNeck } from "../world/upper-body.mjs";
-import { braced, disabledArm } from "./vulnerability.mjs";
+import { braced, disabledArm, sealedForMove } from "./vulnerability.mjs";
 import { V, clamp, decay, lerp, smooth } from "../shared.mjs";
 
 // Anatomical left is +X on a rig facing +Z. Keep it independent of the
@@ -34,7 +34,7 @@ export function selectPart(g, input) {
   if (p.pass || !e?.hp || g.next || g.down || g.you || g.trial || g.swarm?.shift) return;
   const n = parts.length;
   const reset =
-    input.nape || (input.skill && !(input.skill === 2 && braced(e))) || downed(e) || (p.queue && !input.part);
+    input.nape || (input.skill && !sealedForMove(e, input.skill)) || downed(e) || (p.queue && !input.part);
   if (!reset && !input.part) return;
   // From the nape, make the covering hand the first forward choice.
   // Swap its slot with the leg instead of skipping a target in the cycle.

@@ -1,6 +1,7 @@
 // 120 Hz joint audit. Controller translation is removed, but not the
 // rotation of the body. All distances are fractions of standing height.
 import { Run } from "../../src/simulation.mjs";
+import { moves } from "../../src/game/skills.mjs";
 import { V, pi } from "../../src/shared.mjs";
 import { rig } from "../../src/animation/rig.mjs";
 import { scoutPose } from "../../src/animation/scout-pose.mjs";
@@ -56,7 +57,7 @@ export function attackStudy(start, interrupt = false) {
   return peak;
 }
 export function scoutStudy(name) {
-  const g = new Run({ start: 6, forest: name === "steer" }),
+  const g = new Run({ start: 6, forest: name === "steer", scout: moves[+name - 1]?.owner }),
     { p } = g;
   const m = rig("rider");
   m.root.add(m.bones.hips);

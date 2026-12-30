@@ -31,7 +31,7 @@ import {
   takeOff,
   trimFlight,
 } from "./traversal.mjs";
-import { contactFrame, napeSurface, strikeForm } from "./blade.mjs";
+import { contactFrame, napeSurface, strikeForm, quickWindow } from "./blade.mjs";
 import { pinLine, reelPin, settleLines, swing } from "./swing.mjs";
 import { gateReel } from "./trial.mjs";
 import { livingLegs } from "../animation/stride-contact.mjs";
@@ -207,7 +207,7 @@ function survey(g, auto) {
   p.precision = p.ready && abs(p.angle) > 2.66 && p.dist < 3.48 + e.h * 0.014;
 }
 // A target can crouch or pull the nape away when its chest folds.
-// During a paired cut, take up that slack as the far shoulder clears.
+// During Quick Strike or a paired cut, take up slack as the far shoulder clears.
 // The reel already follows the walk, so measure the neck in root space.
 // Leave ordinary sway alone and bound the extra draw to less than a
 // metre. Entry still requires the normal range and angle checks.
@@ -261,8 +261,9 @@ function hook(g, p, e, input, dt) {
   const radius = climb
     ? 11.6 + min(2.6, e.h * 0.082)
     : lerp(e.h * (e.low ? 0.258 : 0.246) + 2.42, e.low ? 3.09 : 2.78 + e.h * 0.053, rear);
-  const paired = p.queue?.index === 1 && !p.queue.second && e.hp > 1;
-  const excess = r - radius + (paired && !e.low ? rear * reelAllowance(e, p.queue, rad, dt) : 0);
+  const followNeck =
+    p.queue && (p.scout.move === "strike" || (p.scout.move === "crosscut" && !p.queue.second && e.hp > 1));
+  const excess = r - radius + (followNeck && !e.low ? rear * reelAllowance(e, p.queue, rad, dt) : 0);
   const near = 1 - smooth((excess - 1.5) / 25);
   const cruise = (1 + input.z * 0.19) * (1 + 0.25 * (g.swarm?.ranks[1] || 0));
   const speed = (p.boost > 0 ? 52 : 34) * cruise * p.scout.speed;
@@ -886,7 +887,9 @@ function steer(g, input, dt) {
   }
   if (!e) return;
   survey(g, input.auto);
-  if (beginMove(g)) return;
+  const special = beginMove(g);
+  const quickStrike = special === "strike";
+  if (special && !quickStrike) return;
   if (p.ready) {
     p.contact += dt;
   } else {
@@ -894,7 +897,7 @@ function steer(g, input, dt) {
     if (p.dist > 8) p.focus = 0;
   }
   if (
-    p.intent &&
+    (p.intent || quickStrike) &&
     p.reload === 0 &&
     !p.stun &&
     (p.ready || p.intent < 0.104 || p.dist > (p.driveWindow ? 14 : 9))
@@ -905,6 +908,7 @@ function steer(g, input, dt) {
     if (p.ready) {
       const aimed = !!(input.strike && input.aimed === e);
       const crit = p.precision || aimed;
+      const quick = quickStrike ? quickWindow(p) : !!(input.strike && input.quick === e && !p.zone);
       p.ready = false;
       p.focus = 0;
       p.grip = 0.84;
@@ -920,7 +924,8 @@ function steer(g, input, dt) {
         committed: true,
         auto: !!input.auto,
         crowd: g.swarm?.alive > 1,
-        quick: !!(input.strike && input.quick === e && !p.zone),
+        quick,
+        quickStrike,
         diving: !!p.divingSlash,
       };
       if (p.zone || downed(e)) {
@@ -970,7 +975,7 @@ function steer(g, input, dt) {
         p.pass.framing = { motion: p.order.motion };
         p.order = null;
       }
-      if (p.pass.launch) spendGas(g, p.pass.power ? powerGas : strikeGas);
+      if (p.pass.launch && !quickStrike) spendGas(g, p.pass.power ? powerGas : strikeGas);
     } else {
       g.emit("slash", pos);
       if (p.zone && e.refractory?.[p.zone] > 0) g.emit("resist", p.zonePoint, p.zone);

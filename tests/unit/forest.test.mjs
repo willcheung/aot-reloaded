@@ -142,7 +142,7 @@ test("Elderwood • the whole roster can be cleared in either light, from every 
   for (const night of [false, true])
     for (let start = 0; start < 7; start++)
       for (const x of [-1, 0, 1]) {
-        const g = new Run({ forest: true, night, start });
+        const g = new Run({ forest: true, night, start, scout: night && x !== 0 ? "Levi" : "Mikasa" });
         if (x !== 0) g.toggleLook();
         for (let i = 0; i < 5400 && !g.result; i++) {
           const { p } = g;

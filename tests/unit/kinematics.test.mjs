@@ -222,7 +222,7 @@ test("slow turns transfer weight between planted boots without spinning on both 
 });
 test("after a finishing pass the tracked lens shares the fall with the scout", () => {
   for (const aspect of [16 / 9, 390 / 844]) {
-    const g = new Run({ start: 6 });
+    const g = new Run({ start: 6, scout: "Levi" });
     const cam = new PerspectiveCamera(60, aspect, 0.065, 800);
     const lens = cameraRig(cam);
     let both = 0;

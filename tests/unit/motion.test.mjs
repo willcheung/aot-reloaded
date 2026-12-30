@@ -202,7 +202,7 @@ test("the camera follows the last knockback in all seven hunts without entering 
 
 test("Vault can open the neck on every target without spending a hit, even from the terrace", () => {
   for (const [start, { id }] of roster.entries()) {
-    let g = new Run({ start }),
+    let g = new Run({ start, scout: "Armin" }),
       p = g.p;
     g.step(1 / 30, { skill: 1 });
     until(g, () => p.pass?.move === "vault");
@@ -231,27 +231,25 @@ test("Vault can open the neck on every target without spending a hit, even from 
     until(g, () => g.hits === 1);
   }
 });
-test("a late Vault input buffers Crosscut, resolves each hit once and never subtracts a third bar", () => {
+test("Levi's Crosscut resolves each hit once and doubles the returning blade", () => {
   for (const start of [1, 3, 4, 5, 6]) {
-    let g = new Run({ start }),
+    const g = new Run({ start, scout: "Levi" }),
       p = g.p;
     const hp = g.e.hp;
-    g.step(dt, { skill: 1 });
-    until(g, () => p.pass?.progress >= 0.7);
     g.step(dt, { skill: 2 });
     until(g, () => g.hits === 2 && !p.pass);
-    assert.equal(g.e.hp, hp - 2);
+    assert.equal(g.e.hp, hp - 3);
     assert.equal(g.swings, 2);
     const ev = g.take(),
       arcs = ev.filter((e) => e.type === "arc");
     assert.equal(arcs.length, 2);
     assert.equal(arcs[0].number, -arcs[1].number);
     assert.ok(arcs[1].time - arcs[0].time > 0.25);
-    assert.equal(ev.filter((k) => k.type === "skill").length, 2);
+    assert.equal(ev.filter((k) => k.type === "skill").length, 1);
   }
 });
 test("Crosscut carries one spare strike in a swarm without a second gas charge or a third transfer", () => {
-  const g = new Run({ mode: "swarm" }),
+  const g = new Run({ mode: "swarm", scout: "Levi" }),
     p = g.p;
   let first = g.e;
   g.step(dt, { skill: 2 });
@@ -271,10 +269,11 @@ test("Crosscut carries one spare strike in a swarm without a second gas charge o
   assert.ok(p.cooldowns[1] < moves[1].cooldown - 1);
 });
 test("Cyclone interrupts only nearby wind-ups, breaks incoming stones and delivers one real cut", () => {
-  const g = new Run({ mode: "swarm" }),
+  const g = new Run({ mode: "swarm", scout: "Hange" }),
     p = g.p;
   const near = g.swarm.units[1],
     far = g.swarm.units[2];
+  far.pos.copy(g.e.pos).add(new V(60, 0, 0));
   near.attackTime = 0.12;
   near.attackLength = 3;
   near.sieging = true;
@@ -290,7 +289,7 @@ test("Cyclone interrupts only nearby wind-ups, breaks incoming stones and delive
   assert.ok(!g.e.hp);
 });
 test("a cancelled approach spends no special gas, and locked moves respect cooldown, gas and mode", () => {
-  let g = new Run(),
+  let g = new Run({ scout: "Levi" }),
     p = g.p;
   g.step(1 / 30, { skill: 2 });
   assert.equal(p.queue.index, 1);
@@ -301,7 +300,7 @@ test("a cancelled approach spends no special gas, and locked moves respect coold
   g.step(dt, { skill: 2 });
   g.step(dt, { dash: true });
   assert.ok(p.dash && !p.queue);
-  g = new Run();
+  g = new Run({ scout: "Hange" });
   p = g.p;
   p.gas = 2.9;
   g.step(dt, { skill: 3 });
@@ -317,12 +316,15 @@ test("a cancelled approach spends no special gas, and locked moves respect coold
   assert.ok(duel.p.cooldowns.every((t) => t === 0));
 });
 test("Shift, changing targets and resupply clear a pending move", () => {
-  const g = new Run({ mode: "swarm" }),
+  const g = new Run({ mode: "swarm", scout: "Hange" }),
     p = g.p;
-  g.step(dt, { skill: 2 });
+  g.step(dt, { skill: 3 });
+  assert.ok(p.queue);
   g.step(dt, { cycle: 1 });
   assert.equal(p.queue, null);
+  g.step(dt, { cycle: -1 });
   g.step(dt, { skill: 3 });
+  assert.ok(p.queue);
   g.swarm.charge = fullCharge;
   g.step(dt, { shift: true });
   assert.ok(g.swarm.shift && !p.queue);

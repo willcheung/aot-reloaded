@@ -12,7 +12,7 @@ for (const [start, name] of [
   [6, "Colossal"],
 ]) {
   test(name + " needs a knockdown before the last Hunt cut", () => {
-    const g = new Run({ start });
+    const g = new Run({ start, scout: "Levi" });
     const { p, e } = g;
     const dt = 1 / 120;
     for (let i = 0; i < 2400 && !braced(e); i++) g.step(dt, huntInput(g));
@@ -126,7 +126,7 @@ test("fast turns and individual attack timing narrow the nape cone without closi
 });
 
 test("a disabled hand cannot cover the nape and a target change cancels a special", () => {
-  const g = new Run();
+  const g = new Run({ scout: "Levi" });
   const { p, e } = g;
   g.step(1 / 120, { skill: 2 });
   assert.ok(p.queue);
@@ -146,7 +146,7 @@ test("a disabled hand cannot cover the nape and a target change cancels a specia
 });
 
 test("an arm selection during hit stop supersedes the buffered nape special", () => {
-  const g = new Run();
+  const g = new Run({ scout: "Levi" });
   g.freeze = 2 / 120;
   g.e.hp--;
   guardNape(g, g.e);

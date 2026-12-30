@@ -190,7 +190,7 @@ export function mix(ctx) {
           tone(237, 1047, 0.38, 0.083, "triangle");
           noiseSweep(440, 4860, 0.55, 0.38, 1.06);
           noiseSweep(2400, 402, 0.43, 0.32, 0.86, 0.38);
-        } else if (event.id === "crosscut") {
+        } else if (event.id === "crosscut" || event.id === "strike") {
           blades.metal(0.14);
           noiseSweep(1213, 5662, 0.238, 0.42, 0.79);
         } else {

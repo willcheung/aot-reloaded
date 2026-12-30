@@ -54,13 +54,7 @@ export function squadView({ story, interact, change, returnTo, device }) {
     }
     const move = moves.find((m) => m.id === scout.move);
     const { pad, touch } = device();
-    const key = pad
-      ? "Press " + (move?.pad ?? "X")
-      : touch
-        ? "Tap " + (move?.name ?? "Strike")
-        : move
-          ? "Press " + (moves.indexOf(move) + 1)
-          : "Click";
+    const key = pad ? "Press " + move.pad : touch ? "Tap " + move.name : "Press " + (moves.indexOf(move) + 1);
     $("scoutTechnique").querySelector("strong").textContent = scout.technique + "  ·  " + key;
     $("scoutTechnique").querySelector("p").textContent = scout.detail;
     $("equip").disabled = locked || !!role;

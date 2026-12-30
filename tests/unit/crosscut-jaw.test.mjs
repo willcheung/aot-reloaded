@@ -30,7 +30,7 @@ function clearBack({ bones, root, profile, scale }, joint, radius, tick) {
 }
 
 function cross(night, x, press = 0, single = false) {
-  const g = new Run({ mode: "hunt", start, night });
+  const g = new Run({ mode: "hunt", start, night, scout: "Levi" });
   const { p, e } = g;
   if (single) e.hp = 1;
   const m = rig("rider");
@@ -85,10 +85,10 @@ function cross(night, x, press = 0, single = false) {
 }
 
 test("Crosscut clears Jaw's upper back and keeps both edges on target across a pounce", () => {
-  assert.deepEqual(cross(false, -1), [235, 305]);
-  assert.deepEqual(cross(false, 1), [236, 306]);
-  assert.deepEqual(cross(true, -1), [254, 324]);
-  assert.deepEqual(cross(true, 1), [257, 327]);
+  assert.deepEqual(cross(false, -1), [229, 299]);
+  assert.deepEqual(cross(false, 1), [231, 301]);
+  assert.deepEqual(cross(true, -1), [247, 317]);
+  assert.deepEqual(cross(true, 1), [250, 320]);
 });
 
 test("late Crosscut reaches a deep crouch and carries through a landing between cuts", () => {
@@ -98,6 +98,6 @@ test("late Crosscut reaches a deep crouch and carries through a landing between 
 
 test("a single finishing cut clears Jaw's ribs on the way out", () => {
   // The wounded Jaw ducks into its pounce, delaying the approach.
-  assert.deepEqual(cross(true, -1, 0, true), [259]);
-  assert.deepEqual(cross(true, 1, 0, true), [260]);
+  assert.deepEqual(cross(true, -1, 0, true), [256]);
+  assert.deepEqual(cross(true, 1, 0, true), [256]);
 });

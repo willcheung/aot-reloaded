@@ -986,7 +986,7 @@ body.touch #hud.story #toast.intercept {
   border-color: #ffd88d;
 }
 #skills button.signature kbd {
-  color: #ffdd94;
+  background: #ffdd94;
 }
 #dialogue {
   width: min(92vw, 36em);

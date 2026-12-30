@@ -217,12 +217,13 @@ export function finishSpiral(p, pass, e, dt) {
   // this lift the downward leg of the arc clips a crouched shoulder
   // and the collision sweep has to push the scout out in one step.
   const lift = (t * t * t * u) / (0.75 ** 3 * 0.25);
-  end.y += 0.325 * lift ** 3;
+  // A crouching neck needs a wider, shorter crest to clear the last shoulder.
+  end.y += e.low ? 0.4 * lift ** 4 : 0.325 * lift ** 3;
   return from
     .clone()
     .lerp(end, t * t * (1 + 2 * u + 3 * t * t * u * u))
     .addScaledVector(entry, span * t * u * u * u * (1 + t))
     .addScaledVector(out, -left * t * t * (1 + 2 * u))
-    .addScaledVector(across, 0.81 * pass.dir * sweep)
+    .addScaledVector(across, (e.low ? 1.15 : 0.81) * pass.dir * sweep)
     .addScaledVector(forward, -0.694 * sweep);
 }

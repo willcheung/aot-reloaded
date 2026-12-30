@@ -33,6 +33,9 @@ const up = new V(0, 1, 0);
 // still stops the effect immediately. It never extends reach or forces a hit.
 export const focusSeconds = 1.38;
 export const quickStrikeSeconds = 0.35;
+export function quickWindow(p) {
+  return p.focus <= p.firstFocus + quickStrikeSeconds + 1e-8;
+}
 const street = { release: 0.4, fade: 0.3 };
 const boss = { release: 0.77, fade: 0.31 };
 

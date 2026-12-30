@@ -7,8 +7,8 @@ export const scouts = [
     speed: 1,
     agility: 1,
     move: "strike",
-    technique: "Quick strike",
-    detail: "Strike as blue appears for 100 bonus points. Chain perfect cuts without spending a special.",
+    technique: "Quick Strike",
+    detail: "Reel in and cut at the first open nape. Land an early blue cut for 100 bonus points.",
   },
   {
     name: "Armin",
@@ -26,7 +26,7 @@ export const scouts = [
     agility: 1.18,
     move: "cyclone",
     technique: "Wide cyclone",
-    detail: "Cyclone interrupts Titans and shatters incoming rocks within 42 m instead of 28 m.",
+    detail: "Cyclone interrupts Titans and shatters incoming rocks within 42 m.",
   },
   {
     name: "Levi",

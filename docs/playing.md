@@ -20,10 +20,10 @@ Drag to turn the Scout and choose **Face** for a closer look. You can preview an
 
 | Scout | Unlock | Speed | Agility | Signature |
 | --- | --- | ---: | ---: | --- |
-| Mikasa | Available from the start | 100% | 100% | **Quick Strike** adds 100 points for a nape cut started within 0.35 seconds of blue. |
-| Armin | Finish The First Breach | 112% | 104% | **Slipstream** restores up to 12 gas when a Vault finishes. |
-| Hange | Finish The Bell | 96% | 118% | **Wide Cyclone** interrupts Titans and destroys rocks within 42 m. The normal radius is 28 m. |
-| Levi | Finish The Last Flare | 108% | 125% | **Spinning Cut** deals two points of damage on the return blade when both Crosscut strikes land. |
+| Mikasa | Available from the start | 100% | 100% | **4 · Quick Strike** reels in for the first open nape. An early blue hit adds 100 points. |
+| Armin | Finish The First Breach | 112% | 104% | **1 · Slipstream** restores up to 12 gas when a Vault finishes. |
+| Hange | Finish The Bell | 96% | 118% | **3 · Wide Cyclone** interrupts Titans and destroys rocks within 42 m. |
+| Levi | Finish The Last Flare | 108% | 125% | **2 · Spinning Cut** deals two points of damage on the return blade when both Crosscut strikes land. |
 
 These are bonuses to the usual controls. In a mission where the selected Scout is already your partner, is at the bell or needs rescuing, Mikasa leads unless you pick someone else. Your selection returns when the Scout is free.
 
@@ -41,7 +41,7 @@ In **The First Breach** or **Arcade → Flight trial → Race**, hold **Space**,
 
 1. Open the **[rooftop dive](https://aot-reloaded.vibecodingdad.com/#dive)**. Hold **Space** and click once before the ring turns blue. You can release both right away. The Scout launches high and turns headfirst over the shoulder. Try **Elderwood** for the longer dive.
 2. Click again when the guard comes up to cut the arm. You can also hold **Space** for a manual grapple and click when the ring turns blue. A star marks a precision bonus. Press **Shift** to dodge a backhand.
-3. Try a counter in **Scout hunt → Vesper Ward → Beast**. Stay on the starting roof. Wait for the boulder to leave his hand, then click on **gold**. Break the stone for 150 points. Press **2** to follow with Crosscut.
+3. Try a counter in **Scout hunt → Vesper Ward → Beast**. Stay on the starting roof. Wait for the boulder to leave his hand, then click on **gold**. Break the stone for 150 points. If you equipped Levi, press **2** to follow with Crosscut.
 
 Gold also works against some frontal swipes. A red **Dodge** prompt means press **Shift**. Attacks such as Colossal’s steam cannot be parried. Each location and lighting choice has its own best score.
 
@@ -101,7 +101,7 @@ On the next attempt, the violet scout flies your fastest route. The ghost fades 
 | Right mouse | Jump, kick off a wall, or hold to rise | Hold to guard |
 | S + right mouse | Dive or slide | |
 | Shift | Hold on a Titan line for one automatic cut. Tap to dodge for 0.5 gas. Hold on an open swing to slide feet first. | Dodge |
-| 1 / 2 / 3 | Vault, Crosscut, Cyclone | — |
+| 1 / 2 / 3 / 4 | Armin’s Vault, Levi’s Crosscut, Hange’s Cyclone, Mikasa’s Quick Strike | — |
 | Mouse or arrows | Look around and aim. In Hunt the wheel cycles body parts. | |
 | R | Return to nape in Scout hunt. Switch Titans in Swarm with R or the wheel. | — |
 | V | Use the charged War Hammer shift in Swarm. | |
@@ -192,7 +192,7 @@ In Hunt, disabling the left arm prevents Attack’s swipe or Beast’s throw. Wa
 
 **Moving or tucked.** Wounded bosses can pull the neck out of reach during a sprint or windup. Steer close behind the spine or wait for the attack to pass.
 
-**Sealed.** In Hunt, Armored and Colossal protect their last HP until you knock them down once. Cut the highlighted leg once to break the stance. Crosscut saves its gas and cooldown while the nape is sealed. An earlier knockdown still counts after the Titan stands up.
+**Sealed.** In Hunt, Armored and Colossal protect their last HP until you knock them down once. Cut the highlighted leg once to break the stance. Crosscut and Quick Strike save their gas and cooldown while the nape is sealed. An earlier knockdown still counts after the Titan stands up.
 
 **[Try a leg combo against Attack](https://aot-reloaded.vibecodingdad.com/#leg-combo).** The link selects a daylight hunt in Vesper Ward and keeps your settings. Use Grapple assist for this route. Aim at a leg, hold **Space** and click on each blue opening. Cut the same knee twice, then go for the nape. Hitting a loaded leg can delay the windup. Once the swing starts, be ready to dodge.
 
@@ -200,7 +200,7 @@ In Hunt, disabling the left arm prevents Attack’s swipe or Beast’s throw. Wa
 
 **Read your score.** The large number is the total gained on that hit. The smaller line shows the bonuses already included. A perfect dodge earns **110** and cutting a guarding arm earns **150**.
 
-- **Mikasa’s Quick Strike** adds **100** if you press attack within **0.35 seconds** of blue and land the nape cut. It stacks with speed, precision and combo bonuses.
+- **Mikasa** earns **100** for a nape cut started within **0.35 seconds** of blue. Both a manual Strike and her dedicated Quick Strike can earn it. It stacks with speed, precision and combo bonuses.
 - Complete a corkscrew, stay airborne and hit the nape within **2.15 seconds** for **300** extra.
 - Disable the supporting arm, cut the knee on that side, then strike the exposed nape before the timer runs out. That takedown adds **250** to the usual follow-up.
 - Keep the hit chain alive. The third nape hit adds **100**, the sixth adds **200**, and every third hit from the ninth adds **300**.
@@ -210,17 +210,18 @@ You can attack the nape during a fall if it’s accessible. Watch the blue cue a
 
 ## Scout moves and landings
 
-The scout shifts weight onto one foot for a ground strike and changes hands on a follow-up. In the air, the hips start the turn before the shoulders. The body tucks to spin faster, then opens to steer into the exit. When a line releases, the free arm, knees and scarf keep moving. Controls and move costs are unchanged.
+The scout shifts weight onto one foot for a ground strike and changes hands on a follow-up. In the air, the hips start the turn before the shoulders. The body tucks to spin faster, then opens to steer into the exit. When a line releases, the free arm, knees and scarf keep moving.
 
-In **Scout hunt** or **Swarm**, aim at a Titan within grapple range and tap a move once. The scout reels toward it and commits when close enough. You can steer the approach. Tap the same move again to cancel the approach. A dash, manual strike or roof grapple also cancels it. Ordinary reeling consumes gas, but the move cost and cooldown start only when the move begins. The small bar below each icon fills as the move becomes available again.
+In **Scout hunt** or **Swarm**, each Scout can use one power. The three grey buttons and their shortcuts are disabled. Everyone can still use Strike, grapple, parry and dodge. Aim at a Titan within grapple range and tap your Scout’s power once. The scout reels toward it and commits when close enough. You can steer the approach. Tap the same move again to cancel the approach. A dash, manual strike or roof grapple also cancels it. Ordinary reeling consumes gas, but the move cost and cooldown start only when the move begins. The small bar below each icon fills as the move becomes available again.
 
 | Key | Move | Gamepad | Gas | Cooldown | What it does |
 | --- | --- | --- | ---: | ---: | --- |
-| **1** | Vault | LT | 1 | 4 s | Flip behind the target. Strike on blue, or queue another move during the second half of the flip. |
-| **2** | Crosscut | Left stick click | 2 | 7 s | Make two diagonal cuts. If the first takes the last health segment, the spare cut can transfer once to a nearby Swarm target within 28 m. |
-| **3** | Cyclone | D-pad down | 3 | 11 s | Roll through one cut. The gust breaks a nape guard, interrupts Titans and clears incoming stones within 28 m of the selected Titan. |
+| **1** | Armin · Vault | LT | 1 | 4 s | Flip behind the target and recover up to 12 gas. Strike on blue. |
+| **2** | Levi · Crosscut | Left stick click | 2 | 7 s | Make two diagonal cuts. Landing both doubles the return damage. If the first takes the last health segment, the spare cut can transfer once to a nearby Swarm target within 28 m. |
+| **3** | Hange · Cyclone | D-pad down | 3 | 11 s | Roll through one cut. The gust breaks a nape guard, interrupts Titans and clears incoming stones within 42 m of the selected Titan. |
+| **4** | Mikasa · Quick Strike | Y | 1 | 3 s | Reel in and strike on the first clear nape opening. The blade must connect for damage and bonus points. |
 
-**Try this first.** Select Female in Daylight Scout hunt. Press **1** and wait for the scout to turn upside down. Press **2** as the flip opens up. The scout swings through two cuts on the same pass. In Swarm, keep **3** for a group winding up attacks near the bell. The numbered moves are available on screen for touch players. Titan clash keeps the existing controls for War Hammer’s creations.
+**Try this first.** Equip Mikasa, select Female in Daylight Scout hunt and press **4** or tap **Quick Strike**. Press the same button again during the reel to cancel. In Swarm, equip Hange and save **3** for a group winding up attacks near the bell. Titan clash keeps its separate controls for War Hammer’s creations.
 
 A neutral **Shift** dodge while hooked close behind a Titan follows the cable. Hold a direction to dash farther. During a free fall you can steer or catch a new line. The scout braces on descent, plants one boot first and bends more deeply after a faster drop. Reaching zero health releases the animated pose into a tumble. The camera follows through the landing before the result appears. A hard landing alone costs no health.
 

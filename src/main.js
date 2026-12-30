@@ -730,6 +730,7 @@ function guide() {
     {
       pad: inputs.usingPad(),
       touch,
+      scout: previous === "play" ? run.p.scout : activePilot(),
       grappleAssist: previous === "play" ? run.p.grappleAssist : !!mode.practice || prefs.grappleAssist,
     },
   );

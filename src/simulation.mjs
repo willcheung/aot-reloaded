@@ -15,17 +15,10 @@ import { maneuver } from "./game/maneuvers.mjs";
 import { makeStyle, groundStyle, trackStyle, cutStyle } from "./game/style.mjs";
 import { takeFollowUp } from "./game/openings.mjs";
 import { respond } from "./animation/reaction.mjs";
-import {
-  registerCut,
-  napeSurface,
-  bladeStop,
-  bladeTime,
-  focusStep,
-  quickStrikeSeconds,
-} from "./game/blade.mjs";
+import { registerCut, napeSurface, bladeStop, bladeTime, focusStep, quickWindow } from "./game/blade.mjs";
 import { stepBell, breachTime } from "./world/gantry.mjs";
 import { placeCanister, refuel } from "./game/supply.mjs";
-import { cancelApproach } from "./game/skills.mjs";
+import { cancelApproach, canUseMove } from "./game/skills.mjs";
 import { aimHook } from "./game/grapple.mjs";
 import { returnTarget } from "./game/follow-cut.mjs";
 import { attachPin } from "./game/swing.mjs";
@@ -421,6 +414,9 @@ export class Run {
     // Once the yoke has failed the result is fixed. Finish simulating
     // the fall without accepting a late kill, supply, shift or repair.
     const input = this.swarm?.failure ? { ...neutral } : { ...neutral, ...keys };
+    // Ignore other Scouts' keys before they can cancel a grapple, reset aim
+    // to the nape or enter the hit-stop buffer.
+    if (input.skill && !canUseMove(this, input.skill)) input.skill = 0;
     input.aimed = input.strike && this.p?.ready && this.p.aligned ? this.e : null;
     // Use the blue cue the player saw, before targeting or substeps advance.
     // An early buffered slash may still connect, but earns no reaction bonus.
@@ -449,13 +445,7 @@ export class Run {
     )
       input.hook = true;
     input.quick =
-      input.strike &&
-      !input.auto &&
-      wasReady &&
-      !this.p.zone &&
-      this.p.focus <= quickStrikeSeconds + this.p.firstFocus + 1e-8
-        ? this.e
-        : null;
+      input.strike && !input.auto && wasReady && !this.p.zone && quickWindow(this.p) ? this.e : null;
     if (input.shift && this.story?.index === 2) signalLevi(this);
     if (input.tap) maneuver(this, input);
     let danger = false;

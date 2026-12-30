@@ -34,7 +34,13 @@ for (const { rate, aspect } of views) {
     for (let night of [true, false])
       for (let dir of [0, -1, 1]) {
         if (rate === 45 && (roster[start].id !== "jaw" || night || dir !== 0)) continue;
-        const g = new Run({ start, night, assisted, mode: swarm ? "swarm" : "hunt" }),
+        const g = new Run({
+            start,
+            night,
+            assisted,
+            mode: swarm ? "swarm" : "hunt",
+            scout: !swarm && !unguarded && night ? "Levi" : "Mikasa",
+          }),
           p = g.p;
         let cam = new PerspectiveCamera(60, aspect, 0.065, 800),
           rig = cameraRig(cam),
@@ -71,7 +77,7 @@ for (const { rate, aspect } of views) {
               }
             : // Take the double cut under time pressure after spending
               // the two extra approaches on the heavy bosses' knees.
-              huntInput(g, dir, !unguarded, !unguarded && night && g.remaining < 10);
+              huntInput(g, dir, !unguarded, !unguarded && night);
           if (assisted) {
             commands.part = 0;
             // Daylight checks the longer light chain. In Nightfall,

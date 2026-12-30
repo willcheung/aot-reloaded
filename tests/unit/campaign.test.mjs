@@ -360,12 +360,12 @@ test("each signature requires real move contact or completion", () => {
   };
   const vault = move("Armin", 1);
   assert.equal(vault.events.find((e) => e.type === "slipstream").number, 12);
-  assert.ok(vault.g.p.gas > move("Mikasa", 1).g.p.gas + 10);
+  assert.ok(vault.g.p.gas > 80);
   assert.equal(move("Hange", 3).events.find((e) => e.type === "gust").number, 42);
-  assert.equal(move("Mikasa", 3).events.find((e) => e.type === "gust").number, 28);
+  assert.equal(move("Mikasa", 4).events.find((e) => e.type === "hit").data.quick, 100);
   const cut = move("Levi", 2);
   assert.equal(cut.g.hits, 2);
   assert.equal(cut.g.e.hp, 0);
-  assert.equal(move("Mikasa", 2).g.e.hp, 1);
+  assert.equal(cut.events.find((e) => e.type === "break").data.damage, 2);
   assert.equal(move("Levi", 2, true).g.e.hp, 2, "no multiplier on an unpaired return");
 });

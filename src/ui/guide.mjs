@@ -1,7 +1,12 @@
+import { defaultScout } from "../game/scouts.mjs";
 import { moves } from "../game/skills.mjs";
 
 // Choose the label once per action. A null label omits a device-specific shortcut.
-export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touch, grappleAssist }) {
+export function fieldGuide(
+  { mode, practice, night, forest },
+  actor,
+  { pad, touch, grappleAssist, scout = defaultScout },
+) {
   const bindings = [];
   function bind(key, button, tap, action) {
     const label = pad ? button : touch ? tap : key;
@@ -115,12 +120,13 @@ export function fieldGuide({ mode, practice, night, forest }, actor, { pad, touc
     } else bind("R", null, null, "Return to nape");
     bind("G", null, null, "Toggle grapple assist for Space");
     for (const [i, move] of moves.entries()) {
+      if (move.owner !== scout.name) continue;
       bindings.push([
         (pad ? move.pad + " · " : touch ? "" : i + 1 + " · ") + move.name,
         move.detail + "  ·  " + move.gas + " gas",
       ]);
     }
-    tip2 += " Tap again to cancel a special.";
+    tip2 += " Tap again to cancel " + scout.name + "’s power.";
     bind("Esc / P", "Start", null, "Pause");
   }
   bind("B", "Hold View", "Refill gas", "Use the spare " + refill);

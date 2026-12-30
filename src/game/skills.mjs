@@ -1,7 +1,8 @@
 import { CatmullRomCurve3 } from "three";
 import { enterSkill, departure, bankCrosscut, finishSpiral, crossShoulder, crossLow } from "./skill-path.mjs";
 import { spendGas } from "./traversal.mjs";
-import { braced } from "./vulnerability.mjs";
+import { braced, sealedForMove } from "./vulnerability.mjs";
+import { scouts } from "./scouts.mjs";
 import { aimHook } from "./grapple.mjs";
 import { clearShot } from "../world/anchors.mjs";
 import { firstContactFraction } from "./flight.mjs";
@@ -10,14 +11,21 @@ import { horizontal, facing, cancel } from "../characters/giant.mjs";
 
 const { abs, min, max, atan2, sin, cos } = Math;
 export const moves = [
-  { id: "vault", name: "Vault", pad: "LT", gas: 1, cooldown: 4, detail: "Flip behind. Strike on blue." },
+  {
+    id: "vault",
+    name: "Vault",
+    pad: "LT",
+    gas: 1,
+    cooldown: 4,
+    detail: "Flip behind and recover up to 12 gas. Strike on blue.",
+  },
   {
     id: "crosscut",
     name: "Crosscut",
     pad: "L3",
     gas: 2,
     cooldown: 7,
-    detail: "Cut twice, even across targets.",
+    detail: "Cut twice. The return blade deals double damage if both hit.",
   },
   {
     id: "cyclone",
@@ -25,9 +33,21 @@ export const moves = [
     pad: "↓",
     gas: 3,
     cooldown: 11,
-    detail: "Break guard and stun nearby Titans.",
+    detail: "Break guard and interrupt Titans within 42 m.",
   },
-];
+  {
+    id: "strike",
+    name: "Quick Strike",
+    pad: "Y",
+    gas: 1,
+    cooldown: 3,
+    detail: "Reel in and cut at the first open nape. +100 on early blue.",
+  },
+].map((move) => ({ ...move, owner: scouts.find((scout) => scout.move === move.id).name }));
+
+export function canUseMove(g, key) {
+  return !!g && !g.you && !g.trial && !g.down && !g.swarm?.shift && moves[key - 1]?.owner === g.p.scout.name;
+}
 
 export function cancelApproach(p) {
   p.queue = null;
@@ -50,6 +70,7 @@ export function tickMoves(g, input, dt) {
     cancelApproach(p);
     return;
   }
+  if (p.queue && !canUseMove(g, p.queue.index + 1)) cancelApproach(p);
   if (p.queue) {
     p.queue.age += dt;
     if (
@@ -71,19 +92,13 @@ export function tickMoves(g, input, dt) {
   }
   const key = input.skill || p.bufferMove;
   p.bufferMove = 0;
-  // Vault still repositions and Cyclone still stuns. Crosscut alone
-  // needs a damage window, so never charge for a sealed target.
-  if (braced(e) && (p.queue?.index === 1 || key === 2)) {
+  // Only the two cuts need an open nape. Vault and Cyclone still have utility.
+  if (sealedForMove(e, key) || (p.queue && sealedForMove(e, p.queue.index + 1))) {
     cancelApproach(p);
     g.emit("unavailable", p.pos, 0, "Nape sealed  ·  Cut a leg");
     return;
   }
-  if (!key || !moves[key - 1]) return;
-  if (p.pass) {
-    // A follow-up pressed during the last part of a flip is intentional.
-    if (p.pass.move === "vault" && p.pass.progress > 0.52 && key !== 1) p.bufferMove = key;
-    return;
-  }
+  if (!key || p.pass || !canUseMove(g, key)) return;
   const index = key - 1,
     move = moves[index];
   if (p.queue?.index === index) {
@@ -179,12 +194,26 @@ export function beginMove(g) {
   const { p, e } = g;
   if (!p.queue || p.stun || p.dash || p.grip || p.reload || !p.gas || !e.hp) return;
   const { index, second } = p.queue;
+  if (!canUseMove(g, index + 1)) return;
   const { id: move, gas, cooldown } = moves[index];
   const vault = move === "vault",
-    cross = move === "crosscut";
-  if (cross && !p.ready) return;
-  if (!cross && (p.dist > min(22, 14 + e.h * 0.26) || p.pos.y < e.nape.y - max(6, e.h * 0.25))) return;
+    cross = move === "crosscut",
+    cut = cross || move === "strike";
+  if (cut && !p.ready) return;
+  if (!cut && (p.dist > min(22, 14 + e.h * 0.26) || p.pos.y < e.nape.y - max(6, e.h * 0.25))) return;
   if (!second && p.gas < gas) return;
+  p.queue = null;
+  if (!second) {
+    spendGas(g, gas);
+    p.cooldowns[index] = cooldown;
+  }
+  g.emit("skill", p.pos, index, move);
+  // Quick Strike commits the regular blade pass on the first clear opening.
+  // Its contact, collision checks and recovery stay with the normal strike.
+  if (move === "strike") {
+    g.swings++;
+    return move;
+  }
   const f = facing(e.yaw),
     r = facing(e.yaw + pi / 2);
   const relative = p.pos.clone().sub(e.nape);
@@ -219,19 +248,13 @@ export function beginMove(g) {
   p.land = p.assist = 0;
   p.focus = p.contact = p.intent = p.swing = 0;
   p.invuln = max(p.invuln, duration + 0.24);
-  p.cable = "titan";
+  p.cable = p.gas ? "titan" : "";
   p.dir = dir;
   p.hookTime = max(p.hookTime, 0.14);
   p.roof.fill(null);
-  p.queue = null;
-  if (!second) {
-    spendGas(g, gas);
-    p.cooldowns[index] = cooldown;
-  }
-  g.emit("skill", p.pos, index, move);
   if (move === "cyclone") interrupt(g);
   if (!vault) g.swings += double ? 2 : 1;
-  return pass;
+  return move;
 }
 function destination(e, a, t, p, dt) {
   if (a.releasing) return bankCrosscut(p, a, e, dt);

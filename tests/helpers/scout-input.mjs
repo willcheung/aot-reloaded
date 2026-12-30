@@ -34,9 +34,9 @@ export function shoulderApproach(forest) {
 
 // Preserve the input draw order so a tick found in a wider search can
 // be reproduced exactly across the articulation and controller tests.
-export function replayScoutInput(seed, powered, ticks, sample) {
+export function replayScoutInput(seed, powered, ticks, sample, scout) {
   const rng = random(seed + 5384),
-    g = new Run({ start: seed % 7, mode: seed % 4 === 0 ? "swarm" : "hunt" });
+    g = new Run({ scout, start: seed % 7, mode: seed % 4 === 0 ? "swarm" : "hunt" });
   let keys,
     change = 0;
   for (let j = 0; j < ticks; j++) {

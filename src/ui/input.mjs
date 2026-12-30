@@ -1,3 +1,4 @@
+import { canUseMove } from "../game/skills.mjs";
 import { directionalTaps } from "../game/maneuvers.mjs";
 import { canRefuel } from "../game/supply.mjs";
 import { mouseLook } from "./pointer.mjs";
@@ -114,11 +115,10 @@ export function controller({
         pressed.sideStart = (pressed.sideStart || 0) | (key === "left" ? 1 : 2);
     }
     held.set(code, key);
-    if (!getGame()?.you) {
-      if (key === "recipe" && /^Digit[1-3]$/.test(code)) pressed.skill = Number(code.slice(-1));
-      if (/^skill[1-3]$/.test(key)) pressed.skill = Number(key.slice(-1));
-      if (code === "pad6") pressed.skill = 1;
-    }
+    // A disabled key must not overwrite a valid press in the same frame.
+    const skill =
+      key === "recipe" ? Number(code.slice(-1)) : key.startsWith("skill") ? Number(key.slice(5)) : 0;
+    if (skill && canUseMove(getGame(), skill)) pressed.skill = skill;
     // Keep the chord if the player releases Shift after the click but
     // before the browser samples the next game frame.
     if (key === "strike" && digital("dash")) pressed.dashHeld = true;
@@ -258,7 +258,7 @@ export function controller({
   for (let b of document.querySelectorAll("#touch button, #skills button, #targetName, #refuel")) {
     b.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      if (!active() || e.button !== 0) return;
+      if (!active() || b.disabled || e.button !== 0) return;
       b.setPointerCapture(e.pointerId);
       hold("finger" + e.pointerId, b.dataset.key);
       b.classList.add("held");
@@ -274,10 +274,10 @@ export function controller({
     0: "jump",
     1: "dash",
     2: "strike",
-    3: "forge",
+    3: "skill4",
     4: "left",
     5: "right",
-    6: "heavy",
+    6: "skill1",
     7: "hook",
     8: "part",
     10: "skill2",
@@ -339,11 +339,8 @@ export function controller({
     }
     for (let i in map) {
       const code = "pad" + i;
-      if (i === "3" && getGame()?.you?.id !== "war") {
-        release(code);
-        continue;
-      }
-      const key = map[i];
+      const titan = getGame()?.you;
+      const key = titan && i === "3" ? "forge" : titan && i === "6" ? "heavy" : map[i];
       if (bits & ~consumed & (1 << i)) hold(code, key);
       else release(code);
     }

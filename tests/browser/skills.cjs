@@ -1,42 +1,15 @@
-const { launch, play, fingersFor } = require("../helpers/chrome.cjs");
+const { launch, play } = require("../helpers/chrome.cjs");
+const { checkPowers, unlock } = require("../helpers/scout-powers.cjs");
 const assert = require("node:assert/strict");
 
 // Only public buttons, inputs, simulated standard gamepads and visible HUD
 // text are used. The simulation and WebGL renderer are the standalone build.
 async function check(b, width, height, device) {
   const touch = device === "touch";
-  const {
-    page: p,
-    ctx,
-    box,
-    click,
-    frame,
-    done,
-    status,
-  } = await play(b, { touch, width, height, mute: touch, low: true });
+  const game = await play(b, { touch, width, height, mute: touch, low: true });
+  const { page: p, box, click, frame, done, status, ready } = game;
   const key = p.keyboard,
     pad = device === "pad";
-  const state = (id) => p.locator("#" + id).getAttribute("data-state");
-  const finger = touch ? await fingersFor(ctx, p, box) : null;
-  const labels = ["vault", "crosscut", "cyclone"];
-  const press = async (index) => {
-    if (pad) {
-      await p.evaluate((n) => {
-        window.padButtons[n].pressed = true;
-        window.advance();
-        window.padButtons[n].pressed = false;
-        window.advance();
-      }, [6, 10, 13][index]);
-    } else if (touch) {
-      await finger.touch(4, "#" + labels[index]);
-      await frame();
-      await finger.release(4);
-      await frame();
-    } else {
-      await key.press(String(index + 1));
-      await frame();
-    }
-  };
   async function checkControls(usingPad = pad) {
     // Keep the starter strip focused. Optional hooks stay in the guide.
     if (touch) {
@@ -77,6 +50,7 @@ async function check(b, width, height, device) {
     assert.deepEqual(errors, [], device + " " + width + "px " + errors);
   }
   try {
+    await unlock(p, ready);
     if (pad)
       await p.evaluate(() => {
         window.padButtons = Array.from({ length: 17 }, () => ({ pressed: false }));
@@ -276,68 +250,18 @@ async function check(b, width, height, device) {
     await click("#galleryBack");
     await frame();
     assert.equal((await status()).screen, "menu");
-    await click("#learn");
-    const guide = await p.locator("#bindings").innerText();
-    for (const label of labels) assert.ok(guide.toLowerCase().includes(label));
-    if (!touch) assert.match(guide, /left hook \/ right hook/i);
-    assert.ok(await p.locator(".window").evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
-    await click("#resume");
-    await click("#hunt");
-    await click("#faces button:nth-child(2)");
-    await click("#start");
-    await frame(1);
-    for (let id of labels) {
-      await box("#" + id);
-      assert.equal(await state(id), "ready");
-    }
-    await press(0);
-    assert.equal(await state("vault"), "queued");
-    await checkControls();
-    await press(0);
-    assert.equal(await state("vault"), "ready");
-    await press(0);
-    await frame(37);
-    assert.equal(await state("vault"), "active");
-    await key.press("p");
-    const gas = (await status()).gas;
-    await frame(13, 50);
-    assert.equal((await status()).gas, gas);
-    await click("#resume");
-    await frame(50);
-    assert.equal(await state("vault"), "cooling");
-    assert.match((await status()).cue, /Strike/);
-    assert.ok((await status()).on);
-    // The keyboard pause and mouse resume return the HUD to keyboard hints.
-    await checkControls(false);
-    await press(1);
-    assert.equal(await state("crosscut"), "active");
-    await frame(76);
-    assert.equal(await state("crosscut"), "cooling");
-    assert.equal(await p.locator("#segments .live").count(), 2);
-    assert.equal(await p.locator("#segments > *").count(), 4);
-    assert.ok((await status()).score >= 500);
-    if (pad) assert.deepEqual(await p.locator("#skills kbd").allTextContents(), ["LT", "L3", "↓"]);
-    await key.press("p");
-    await click("#quit");
-    await click("#swarm");
-    await click("#start");
-    if (touch) await finger.touch(1, "#tHook");
-    await press(2);
-    await frame(39);
-    assert.equal(await state("cyclone"), "active");
-    await checkControls();
+    await checkPowers(game, device, checkControls);
     if (!touch) {
+      await click("#hunt");
+      await click("#start");
+      await frame();
       await p.setViewportSize({ width: 541, height: 532 });
       await frame();
-      await checkControls();
+      await checkControls(false);
       await p.setViewportSize({ width, height });
+      await key.press("p");
+      await click("#quit");
     }
-    if (touch) await finger.release(1);
-    await frame(63);
-    assert.equal(await state("cyclone"), "cooling");
-    assert.ok((await status()).score > 0);
-    await key.press("p");
-    await click("#quit");
     await click("#clash");
     await click("#start");
     await frame();
@@ -347,7 +271,7 @@ async function check(b, width, height, device) {
       device,
       width,
       height,
-      "Seven replays, pause and restart, Vault, cancel, pause, Crosscut, Cyclone, Clash isolation passed",
+      "Seven replays, pause and restart, four exclusive powers and Clash isolation passed",
     );
   } finally {
     await done();

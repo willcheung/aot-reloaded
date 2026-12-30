@@ -121,7 +121,7 @@ test("Crosscut clears a bent hammer shoulder and can transfer through an already
     ["hunt", 4, 1],
     ["swarm", 0, 1],
   ]) {
-    const g = new Run({ mode, start, night: true });
+    const g = new Run({ mode, start, night: true, scout: "Levi" });
     for (let tick = 0; tick < 700 && g.hits < 2; tick++) {
       g.step(1 / 120, { skill: tick === 0 ? 2 : 0, x });
       assert.ok(!g.take().some((k) => k.type === "missedMove"));

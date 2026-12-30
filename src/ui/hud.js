@@ -160,11 +160,8 @@ export function HUD() {
   let rewardAt = null;
   const needle = turnNeedle();
   const chart = radar($("radar"), $("contacts"));
-  const skills = moves.map((move, index) => {
+  const skills = moves.map((move) => {
     const button = $(move.id);
-    button.title = move.name + " · " + move.gas + " gas · " + move.detail;
-    button.setAttribute("aria-label", button.title);
-    button.setAttribute("aria-keyshortcuts", String(index + 1));
     return {
       button,
       move,
@@ -175,8 +172,11 @@ export function HUD() {
   });
   function skillBar(p) {
     for (const [i, { button, move, kbd, timer, line }] of skills.entries()) {
+      const key = pad ? move.pad : String(i + 1);
+      if (kbd.textContent !== key) kbd.textContent = key;
+      if (button.disabled) continue;
       const time = p.cooldowns[i];
-      const active = p.pass?.move === move.id;
+      const active = move.id === "strike" ? p.pass?.quickStrike : p.pass?.move === move.id;
       const queued = p.queue?.index === i || (i === 1 && !!p.relay);
       const short = p.gas < move.gas;
       const state = active ? "active" : queued ? "queued" : time ? "cooling" : short ? "empty" : "ready";
@@ -190,8 +190,6 @@ export function HUD() {
                 ? move.gas + " gas"
                 : "Empty"
               : "";
-      const key = pad ? move.pad : String(i + 1);
-      if (kbd.textContent !== key) kbd.textContent = key;
       if (button.dataset.state !== state) button.dataset.state = state;
       if (timer.textContent !== message) timer.textContent = message;
       line.style.transform =
@@ -205,13 +203,20 @@ export function HUD() {
     padKnown = null;
   function reset(g, isTouch) {
     clearReward();
-    for (const { button, move } of skills) {
-      const scout = g.p.scout;
-      const special = scout.move === move.id;
-      const title = move.name + " · " + move.gas + " gas · " + (special ? scout.detail : move.detail);
-      button.title = title;
-      button.setAttribute("aria-label", title);
-      button.classList.toggle("signature", special);
+    for (const [i, { button, move, timer, line }] of skills.entries()) {
+      const owned = move.owner === g.p.scout.name;
+      button.disabled = !owned;
+      button.classList.toggle("signature", owned);
+      button.classList.remove("held");
+      button.title = owned
+        ? move.name + " · " + move.gas + " gas · " + move.cooldown + "s · " + g.p.scout.detail
+        : move.name + " · " + move.owner + " only";
+      button.setAttribute("aria-label", button.title);
+      if (owned) button.setAttribute("aria-keyshortcuts", String(i + 1));
+      else button.removeAttribute("aria-keyshortcuts");
+      button.dataset.state = owned ? "ready" : "locked";
+      timer.textContent = owned ? "" : move.owner;
+      line.style.transform = "";
     }
     touch = isTouch;
     lastEnemy = padKnown = null;
@@ -460,7 +465,16 @@ export function HUD() {
           0.72,
         );
       else if (k.type === "deflect")
-        popup(g, "Blocked", braced(e) ? "Cut a leg" : "Wait for blue or use Cyclone", 0.83);
+        popup(
+          g,
+          "Blocked",
+          braced(e)
+            ? "Cut a leg"
+            : p.scout.move === "cyclone"
+              ? "Wait for blue or use Cyclone"
+              : "Wait for blue",
+          0.83,
+        );
       else if (k.type === "disarm") {
         const detail = k.number ? parts[k.number] + " disabled" : "Cyclone";
         if (k.data?.bonus) reward(g, { label: "Guard broken", points: k.data.bonus, detail });
