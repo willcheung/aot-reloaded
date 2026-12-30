@@ -14,6 +14,8 @@ The full run checks links, builds the offline game, exercises the simulation and
 
 For a fresh [Cloud checkout](cloud-development.md), run `npm run setup:cloud`, `npm run build:web` and `npm run test:cloud`. The smoke test serves only that checkout on loopback port 3000. Use `QA_LOOPBACK=ipv6 npm run test:cloud` if an IPv4 preview already occupies the port. It verifies campaign launch, media decoding, animated gameplay, four playable Scouts, locked powers and real hits in an isolated profile. It seeds a completed save only inside that profile. The full campaign playthrough still exercises unlock progression from a fresh save.
 
+Run browser scenarios one at a time on a software renderer. Use `QA_PIXEL_RATIO=0.35 QA_TIMEOUT_MS=360000` before the command to lower the canvas resolution and allow time for slow WebGL frames and screenshots. For the full `node tests/browser/campaign.cjs` journey, the controller and touch checks can each queue hundreds of frames at a time. Use `QA_TIMEOUT_MS=1800000` if needed. These settings keep browser input, simulation steps and assertions intact.
+
 | Command | Coverage |
 | --- | --- |
 | `npm run test:links` | Relative links, assets and section headings in project documentation. |

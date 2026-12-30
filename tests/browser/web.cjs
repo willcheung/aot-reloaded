@@ -12,6 +12,10 @@ async function check(browser, base, mobile) {
     hasTouch: mobile,
   });
   const page = await ctx.newPage();
+  // Software WebGL can take longer to deliver frames and screenshots.
+  const qaTimeout = Number(process.env.QA_TIMEOUT_MS) || 0;
+  if (qaTimeout > 0) page.setDefaultTimeout(qaTimeout);
+  const loadTimeout = Math.max(45000, qaTimeout);
   const failures = [];
   const requests = new Set();
   page.on("pageerror", (error) => failures.push(error.message));
@@ -37,7 +41,7 @@ async function check(browser, base, mobile) {
   try {
     await page.goto(base);
     await page
-      .waitForSelector("body[data-ready][data-screen=menu]", { state: "attached", timeout: 45000 })
+      .waitForSelector("body[data-ready][data-screen=menu]", { state: "attached", timeout: loadTimeout })
       .catch((error) => {
         assert.deepEqual(failures, [], "Failed to load required game assets");
         throw error;
@@ -85,7 +89,10 @@ async function check(browser, base, mobile) {
     // is a menu preset, never a shortcut past the user's Start gesture.
     await page.goto(new URL("#dive", base).href);
     await page.reload();
-    await page.waitForSelector("body[data-ready][data-screen=menu]", { state: "attached", timeout: 45000 });
+    await page.waitForSelector("body[data-ready][data-screen=menu]", {
+      state: "attached",
+      timeout: loadTimeout,
+    });
     assert.equal(await page.getAttribute("#hunt", "aria-pressed"), "true");
     assert.equal(await page.textContent("#selection"), "Female Titan");
     assert.match(
@@ -102,7 +109,10 @@ async function check(browser, base, mobile) {
     );
     await page.goto(new URL("#guard-break", base).href);
     await page.reload();
-    await page.waitForSelector("body[data-ready][data-screen=menu]", { state: "attached", timeout: 45000 });
+    await page.waitForSelector("body[data-ready][data-screen=menu]", {
+      state: "attached",
+      timeout: loadTimeout,
+    });
     assert.equal(await page.getAttribute("#hunt", "aria-pressed"), "true");
     assert.equal(await page.getAttribute("#ward", "aria-pressed"), "true");
     assert.equal(await page.textContent("#selection"), "Armored Titan");
@@ -114,7 +124,10 @@ async function check(browser, base, mobile) {
     assert.doesNotMatch(await page.textContent("#description"), /guarding arm/);
     await page.goto(new URL("#leg-combo", base).href);
     await page.reload();
-    await page.waitForSelector("body[data-ready][data-screen=menu]", { state: "attached", timeout: 45000 });
+    await page.waitForSelector("body[data-ready][data-screen=menu]", {
+      state: "attached",
+      timeout: loadTimeout,
+    });
     assert.equal(await page.getAttribute("#hunt", "aria-pressed"), "true");
     assert.equal(await page.getAttribute("#ward", "aria-pressed"), "true");
     assert.equal(await page.textContent("#selection"), "Attack Titan");
@@ -132,7 +145,7 @@ async function check(browser, base, mobile) {
     await click("#resume");
     await click("#start");
     await page.waitForSelector("body[data-screen=play]", { state: "attached" });
-    await page.waitForFunction(() => window.stems.length >= 2, null, { timeout: 15000 });
+    await page.waitForFunction(() => window.stems.length >= 2, null, { timeout: Math.max(15000, qaTimeout) });
     if (!mobile) {
       await page.waitForFunction(() => document.querySelector("#lock").textContent === "Free look");
       assert.equal(await page.locator("#freeLook, #lookHint").count(), 0);
@@ -147,7 +160,10 @@ async function check(browser, base, mobile) {
     await click("#grappleAssist");
     assert.equal(await page.getAttribute("#grappleAssist", "aria-checked"), "false");
     await page.reload();
-    await page.waitForSelector("body[data-ready][data-screen=menu]", { state: "attached", timeout: 45000 });
+    await page.waitForSelector("body[data-ready][data-screen=menu]", {
+      state: "attached",
+      timeout: loadTimeout,
+    });
     assert.match(await page.textContent("#description"), /turn on Grapple assist/i);
     await click("#swarm");
     assert.match(await page.textContent("#description"), /scenery/);
@@ -164,12 +180,14 @@ async function check(browser, base, mobile) {
     await page.reload();
     await page.waitForSelector("body[data-ready][data-screen=campaign]", {
       state: "attached",
-      timeout: 45000,
+      timeout: loadTimeout,
     });
     assert.equal(await page.textContent("#missionTitle"), "The First Breach");
     await page.locator("#chapterArt").evaluate((img) => img.decode());
     await click("#deployStory");
-    await page.waitForFunction(() => window.dispatches.length > 0, null, { timeout: 12000 });
+    await page.waitForFunction(() => window.dispatches.length > 0, null, {
+      timeout: Math.max(12000, qaTimeout),
+    });
     assert.deepEqual(await page.evaluate(() => window.dispatches[0]), [0, 2.2]);
     if (mobile) await click("#pauseGame");
     else await page.keyboard.press("p");
