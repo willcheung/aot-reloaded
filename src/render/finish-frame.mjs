@@ -42,7 +42,11 @@ export function finishFrame() {
       const held = g.e.fall.finishedAt == null ? 0 : smooth((span - 11) / 9) * smooth((g.next - 0.44) / 0.63);
       overRoof = Math.min(1, Math.max(0, overRoof + (roof ? 4 : -2.6) * dt));
       const rise = smooth((g.e.fall.age - 0.29) / 0.73) * smooth((anchor.y - torso.y - 1) / 5);
-      weight = Math.max(smooth(overRoof) * rise, held) * smooth(g.next / 0.448);
+      // A fast exit from a tall Titan can leave the lens more than 30 m
+      // behind the Scout. Start returning sooner as they separate so the
+      // boom can catch up before the next target replaces the fallen one.
+      const returnTime = 0.448 + smooth((span - 20) / 20);
+      weight = Math.max(smooth(overRoof) * rise, held) * smooth(g.next / returnTime);
       if (!weight) return;
       temp.lerpVectors(anchor, torso, 0.457).addScaledVector(right, 4.93 - 3.91 * portrait);
       const height = Math.min(17, g.e.h * (0.455 + 0.232 * portrait));

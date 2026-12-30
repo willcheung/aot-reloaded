@@ -75,8 +75,8 @@ for (const { rate, aspect } of views) {
                 strike: p.ready && (p.precision || p.contact > 0.113),
                 dash: (dodge || approach.dash) && !unguarded,
               }
-            : // Take the double cut under time pressure after spending
-              // the two extra approaches on the heavy bosses' knees.
+            : // Levi can double cut at night. The pilot reserves enough
+              // gas for travel until the last ten seconds.
               huntInput(g, dir, !unguarded, !unguarded && night);
           if (assisted) {
             commands.part = 0;
