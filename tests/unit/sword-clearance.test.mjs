@@ -8,6 +8,18 @@ import { propPoint } from "../../src/animation/articulation.mjs";
 import { groundHeight } from "../../src/animation/terrain.mjs";
 import { V, pi } from "../../src/shared.mjs";
 
+// Reproduce the approach with legal inputs for a single Scout. The
+// street approach in 654 needs an ordinary strike before the final cut.
+const inputs = new Map([
+  [552, ["Levi", 2]],
+  [275, ["Mikasa", 4]],
+  [506, ["Mikasa", 4]],
+  [654, ["Mikasa", 0]],
+  [555, ["Mikasa", 4]],
+  [366, ["Hange", 3]],
+  [519, ["Armin", 1]],
+]);
+
 // Isolate limb motion from the controller carrying the scout across
 // the eave. A velocity reversal can look like a pop even if neither
 // step alone is unusually long, so check the second difference too.
@@ -17,7 +29,7 @@ function crossing(seed, tick, side, sample, powered = true) {
   m.root.scale.setScalar(m.profile.height / 1.8);
   const b = m.sides.find((b) => b.s === side);
   let last;
-  replayScoutInput(seed, powered, tick + 11, (g, i) => {
+  function frame(g, i) {
     if (i < tick - 12) return;
     const { p } = g;
     m.root.rotation.set(0, pi - p.yaw, 0);
@@ -38,7 +50,9 @@ function crossing(seed, tick, side, sample, powered = true) {
         clearance: wall && tip.dot(wall.n) + p.pos.dot(wall.n) - wall.plane,
       });
     last = { hand, tip, velocity, shoulder: b.arm.quaternion.clone(), wrist: b.hand.quaternion.clone() };
-  });
+  }
+  const [scout, powerKey] = inputs.get(seed) ?? [];
+  replayScoutInput(seed, powered, tick + 11, frame, scout, powerKey);
 }
 
 test("the trailing blade sweeps around the hip as a sprint becomes an aimed cut", () => {

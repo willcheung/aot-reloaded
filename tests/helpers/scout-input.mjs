@@ -34,7 +34,7 @@ export function shoulderApproach(forest) {
 
 // Preserve the input draw order so a tick found in a wider search can
 // be reproduced exactly across the articulation and controller tests.
-export function replayScoutInput(seed, powered, ticks, sample, scout) {
+export function replayScoutInput(seed, powered, ticks, sample, scout, powerKey) {
   const rng = random(seed + 5384),
     g = new Run({ scout, start: seed % 7, mode: seed % 4 === 0 ? "swarm" : "hunt" });
   let keys,
@@ -55,12 +55,15 @@ export function replayScoutInput(seed, powered, ticks, sample, scout) {
         keys.dive = i === 7;
       }
     }
+    // Keep the original draw even if a replay assigns all power taps to
+    // one Scout’s button. A zero override uses a regular attack instead.
+    const tap = rng() < 0.009 ? 1 + Math.floor(rng() * 3) : 0;
     g.step(1 / 120, {
       ...keys,
-      skill: rng() < 0.009 ? 1 + Math.floor(rng() * 3) : 0,
+      skill: tap && (powerKey ?? tap),
       dash: rng() < 0.005,
       jump: rng() < 0.007,
-      strike: rng() < 0.024,
+      strike: rng() < 0.024 || (tap > 0 && powerKey === 0),
       part: powered && rng() < 0.006 ? 1 : 0,
     });
     g.take();
