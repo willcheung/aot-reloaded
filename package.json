@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "npm run build:web && node scripts/serve.cjs",
+    "start:cloud": "npm run build:web && node scripts/serve.cjs --cloud",
     "build": "node scripts/build.cjs",
     "build:archive": "node scripts/build.cjs --editions-only",
     "build:classic": "npm --prefix legacy/classic run build",

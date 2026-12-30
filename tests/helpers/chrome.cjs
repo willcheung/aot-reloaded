@@ -23,17 +23,32 @@ async function castFixture() {
   }
   return castPage;
 }
+// Chromium on managed Linux may forbid file: navigation. Fulfill the single
+// document inside the offline context. No server or asset routing is needed.
+async function fixtureURL(page, entry) {
+  if (entry.protocol !== "file:" || process.platform !== "linux") return entry.href;
+  const fixture = "http://127.0.0.1:4173/offline/index.html";
+  await page.route(fixture, (route) =>
+    route.fulfill({ path: require("node:url").fileURLToPath(entry), contentType: "text/html" }),
+  );
+  return fixture + entry.hash;
+}
 async function launch() {
+  const systemChromium = !process.env.CHROME_CHANNEL && fs.existsSync("/usr/bin/chromium");
   return chromium.launch({
     headless: true,
-    channel: process.env.CHROME_CHANNEL || "chrome",
+    ...(systemChromium
+      ? { executablePath: "/usr/bin/chromium" }
+      : { channel: process.env.CHROME_CHANNEL || "chrome" }),
     args: ["--enable-unsafe-swiftshader"],
   });
 }
 // Install before navigation, including reloads. Simulate ownership in this
 // document only. Neither the first request nor retries reach the OS cursor.
 async function isolatedContext(browser, options) {
-  const ctx = await browser.newContext(options);
+  // Keep CSS layout, inputs and the whole simulation intact on software GL.
+  const deviceScaleFactor = Number(process.env.QA_PIXEL_RATIO || 1);
+  const ctx = await browser.newContext({ deviceScaleFactor, ...options });
   await ctx.addInitScript(() => {
     let owner = null;
     Object.defineProperty(document, "pointerLockElement", { get: () => owner });
@@ -129,7 +144,7 @@ async function play(
   });
   let page = await ctx.newPage(),
     errors = [];
-  page.setDefaultTimeout(20000);
+  page.setDefaultTimeout(Number(process.env.QA_TIMEOUT_MS || 20000));
   page.on("pageerror", (e) => {
     errors.push(e.message);
     console.error(e.message.slice(0, 230));
@@ -182,7 +197,7 @@ async function play(
   // Existing arcade fixtures start at their mode picker. Title and
   // campaign tests exercise the actual fresh-player entry point.
   if (!landing && !entry.hash && edition === "current") entry.hash = "arcade";
-  await page.goto(entry.href);
+  await page.goto(await fixtureURL(page, entry));
   await ready();
   const box = async (s) => {
     const r = await page.locator(s).boundingBox();
@@ -367,4 +382,4 @@ async function fingersFor(ctx, p, box) {
   }
   return { touch, release, move, look };
 }
-module.exports = { fingersFor, pressMouse, launch, isolatedContext, play, dir, url, clock };
+module.exports = { fixtureURL, fingersFor, pressMouse, launch, isolatedContext, play, dir, url, clock };

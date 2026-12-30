@@ -1,5 +1,12 @@
 # AOT Reloaded development
 
+## Cloud development
+
+- Use the dedicated `aot-reloaded` Codex Cloud environment for new development, builds, browser QA and playtesting by default. Verify the checkout, branch and current revision first. Keep ongoing changes in the same Cloud workspace until they are safely shared. A new session may start from an older revision.
+- On a local computer use an explicit request for local development or use the Cloud workspace. Keep recordings, private motion studies and video production on the designated Mac and external drive.
+- In a clean checkout use Node 22 or later and `npm ci --include=dev`. Run `npm run start:cloud` on the private Cloud preview port 3000. Verify the game loads and use the owner's authenticated preview for remote playtesting. Use `npm start` only for a loopback preview.
+- Keep private files and credentials out of Git. Do not publish or deploy without approval.
+
 ## Run QA in the background
 
 - Keep QA, replays and captures in the background. Never take desktop focus, move or capture the user's mouse, or send system-wide clicks or keystrokes. Use an isolated headless browser with page-scoped input.

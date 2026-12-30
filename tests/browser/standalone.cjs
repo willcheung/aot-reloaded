@@ -1,4 +1,4 @@
-const { isolatedContext, launch, clock } = require("../helpers/chrome.cjs");
+const { isolatedContext, launch, clock, fixtureURL } = require("../helpers/chrome.cjs");
 const { pathToFileURL } = require("node:url");
 const { mkdtempSync, copyFileSync, unlinkSync, rmdirSync } = require("node:fs");
 const { tmpdir } = require("node:os");
@@ -7,11 +7,11 @@ const assert = require("node:assert/strict");
 async function check(browser, file) {
   const ctx = await isolatedContext(browser, { offline: true, viewport: { width: 1024, height: 640 } });
   const p = await ctx.newPage();
+  const entry = await fixtureURL(p, pathToFileURL(file));
   const network = [],
     errors = [];
   p.on("request", (req) => {
-    if (!req.url().startsWith("data:") && req.url() !== pathToFileURL(file).href)
-      network.push(req.url().slice(0, 160));
+    if (!req.url().startsWith("data:") && req.url() !== entry) network.push(req.url().slice(0, 160));
   });
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (m) => {
@@ -26,7 +26,7 @@ async function check(browser, file) {
     Object.defineProperty(window, "localStorage", { get: deny });
     Object.defineProperty(navigator, "getGamepads", { value: deny });
   });
-  await p.goto(pathToFileURL(file).href);
+  await p.goto(entry);
   await p.waitForSelector("body[data-ready]", { state: "attached", timeout: 20000 });
   const step = (n) => p.evaluate((n) => window.advance(n, 1000 / 30), n);
   const page = () => p.getAttribute("body", "data-screen");

@@ -57,7 +57,9 @@ function server(scoreFile, now) {
 module.exports = server;
 if (require.main === module) {
   const app = server(path.resolve(__dirname, "../local/leaderboard.json"));
-  app.listen(Number(process.env.PORT ?? 4173), "127.0.0.1", () => {
-    console.log("Attack on Titan Reloaded is running at http://127.0.0.1:" + app.address().port);
+  const cloud = process.argv.includes("--cloud");
+  const host = cloud ? "0.0.0.0" : "127.0.0.1";
+  app.listen(Number(process.env.PORT ?? (cloud ? 3000 : 4173)), host, () => {
+    console.log("Attack on Titan Reloaded is running at http://" + host + ":" + app.address().port);
   });
 }

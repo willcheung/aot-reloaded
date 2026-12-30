@@ -36,7 +36,8 @@ function marquee() {
   $("scoreLights").append(path);
 }
 
-const web = ["https:", "http:"].includes(location.protocol);
+// A self-contained offline edition stays offline, even when opened over HTTP.
+const web = import.meta.webBuild && ["https:", "http:"].includes(location.protocol);
 const format = (n, timed) => (timed ? flightTime(n / 100) : n.toLocaleString("en-US"));
 
 function goal({ me, ahead }, timed) {
