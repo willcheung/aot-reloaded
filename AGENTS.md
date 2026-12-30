@@ -2,17 +2,18 @@
 
 ## Cloud development
 
-- Use the dedicated `aot-reloaded-dev` Codex Cloud environment for new development, builds, browser QA and playtesting by default. Verify the checkout, branch and current revision first. Keep ongoing changes in the same Cloud workspace until they are safely shared. A new session may start from an older revision.
+- Use a Codex Cloud environment connected to `willcheung/aot-reloaded` for new development, builds, browser QA and playtesting by default. Verify the checkout, branch and current revision first. Keep ongoing changes in the same Cloud workspace until they are safely shared. A new session may start from an older revision.
 - On a local computer use an explicit request for local development or use the Cloud workspace. Keep recordings, private motion studies and video production on the designated Mac and external drive.
 - In a clean checkout use Node 22 or later and `npm ci --include=dev`. Run `npm run start:cloud` on the private Cloud preview port 3000. Verify the game loads and use the owner's authenticated preview for remote playtesting. Use `npm start` only for a loopback preview.
 - Keep private files and credentials out of Git. Do not publish or deploy without approval.
 
 ## Parallel Cloud development
 
-- Use the private `willcheung/aot-reloaded-dev` repository. The older `willcheung/aot-reloaded` repository is public. Never push private work there. Check both fetch and push URLs and confirm private visibility before uploading anything.
-- Follow the [parallel workflow](docs/cloud-development.md). For each new task inspect the checkout, worktrees, branch, HEAD, local changes and latest remote state. Preserve work already in progress. In a clean independent checkout run `npm run task:start -- <topic>` to branch from the latest `origin/main`. Resume ongoing work on its existing feature branch.
-- Keep one unique feature branch per task. Never overwrite another session's branch, force-push, discard someone else's work, or push changes directly to stable `main`. Fetch and merge updated `origin/main` into your feature branch, resolve conflicts there, then repeat relevant checks.
-- Review staged content for private media, Passport files, personal paths, secrets, recordings and actual score data. Commit only the intended files, push your own feature branch to the verified private repo and open a pull request into `main`. Report its base, changes, checks, risks and any remaining conflicts. Merge only with authorization after review and regression checks. Publishing or deploying needs separate explicit permission.
+- The repository is **public**. Verify the owner, fetch and push URLs, and remote branch before sharing changes. Use only `willcheung/aot-reloaded`. Treat every pushed commit and PR as public. Never include personal paths, credentials, environment files, Passport material, recordings, private references or real score data.
+- Follow the [parallel workflow](docs/cloud-development.md). Inspect the checkout, worktrees, branch, HEAD, local changes and latest remote state. Preserve work in progress. Give each new task its own clean checkout and run `npm run task:start -- <topic>`. Resume existing work on its own feature branch.
+- The shared base is `integration/vesper-ward` until `main` contains the campaign and task helper. The helper fetches the latest base, prints its SHA and creates a unique `feature/<topic>-...` branch. Run `bash scripts/start-task.sh --base` to refresh and identify the current PR target.
+- Never force-push, discard another session’s changes or push directly to a shared branch. Merge the updated base into your feature branch, resolve conflicts there and rerun relevant checks. Inspect staged files and the entire outgoing history for private material.
+- Commit only intended files, push only your feature branch and open a pull request against the current base. Report its base, changes, checks, risks and conflicts. Merge only with authorization after review and regression checks. Keep automatic Vercel deployments disabled for integration and feature branches. Updating `main` may deploy the live game and requires explicit release approval.
 
 ## Run QA in the background
 

@@ -27,7 +27,7 @@ In **The First Breach**, hold **Space**, **Hook** on touch or **RT** on a contro
 
 Aim at a Titan until the ring turns gold, then **click once**. The Scout grapples, lines up the opening and cuts. To pick a body part, aim at a face, arm or leg before clicking. On touch, tap **Strike**. On a controller, press **X**.
 
-**WASD** steers. Hold **S** to brake on a line. **Shift** dodges a red warning. Try the optional moves when you want a different approach. **1** vaults behind a Titan, **2** cuts twice and **3** breaks a guard.
+**WASD** steers. Hold **S** to brake on a line. **Shift** dodges a red warning. Use your Scout’s power for a different approach. **1** activates Armin’s Vault, **2** Levi’s Crosscut, **3** Hange’s Cyclone and **4** Mikasa’s Quick Strike.
 
 **Practice in Arcade.** Open **Flight trial → Air drills** for five flying moves, then **Blade drills** to take down Armored. Both drills are unranked. Choose **Race** to return to the timed course.
 
@@ -89,11 +89,11 @@ The portable game works offline. Personal bests and flight ghosts stay on this d
 
 ## Run locally
 
-Use Node.js 22 or newer, npm and a WebGL 2 browser. For parallel work, follow the [private Cloud workflow](docs/cloud-development.md).
+Use Node.js 22 or newer, npm and a WebGL 2 browser. Follow the [parallel Cloud workflow](docs/cloud-development.md) to start a task. Until the campaign is merged into `main`, select `integration/vesper-ward` to play the latest development build. After the merge, omit the `--branch` option.
 
 ```sh
-git clone https://github.com/willcheung/aot-reloaded-dev.git
-cd aot-reloaded-dev
+git clone --branch integration/vesper-ward https://github.com/willcheung/aot-reloaded.git
+cd aot-reloaded
 npm ci --include=dev
 npm start
 ```
