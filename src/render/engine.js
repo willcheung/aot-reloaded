@@ -60,12 +60,7 @@ export function viewport(canvas, playSound, skins = new Map()) {
     avatar.root.visible = hero.root.visible;
     if (hero.root.visible) avatar.pose(hero, time, player, portrait);
   }
-  function dress(name = "Mikasa") {
-    if (hero?.scout === name) return;
-    if (hero) {
-      avatar.root.visible = false;
-      pace.clear();
-    }
+  function rider(name) {
     if (!scouts.has(name)) {
       const model = createActor("rider", 0, name);
       const view = skins.get(name) ?? model;
@@ -78,10 +73,18 @@ export function viewport(canvas, playSound, skins = new Map()) {
         });
         for (const material of materials) scoutLight(material, rim);
       }
-      scene.add(view.root);
       scouts.set(name, { hero: model, avatar: view, pace: pacePilot(scene, model), edge: rim });
     }
-    ({ hero, avatar, pace, edge } = scouts.get(name));
+    return scouts.get(name);
+  }
+  function dress(name = "Mikasa") {
+    if (hero?.scout === name) return;
+    if (hero) {
+      avatar.root.visible = false;
+      pace.clear();
+    }
+    ({ hero, avatar, pace, edge } = rider(name));
+    if (avatar.root.parent !== scene) scene.add(avatar.root);
     avatar.root.visible = hero.root.visible = true;
     edge.value = 0;
     demo = null;
@@ -110,7 +113,7 @@ export function viewport(canvas, playSound, skins = new Map()) {
   const spare = canister(scene);
   let foe, signals, lights, gate;
   const camera = cameraRig(cam),
-    fx = effects(scene, world.sight),
+    fx = effects(scene, world.sight, () => rider("Levi")),
     fragments = debris(scene, (at, speed) => {
       const strength = Math.min(1, 0.48 + speed / 24);
       playSound?.("bellDrop", { gain: strength / (1 + cam.position.distanceTo(at) * 0.018) });
@@ -517,7 +520,11 @@ export function viewport(canvas, playSound, skins = new Map()) {
         hero.root.position.copy(launch);
         hero.root.rotation.set(0, 0, 0);
       }
-      hero.poseAt(stage.clock, { menu: true });
+      hero.poseAt(stage.clock, {
+        menu: true,
+        reverseGrip: stage.pilot === "Levi" && stage.rest,
+        viewYaw: stage.yaw,
+      });
       poseSkin(stage.clock, null, true);
       const range = scoutPortrait(avatar, stage, cam, inspectionLight);
       world.tick(stage.clock, cam, launch);

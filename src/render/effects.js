@@ -190,7 +190,7 @@ function halo(scene) {
   scene.add(obj);
   return obj;
 }
-export function effects(host, scoutSight) {
+export function effects(host, scoutSight, partnerRig) {
   let rng = random(951923),
     boot = random(47957);
   let scene = new T.Group();
@@ -401,7 +401,7 @@ export function effects(host, scoutSight) {
     forge.draw(t, sparks);
     gust.draw(t);
     contact.draw(g, cam, reduced);
-    if (g.levi || g.escape) (partner ??= companion(scene)).draw(g, cam, reduced, sparks);
+    if (g.levi || g.escape) (partner ??= companion(scene, partnerRig())).draw(g, cam, reduced, sparks);
     wake.draw(g, cam, hero, reduced, sparks);
     if (you || g.down) lines.clear();
     else lines.draw(p, e, hero, eye, t, sparks, reduced);
