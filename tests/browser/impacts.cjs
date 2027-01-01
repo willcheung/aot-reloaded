@@ -110,13 +110,12 @@ async function check(browser, width, height, touch) {
     await click("#hunt");
     await click("#faces button:first-child");
     await click("#start");
-    // Spend two bars in the opening pass. An early approach reaches
-    // the covering hand. A later one can land after the backhand.
-    await key.press("2");
+    // The default Scout has no Crosscut. Follow each power cut through
+    // contact so the fall is measured from the frame the nape gives way.
+    const bars = p.locator("#segments .live");
+    assert.equal(await bars.count(), 3);
     await frame(3, 50);
     await key.down("Space");
-    await frame(60, 50);
-    assert.equal(await p.locator("#segments .live").count(), 1);
     const opening = async () => {
       let cue = await waitOpening(1000 / 30, keys);
       for (let attempt = 0; cue === "dodge" && attempt < 16; attempt++) {
@@ -126,18 +125,29 @@ async function check(browser, width, height, touch) {
       assert.equal(cue, true);
       return p.textContent("#partLabel");
     };
-    let target = await opening();
-    if (/arm/i.test(target)) {
-      await pressMouse(p);
-      await frame(14, 50);
-      assert.match(await p.textContent("#toast"), /Guard broken/);
-      assert.equal(await p.locator("#segments .live").count(), 1);
-      target = await opening();
+    for (const remaining of [2, 1, 0]) {
+      let target = await opening();
+      if (/arm/i.test(target)) {
+        await pressMouse(p);
+        for (let i = 0; i < 14; i++) {
+          await frame(1, 50);
+          if (/Guard broken/.test(await p.textContent("#toast"))) break;
+        }
+        assert.match(await p.textContent("#toast"), /Guard broken/);
+        assert.equal(await bars.count(), remaining + 1);
+        target = await opening();
+      }
+      assert.equal(target, "Nape");
+      await pressMouse(p, { power: true });
+      // The first approach crosses the street. Return passes are shorter.
+      const limit = remaining === 2 ? 33 : 15;
+      for (let i = 0; i < limit; i++) {
+        await frame(1, 50);
+        if ((await bars.count()) === remaining) break;
+      }
+      assert.equal(await bars.count(), remaining);
+      assert.equal(await p.locator("#segments .half").count(), 0);
     }
-    assert.equal(target, "Nape");
-    await pressMouse(p, { power: true });
-    await frame(15, 50);
-    assert.equal(await p.locator("#segments .live").count(), 0);
     await key.up("Space");
     await frame(17, 50);
     assert.ok((await status()).score > 0);

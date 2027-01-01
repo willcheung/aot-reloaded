@@ -12,6 +12,9 @@ async function targeting(browser, name) {
   );
   const { touch: down, release } = await fingersFor(ctx, page, box);
   const k = page.keyboard;
+  // Each wheel poll renders a real frame. SwiftShader can take longer than
+  // the normal input timeout to draw even one frame in a high-quality Hunt.
+  const wheelTimeout = Math.max(1800, Number(process.env.QA_TIMEOUT_MS) || 0);
   if (pad)
     await page.evaluate(() => {
       const controller = {
@@ -45,7 +48,7 @@ async function targeting(browser, name) {
       await page.waitForFunction(
         () => (window.advance(), document.querySelector("#partLabel").textContent !== "Nape"),
         null,
-        { polling: 20, timeout: 1800 },
+        { polling: 20, timeout: wheelTimeout },
       );
     }
     await frame();
@@ -116,7 +119,7 @@ async function targeting(browser, name) {
       await page.waitForFunction(
         () => document.querySelector("#partLabel").textContent === "Face" || (window.advance(1), false),
         null,
-        { polling: 20, timeout: 1800 },
+        { polling: 20, timeout: wheelTimeout },
       );
       await k.press("r");
       await frame();
