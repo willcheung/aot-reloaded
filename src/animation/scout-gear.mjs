@@ -239,7 +239,8 @@ function hose(pos, first, limb, other, wind, floor, pressure, p, t, anchor) {
   // The reel takes up the loop under a trailing glove. Carry the
   // remaining slack aft in the slipstream as the scout accelerates.
   const run = (p?.flightState?.run || 0) * smooth(wind / 0.32);
-  const slack = (1 - smooth(start.distanceTo(end) / 1.28)) * (1 - 0.45 * run);
+  // Take up the excess loop between the raised reverse grip and the hip.
+  const slack = (1 - smooth(start.distanceTo(end) / 1.28)) * (1 - 0.45 * run) * (p?.reverseGrip ? 0.52 : 1);
   drop
     .set(0, -1, 0)
     .addScaledVector(side, (0.38 - 0.19 * run) * s)

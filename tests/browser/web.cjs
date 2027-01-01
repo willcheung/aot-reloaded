@@ -21,7 +21,7 @@ async function check(browser, base, mobile) {
   page.on("pageerror", (error) => failures.push(error.message));
   page.on("console", (message) => {
     if (
-      /Using the standard (Armin|Mikasa|attack) model|THREE.GLTFLoader|GL_INVALID|shader error/i.test(
+      /Using the standard (Armin|Levi|Mikasa|attack) model|THREE.GLTFLoader|GL_INVALID|shader error/i.test(
         message.text(),
       )
     )
@@ -179,7 +179,7 @@ async function check(browser, base, mobile) {
     assert.equal(count(/\.(webp|png)$/) - count(/\/levi-.*\.webp$/), 19);
     assert.equal(count(/\/attack-.*\.webp$/), 0, "the procedural atlas is only needed on fallback");
     assert.equal(count(/\/levi-.*\.webp$/), 1);
-    for (const actor of ["armin", "mikasa", "attack"]) {
+    for (const actor of ["armin", "levi", "mikasa", "attack"]) {
       assert.equal(count(new RegExp("/assets/" + actor + "-[A-Z0-9]{8}\\.glb$")), 1, actor + " model");
     }
     assert.equal(count(/\.mp3$/), 2);
@@ -215,7 +215,7 @@ async function check(browser, base, mobile) {
     console.log(
       "WEB",
       mobile ? "phone" : "desktop",
-      "menu, leg combo link, saved camera settings, fonts, 19 textures, three models, stereo score, hunt and unranked campaign voice passed",
+      "menu, leg combo link, saved camera settings, fonts, 19 textures, four models, stereo score, hunt and unranked campaign voice passed",
     );
   } finally {
     await ctx.close();

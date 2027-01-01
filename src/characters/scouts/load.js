@@ -1,3 +1,4 @@
+import levi from "../../../assets/scouts/levi.glb";
 import armin from "../../../assets/scouts/armin.glb";
 import mikasa from "../../../assets/scouts/mikasa.glb";
 import { loadScoutSkin } from "./skin.mjs";
@@ -12,7 +13,7 @@ async function read(asset) {
 export async function loadScoutSkins() {
   const skins = new Map();
   await Promise.all(
-    Object.entries({ Mikasa: mikasa, Armin: armin }).map(async ([name, asset]) => {
+    Object.entries({ Mikasa: mikasa, Armin: armin, Levi: levi }).map(async ([name, asset]) => {
       try {
         skins.set(name, await loadScoutSkin(await read(asset), name));
       } catch (error) {

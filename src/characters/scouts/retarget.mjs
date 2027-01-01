@@ -181,6 +181,56 @@ export function bindScout(root) {
     }
     root.updateMatrixWorld(true);
   }
+  // Nine cross sections share the controller's wind, drum clearance and
+  // landing pose. Constrain the distance between them so a short fold in
+  // the streamer can't turn the much broader embroidered panel inside out.
+  const cape = joints
+    .filter(({ key }) => /^cape\d+$/.test(key))
+    .sort((a, b) => +a.key.slice(4) - +b.key.slice(4))
+    .map(({ to, rest }) => ({ to, rest, target: rest.p.clone() }));
+  const widthAxis = new Vector3(1, 0, 0),
+    slope = new Vector3();
+  function drape(source, player) {
+    if (!cape.length) return;
+    const grid = source.cape;
+    const load = player ? clamp(source.silk?.weight ?? 0) : 0;
+    const end = cape.length - 1;
+    for (let i = 1; i <= end; i++) cape[i].to.scale.x = 1 + (0.29 * load * i) / end;
+    if (!grid || (!player && !source.fallen)) return;
+    const { widthSegments: cols, heightSegments: rows } = grid.parameters;
+    for (let i = 1; i <= end; i++) {
+      const { rest, target } = cape[i];
+      const t = i / end;
+      const row = Math.round(t * rows);
+      delta.fromBufferAttribute(grid.attributes.position, row * (cols + 1) + (cols >> 1));
+      delta.multiplyScalar(gearScale);
+      delta.z -= 0.037 * t;
+      delta.applyQuaternion(rest.inv).add(bones.neck.position);
+      target.copy(rest.p).lerp(delta, smooth(clamp(t / 0.3)) * (0.46 + 0.54 * load));
+    }
+    for (let i = 1; i <= end; i++) {
+      const { to, rest, target } = cape[i],
+        prev = cape[i - 1];
+      const span = rest.p.distanceTo(prev.rest.p);
+      delta.subVectors(target, prev.target);
+      if (i < end) delta.lerp(slope.subVectors(cape[i + 1].target, prev.target).multiplyScalar(0.5), 0.43);
+      if (i > 1) delta.lerp(slope.subVectors(target, cape[i - 2].target).multiplyScalar(0.5), 0.43);
+      // At the free edge there is no next row. Span the last three rows
+      // so a tight curl of the streamer cannot flip the hem in one tick.
+      if (i === end && i >= 3) {
+        const chord = slope.subVectors(target, cape[i - 3].target).multiplyScalar(1 / 3);
+        delta.lerp(chord, 0.75 * load);
+      }
+      // Lift the train off the gas reel before letting it turn across the back.
+      delta.z = Math.min(delta.z, -load * (i < 4 ? 0.047 : 0.023));
+      delta.setLength(span);
+      to.position.copy(prev.to.position).add(delta);
+      // Rotate the folds and the raised crest with the tangent of the fabric.
+      const pitch = Math.atan2(-delta.z, -delta.y);
+      orient.setFromAxisAngle(widthAxis, pitch * load);
+      rotate(to, orient);
+    }
+  }
   function cloth(load = 0, phase = 0) {
     if (!leather.length) return;
     const weights = jacketWeights(load, phase);
@@ -280,6 +330,8 @@ export function bindScout(root) {
       const strand = bones[id];
       if (strand) strand.quaternion.slerp(base.get(strand).q, 0.63);
     }
+    // A cropped undercut already clears the collar.
+    if (cape.length) return;
     liftLocks(pitch, yaw, lean);
     if (bones.muffler) {
       // As a sword arm crosses the sternum, let the cloth flatten
@@ -383,6 +435,7 @@ export function bindScout(root) {
     face(expression(source));
     const flow = jacketFlow(player, time);
     cloth(flow.Flight, flow.Ripple);
+    drape(source, player);
     for (const line of lines) {
       const limb = source.sides[line.s < 0 ? 0 : 1];
       fitBreeches(bones, base, source, line.s);

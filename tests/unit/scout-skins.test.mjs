@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { FrontSide, Vector2, Vector3 } from "three";
+import { FrontSide, Group, PerspectiveCamera, Vector2, Vector3 } from "three";
+import { scoutPose } from "../../src/animation/scout-pose.mjs";
+import { scoutStudy } from "../../src/animation/scout-study.mjs";
 import { figureRig } from "../../src/animation/rig.mjs";
 import { scoutFitting } from "../../src/characters/scout-fitting.mjs";
 import { suit } from "../../src/characters/costume.js";
@@ -9,6 +11,8 @@ import { loadScoutSkin } from "../../src/characters/scouts/skin.mjs";
 import { placeScout } from "../../src/render/scout-placement.mjs";
 import { clearStrand } from "../../src/render/cable-clearance.mjs";
 import { approachInput } from "../helpers/hunt-input.mjs";
+import { companion } from "../../src/render/companion.js";
+import { mission, missionOptions, readCampaign } from "../../src/game/campaign.mjs";
 import { Run } from "../../src/simulation.mjs";
 
 function driver(scout) {
@@ -30,9 +34,14 @@ globalThis.createImageBitmap = async (blob) => {
   return { width: 1, height: 1 };
 };
 
-test("Armin's overlapping locks share a continuous strand texture", async () => {
-  const file = new URL("../../assets/scouts/armin.glb", import.meta.url);
-  const { root } = await loadScoutSkin(await readFile(file), "Armin");
+// The two short cuts share a grain direction across overlapping hair cards.
+for (const name of ["Armin", "Levi"]) {
+  test(name + "'s overlapping locks share a continuous strand texture", () => checkStrands(name));
+}
+
+async function checkStrands(name) {
+  const file = new URL("../../assets/scouts/" + name.toLowerCase() + ".glb", import.meta.url);
+  const { root } = await loadScoutSkin(await readFile(file), name);
   root.updateMatrixWorld(true);
   const samples = new Map();
   const point = new Vector3(),
@@ -60,9 +69,9 @@ test("Armin's overlapping locks share a continuous strand texture", async () => 
   });
   assert.ok(pairs > 100, "expected overlapping locks");
   assert.ok(largestJump < 0.02, "strand texture jump " + largestJump);
-});
+}
 
-for (const name of ["Armin", "Mikasa"]) {
+for (const name of ["Armin", "Mikasa", "Levi"]) {
   test(name + " keeps the exported hair finish and follows the lip control", async () => {
     const file = new URL("../../assets/scouts/" + name.toLowerCase() + ".glb", import.meta.url);
     const bytes = await readFile(file);
@@ -175,3 +184,106 @@ for (const name of ["Armin", "Mikasa"]) {
     }
   });
 }
+
+test("Levi’s cape stays pinned through Crosscut, the landing roll and a roster reset", async () => {
+  const file = new URL("../../assets/scouts/levi.glb", import.meta.url);
+  const skin = await loadScoutSkin(await readFile(file), "Levi");
+  const actor = driver("Levi");
+  const stays = Array.from({ length: 9 }, (_, i) => skin.bones["cape" + i]);
+  const rest = stays.map((joint) => joint.position.clone());
+  const stage = { demo: 1, clock: 0 };
+  const hem = stays.at(-1);
+  const pose = (clock) => {
+    stage.clock = clock;
+    const g = scoutStudy(stage);
+    placeScout(actor, g.p, g.time);
+    skin.pose(actor, g.time, g.p);
+    assert.ok(stays[0].position.equals(rest[0]), "anchored at collar");
+    for (let i = 1; i < stays.length; i++) {
+      const span = stays[i].position.distanceTo(stays[i - 1].position);
+      const length = rest[i].distanceTo(rest[i - 1]);
+      assert.ok(Math.abs(span - length) < 0.001, "stretched stay " + i + " at " + clock);
+    }
+    return hem.position.clone();
+  };
+  const lifted = pose(0.74);
+  assert.ok(lifted.z < rest.at(-1).z - 0.18);
+  assert.ok(hem.scale.x > 1);
+  assert.ok(new Vector3(0, 0, -1).applyQuaternion(stays[4].quaternion).y > 0.65, "crest turns with cloth");
+  for (const clock of [0.97, 1.22, 1.47, 1.85, 2.14, 2.8]) pose(clock);
+  assert.ok(pose(0.74).distanceTo(lifted) < 1e-5, "rewind must repeat the same fold");
+
+  // The end of the narrow streamer reverses during the hard landing roll.
+  // A broad hem should follow the fold over several simulation ticks.
+  stage.demo = 3;
+  pose(93 / 120);
+  const previous = hem.quaternion.clone();
+  for (let tick = 94; tick <= 103; tick++) {
+    pose(tick / 120);
+    assert.ok(previous.angleTo(hem.quaternion) < Math.PI / 5, "hem snapped on tick " + tick);
+    previous.copy(hem.quaternion);
+  }
+  skin.pose(actor, 1.1, null, true);
+  for (const [i, joint] of stays.entries()) {
+    assert.ok(joint.position.equals(rest[i]));
+    assert.equal(joint.scale.x, 1);
+    assert.ok(Math.abs(joint.quaternion.w) > 0.9999);
+  }
+});
+
+test("Levi lowers his reverse grip for the close-up and switches back to both combat grips", async () => {
+  const skin = await loadScoutSkin(
+    await readFile(new URL("../../assets/scouts/levi.glb", import.meta.url)),
+    "Levi",
+  );
+  const actor = driver("Levi");
+  const t = 1.1;
+  const gaze = actor.mesh.material.userData.gaze.value;
+  function draw(reverseGrip, viewYaw) {
+    scoutPose(actor, t, { menu: true, reverseGrip, viewYaw });
+    skin.pose(actor, t, null, true);
+    const { blade, tip } = skin.sides[0];
+    const grip = blade.getWorldPosition(new Vector3());
+    return { grip, edge: tip.getWorldPosition(new Vector3()).sub(grip) };
+  }
+  draw("face", Math.PI / 2);
+  assert.equal(gaze.length(), 0, "eyes relax at profile");
+  const body = draw("body", 0.4);
+  assert.ok(gaze.x > 0 && gaze.y > 0);
+  assert.ok(body.edge.x > 0.55, "edge crosses the chest");
+  const face = draw("face", -0.4);
+  assert.ok(gaze.x < 0 && gaze.y > 0);
+  assert.ok(face.grip.y < body.grip.y - 0.07, "wrist clears the portrait");
+  const player = new Run({ mode: "hunt", start: 0, scout: "Levi" }).p;
+  const clean = driver("Levi");
+  for (const rig of [actor, clean]) placeScout(rig, player, t);
+  assert.deepEqual(gaze, clean.mesh.material.userData.gaze.value, "gameplay takes back the gaze");
+  for (const [i, { blade }] of actor.sides.entries()) {
+    assert.ok(blade.quaternion.angleTo(clean.sides[i].blade.quaternion) < 1e-6);
+  }
+});
+
+test("Levi can return from the roster as the race and rescue partner with either skin", async () => {
+  const bytes = await readFile(new URL("../../assets/scouts/levi.glb", import.meta.url));
+  const hero = driver("Levi");
+  const book = readCampaign({ flight: 2400, saved: 300, complete: true });
+  const cam = new PerspectiveCamera();
+  const sparks = { add() {} };
+  for (const avatar of [await loadScoutSkin(bytes, "Levi"), hero]) {
+    const host = new Group();
+    const partner = companion(host, { hero, avatar });
+    for (const chapter of [0, 2]) {
+      const g = Run.play({ ...missionOptions(mission(book, chapter)), intro: true });
+      const other = g.levi ?? g.escape;
+      cam.position.copy(other.p.pos).z += 10;
+      host.add(avatar.root);
+      avatar.root.visible = false;
+      partner.draw(g, cam, true, sparks);
+      assert.ok(avatar.root.visible && avatar.root.parent.visible);
+      assert.notEqual(avatar.root.parent, host);
+      assert.ok(avatar.root.position.distanceTo(other.p.pos) < 0.1);
+      partner.clear();
+      assert.equal(avatar.root.parent.visible, false);
+    }
+  }
+});

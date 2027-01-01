@@ -7,6 +7,7 @@ import { flightScarf } from "./scarf.mjs";
 // These dimensions describe the neutral chin height and head length in millimetres.
 // The exports share the standard gear and controller but keep their own proportions.
 const profiles = {
+  Levi: { origin: 1370, headHeight: 230 },
   Armin: { origin: 1395, headHeight: 236 },
   Mikasa: { origin: 1466, headHeight: 233, scarf: true },
 };

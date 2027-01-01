@@ -447,6 +447,9 @@ function mantle(m) {
   cloth.frustumCulled = false;
   cloth.castShadow = cloth.receiveShadow = true;
   shoulders.add(cloth);
+  // Expose this frame's cloth grid in shoulder space for the fitted cape.
+  // The controller already accounts for the drum, turns and ground contact.
+  if (levi) m.cape = geometry;
   const hem = new V(),
     reel = new V(),
     ground = new V(),

@@ -393,26 +393,110 @@ export function lens(renderer, world) {
   };
 }
 
+// Shape the existing scene light in view space. Keep the GLB's painted
+// occlusion and strand colours, including under the fringe and at the jaw.
+const scoutFinishes = {
+  Complexion: `
+    float wrap = smoothstep(-.58, .96, facing);
+    vec3 bounce = mix(vec3(.65,.65,.69), vec3(1.32,1.23,1.15), wrap);
+    vec3 skin = outgoingLight + totalDiffuse * (bounce - 1.);
+    skin += reflectedLight.indirectDiffuse * vec3(.31,.17,.08) * (1.-wrap);
+    skin += skyLight * vec3(.021,.015,.012) * pow(max(0.,dot(normal,halfKey)), 24.);
+    outgoingLight = mix(outgoingLight,skin,nearby);`,
+  Iris: `
+    // Let light through the lower iris without washing out the pupil.
+    float lower = 1.-smoothstep(-.34,.18,normal.y);
+    float pigment = 1. - smoothstep(.14,.53,diffuseColor.r);
+    vec3 iris = outgoingLight * (1. + pigment * (vec3(.18,.32,.43) + .32*lower));
+    iris += skyLight * vec3(.16,.21,.24) * pow(max(0.,dot(normal,halfKey)), 184.);
+    outgoingLight = mix(outgoingLight,iris,nearby);`,
+  Hair: `
+    #if defined(USE_NORMALMAP_TANGENTSPACE) && defined(USE_MAP)
+      // The U gradient runs across the locks. Its perpendicular follows
+      // the fibres as they bend, even after skinning and normal mapping.
+      vec3 fibre = cross(nonPerturbedNormal,tbn[0]);
+      float f2 = dot(fibre,fibre);
+      float along = dot(fibre,halfKey);
+      float sheen = exp2(-21. * along * along / max(f2,1e-5)) * smoothstep(0.,.001,f2);
+      vec3 grain = skyLight * sampledDiffuseColor.r;
+      float height = dot(nonPerturbedNormal-halfKey,normalize(scoutUp));
+      float shine = exp2(-48. * height * height) * (.78+.22*sheen);
+      float gold = smoothstep(.019,.21,diffuseColor.r);
+      vec3 glint = mix(vec3(.063,.067,.072),vec3(.42,.23,.072),gold);
+      float sky = grazing * grazing * smoothstep(-.86,.48,normal.y);
+      vec3 hair = outgoingLight * mix(.62,1.02,smoothstep(-.55,.94,facing));
+      float ribbon = shine * smoothstep(-.02,.78,facing);
+      hair += grain * glint * (ribbon + .76 * sky);
+      hair += grain * vec3(.021,.021,.023) * (1.-gold) * (.30+.58*facing*facing);
+      float rim = pow(grazing,3.5) * smoothstep(-.7,.8,normal.y-normal.x);
+      hair += grain * vec3(.36,.27,.17) * rim;
+      outgoingLight = mix(outgoingLight,hair,nearby);
+    #endif`,
+  Mantle: `
+    // The broad cape faces the sky in flight. Keep its grazing light
+    // diffuse so the entire embroidered panel doesn't flash white.
+    outgoingLight += .22 * reflectedLight.indirectDiffuse - .7 * totalSpecular;
+    edgeGain = .09;`,
+  Hide: `
+    float polish = pow(max(0.,dot(normal,halfKey)),16.);
+    vec3 leather = outgoingLight * mix(.76,1.21,smoothstep(-.43,.9,facing));
+    leather += skyLight * vec3(.17,.105,.063) * polish * (1.-roughnessFactor);
+    outgoingLight = mix(outgoingLight,leather,nearby);`,
+};
+
 // A grazing key across the jacket and boots separates the fighter from
 // the shaded side of a Titan without a HUD outline or another draw pass.
 export function scoutLight(material, strength = { value: 0 }) {
   const original = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
-  material.customProgramCacheKey = () => key + "-scout-edge";
+  const finish = Object.hasOwn(scoutFinishes, material.name) ? material.name : "";
+  material.customProgramCacheKey = () => key + "-scout-edge-" + finish;
+  const surface = finish
+    ? `float nearby = 1.-smoothstep(2.,8.,length(vViewPosition));
+       // Reuse the diffuse irradiance of the sky and the ground so the
+       // highlights follow changes of scene, including night and forest.
+       vec3 skyLight = min(irradiance * 1.38, vec3(1.12));
+       vec3 softKey = normalize(vec3(-.96,.72,.55));
+       vec3 halfKey = normalize(softKey + scoutView);
+       float facing = dot(normal,softKey);
+       // Retain the chase silhouette without bleaching the new highlights.
+       baseFill *= 1.-.75*nearby;
+       ${scoutFinishes[finish]}`
+    : "";
   material.onBeforeCompile = (shader, renderer) => {
     original(shader, renderer);
+    if (finish === "Hair") {
+      // A shared, skinned crown axis keeps the reflection continuous
+      // across separate locks when the head turns or the Scout flips.
+      const axis = "varying vec3 scoutUp;\n";
+      shader.vertexShader =
+        axis +
+        shader.vertexShader.replace(
+          "#include <skinnormal_vertex>",
+          `#include <skinnormal_vertex>
+         #ifdef USE_SKINNING
+           scoutUp = normalize(normalMatrix * skinMatrix[1].xyz);
+         #else
+           scoutUp = normalize(normalMatrix[1]);
+         #endif`,
+        );
+      shader.fragmentShader = axis + shader.fragmentShader;
+    }
     shader.uniforms.scoutEdge = strength;
     shader.fragmentShader =
       "uniform float scoutEdge;\n" +
       shader.fragmentShader.replace(
         "#include <opaque_fragment>",
-        `float grazing=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
+        `float baseFill = .045, edgeGain = 1.;
+       vec3 scoutView = normalize(vViewPosition);
+       float grazing=1.-clamp(abs(dot(normal,scoutView)),0.,1.);
+       ${surface}
        float keyFacing=clamp(.56+.34*normal.y-.21*normal.x,.15,1.);
        vec3 thread=mix(vec3(.28,.51,.74),vec3(1.,.77,.49),keyFacing);
        // Keep the dark fibres and face shading intact when inspecting
        // a joint at portrait distance. Retain the key in the chase view.
        float fill=.08+.92*smoothstep(.94,2.41,length(vViewPosition));
-       outgoingLight+=scoutEdge*fill*(thread*(.045+.88*grazing*grazing)*keyFacing);
+       outgoingLight+=scoutEdge*fill*edgeGain*(thread*(baseFill+.88*grazing*grazing)*keyFacing);
        #include <opaque_fragment>`,
       );
   };
