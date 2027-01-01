@@ -21,7 +21,9 @@ async function check(browser, base, mobile) {
   page.on("pageerror", (error) => failures.push(error.message));
   page.on("console", (message) => {
     if (
-      /Using the standard (Armin|Mikasa) model|THREE.GLTFLoader|GL_INVALID|shader error/i.test(message.text())
+      /Using the standard (Armin|Levi|Mikasa) model|THREE.GLTFLoader|GL_INVALID|shader error/i.test(
+        message.text(),
+      )
     )
       failures.push(message.text());
   });
@@ -176,7 +178,7 @@ async function check(browser, base, mobile) {
     const count = (ext) => [...requests].filter((path) => ext.test(path)).length;
     assert.equal(count(/\.(webp|png)$/) - count(/\/levi-.*\.webp$/), 20);
     assert.equal(count(/\/levi-.*\.webp$/), 1);
-    for (const scout of ["armin", "mikasa"]) {
+    for (const scout of ["armin", "levi", "mikasa"]) {
       assert.equal(count(new RegExp("/assets/" + scout + "-[A-Z0-9]{8}\\.glb$")), 1, scout + " model");
     }
     assert.equal(count(/\.mp3$/), 2);

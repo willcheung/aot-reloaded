@@ -33,9 +33,9 @@ GAME_URL=https://aot-reloaded.vibecodingdad.com/ npm run test:web
 
 ## Verify the Scout models
 
-Run `node --test tests/unit/scout-skins.test.mjs` for cable clearance, blade alignment, scarf switching and the transition from flight to a smooth jacket. The tests drive the two shipped models with the game controller. Run `npm run build:web && node tests/browser/web.cjs` to check model downloads and decoding on desktop and phone.
+Run `node --test tests/unit/scout-skins.test.mjs` for cable clearance, blade alignment, scarf switching and the transition from flight to a smooth jacket. They also check Levi’s cloak through both turns of Crosscut. The tests drive all three fitted models with the game controller. Run `npm run build:web && node tests/browser/web.cjs` to check model downloads and decoding on desktop and phone.
 
-In Arcade, open the Scout roster. Switch between Mikasa and Armin, select **Face**, then rotate each model. Locked Scouts can still be previewed. In a hunt, hold **Space** and watch the cables leave the hip units. Strike on the blue cue. The blade trails should follow the swords and the jacket should settle on landing.
+In Arcade, open the Scout roster. Switch between Mikasa, Armin and Levi, select **Face**, then rotate each model. Locked Scouts can still be previewed. In a hunt, hold **Space** and watch the cables leave the hip units. Strike on the blue cue. The blade trails should follow the swords and the jacket should settle on landing. Check that Levi’s cloak lifts with Crosscut and his crest stays on the cloth. After a campaign race, reopen Levi in the roster to check the handoff from race partner to playable Scout.
 
 ## Measure live frame pacing
 
