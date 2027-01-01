@@ -42,6 +42,40 @@ test("the packed Attack surface fits one 16-bit draw with no collapsed blade tar
   }
 });
 
+test("the packed bind shape retains the fitted head and torso at the original height", () => {
+  // Catch a dropped Blender shape mix when joining the parts. Sample
+  // the result in the game's bind axes, independent of the animated pose.
+  const m = driver();
+  const skull = new Set();
+  m.bones.head.traverse((bone) => skull.add(m.ids.get(bone)));
+  const torso = new Set([m.bones.chest, m.bones.spine, m.bones.hips]);
+  let crown = -Infinity,
+    chin = Infinity,
+    sole = Infinity,
+    ribs = 0,
+    waist = 0;
+  for (let i = 0; i < position.count; i++) {
+    const joint = skinIndex.getX(i);
+    const y = position.getY(i);
+    sole = Math.min(sole, y);
+    if (skull.has(joint)) {
+      crown = Math.max(crown, y);
+      if (portrait.getX(i) === 0) chin = Math.min(chin, y);
+    } else if (portrait.getX(i) === 0 && torso.has(m.list[joint])) {
+      const span = 2 * Math.abs(position.getX(i));
+      if (Math.abs(y - m.bones.chest.userData.ref.y) < 0.006) ribs = Math.max(ribs, span);
+      if (Math.abs(y - m.bones.spine.userData.ref.y) < 0.006) waist = Math.max(waist, span);
+    }
+  }
+  const head = crown - chin;
+  const height = crown - sole;
+  assert.ok(Math.abs(height - 1.818) < 0.002);
+  assert.ok(height / head > 7 && height / head < 7.25);
+  assert.ok(ribs / head > 1.3 && ribs / head < 1.45);
+  assert.ok(waist / head > 1.02 && waist / head < 1.17);
+  assert.deepEqual(geometry.morphAttributes, {});
+});
+
 test("the Attack surface keeps weights for every muscle, digit and facial hinge", () => {
   const m = driver();
   const influences = new Set();

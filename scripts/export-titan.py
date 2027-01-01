@@ -1,11 +1,24 @@
 """Blender 4.3 background export. Load a private .blend, pass -- Armature output.glb."""
 
+from array import array
+from math import floor, log2
 from pathlib import Path
 import sys
-from math import floor, log2
 
 import bmesh
 import bpy
+
+
+def bake_form(part):
+    # Bake the current shape mix before joining. Applying the whole modifier
+    # stack would also bake the pose and lose the original skin binding.
+    if part.data.shape_keys:
+        mix = part.shape_key_add(name="Export", from_mix=True)
+        coords = array("f", [0]) * (3 * len(mix.data))
+        mix.data.foreach_get("co", coords)
+        part.shape_key_clear()
+        part.data.vertices.foreach_set("co", coords)
+        part.data.update()
 
 
 def round_weights(surface, rig):
@@ -65,11 +78,13 @@ def export(name, path):
     # reference views and studio materials in the original file.
     rig.animation_data_clear()
     rig.data.pose_position = "REST"
+    bpy.context.view_layer.update()
     bpy.ops.object.select_all(action="DESELECT")
     for part in parts:
         data = part.data
         if "Pigment" not in data.color_attributes or "Response" not in data.uv_layers:
             raise ValueError(f"Missing Pigment or Response on {part.name}")
+        bake_form(part)
         # glTF assigns TEXCOORD_0 by layer order. A default UVMap or a
         # studio-only projection must never displace the hardening mask.
         for layer in list(data.uv_layers.keys()):

@@ -54,9 +54,34 @@ Use one UV layer named `Response`. In Blender set U to `role / 8` and V to `1 - 
 
 For Attack, `skinLoad` carries independent left and right hardening, leg power and effort. [Titan detail](../../src/animation/titan-detail.mjs) animates these values. Keep both fists on their original sides in bind space. Use the [shared finish](../../src/characters/titan-finish.js) to light the advancing crystal boundary.
 
+## Fit proportions on the existing skeleton
+
+[The Blender fitting tool](../../scripts/titan-form.py) works on the visible skinned parts of a single rig. Start with a saved, weighted surface with the `Response` layer and no shape keys. First measure the neutral proportions. Then fit a new copy using only the channels you need.
+
+```sh
+blender -b --factory-startup --disable-autoexec local/models/sculpt.blend \
+  --python-exit-code 2 -P scripts/titan-form.py -- Attack --report local/models/before.json
+printf '%s\n' '{"Head":-0.06,"Waist":0.15,"Thighs":0.12}' > local/models/form.json
+blender -b --factory-startup --disable-autoexec local/models/sculpt.blend \
+  --python-exit-code 2 -P scripts/titan-form.py -- Attack --recipe local/models/form.json \
+  --save local/models/Attack.blend --report local/models/after.json
+```
+
+These example gains are fractions of the local dimensions. Use values between −1 and 1, excluding the endpoints. Each selected region gets a **Form** slider on the armature that drives the corresponding shape keys across skin and details. Zero restores the sculpt in that region. One applies the recipe. Save the adjusted file and run the first command against it with a fresh report path to check the mix.
+
+| Region | Available channels |
+| --- | --- |
+| Head and shoulder line | `Head`, `Trapezius`, `ShoulderRise`, `Deltoids` |
+| Torso | `Chest`, `Sternum`, `RibHeight`, `Ribs`, `Waist`, `Abdominals`, `CoreDepth` |
+| Limbs | `Biceps`, `Forearms`, `Thighs`, `Calves` |
+
+Measure height from the standing view. The report uses the crown through the chin for one head, excluding hanging locks below the jaw. It cuts the torso at the shoulder, chest and spine pivots and measures limbs across their own axes. Divide widths by `head` to compare figures drawn at different scales. Check the side and back views for depth and the shape of the shoulder blades, hamstrings and calves. A crouched or foreshortened pose is useful for checking tension and contact.
+
+The masks follow the current profile's joints and weights. Hand and foot influences lock their vertices. The controls leave bone lengths and animation alone. Keep testing nape and limb contact after a fit. Sculpt the individual Titan's muscle contours, face and hair on its own surface and tune the recipe for that figure.
+
 ## Pack and verify
 
-With the working file saved as `local/models/Attack.blend` and the armature object named `Attack`, export in background mode. The script joins visible bound parts in memory, triangulates on the packing grid and removes collapsed tips. It rounds weights in bone hierarchy order to limit how much a muscle group can drift against its parent when packed into bytes. The private scene retains its original parts, actions, materials, lights and cameras.
+With the working file saved as `local/models/Attack.blend` and the armature object named `Attack`, export in background mode. The script bakes the current shape mix in rest space, joins visible bound parts in memory, triangulates on the packing grid and removes collapsed tips. It rounds weights in bone hierarchy order to limit how much a muscle group can drift against its parent when packed into bytes. The private scene retains its original parts, controls, actions, materials, lights and cameras.
 
 ```sh
 blender -b --factory-startup --disable-autoexec local/models/Attack.blend \
