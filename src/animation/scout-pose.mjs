@@ -7,6 +7,7 @@ import { resetSockets, shoulderGirdle } from "./scout-back.mjs";
 import { loadTurn } from "./scout-turn.mjs";
 import { lineCorkscrew } from "./corkscrew.mjs";
 import { trailSwords } from "./scout-stride.mjs";
+import { selectionPose } from "./scout-selection.mjs";
 import { scoutHands } from "./scout-hands.mjs";
 import { motionTrack } from "./tracks.mjs";
 import { flight } from "./scout-flight.mjs";
@@ -29,26 +30,6 @@ const { sin, cos, max } = Math;
 const up = new V(0, 1, 0),
   turn = new Quaternion(),
   offset = new Quaternion();
-
-// A half-turn about the perpendicular through the handle centre puts
-// the trigger at the little finger while keeping the hilt in the fist.
-// This is a roster pose. A live stroke always uses the combat grip.
-const reverseGrip = new Quaternion().setFromAxisAngle(new V(0.832, -0.55, -0.081).normalize(), pi);
-function captainGuard(m, t, closeUp, yaw = 0) {
-  // Catch the viewer’s eye, then let go before the camera reaches profile.
-  const attention = smooth((cos(yaw) - 0.38) / 0.54);
-  m.mesh?.material.userData.gaze?.value.set(1.48 * sin(yaw) * attention, 0.19 * attention);
-  const [right, left] = m.sides;
-  const breath = sin(t * 2.07);
-  if (closeUp) armPose(right, 1, 0.59 + 0.015 * breath, 0.33, 1.64, -0.01, -0.46, 0.57, -0.59, 0.42);
-  else armPose(right, 1, 0.77 + 0.013 * breath, 0.38, 1.89, -0.2, -0.18, 0.5, -0.4, 0.39);
-  right.blade.quaternion.premultiply(reverseGrip);
-  armPose(left, 1, -0.32, 0.49, 0.37, 0.12, -0.13, 1.22, -0.31, 0.2);
-  m.bones.chest.rotateY(0.14);
-  m.bones.head.rotateY(-0.153);
-  m.bones.head.rotateX(0.069);
-  m.bones.head.rotateZ(-0.057);
-}
 
 // Separate foot and shoulder phases. Even before takeoff the second
 // shoulder sits behind the first and the gloves have different heights.
@@ -485,7 +466,7 @@ export function scoutPose(m, t, p = {}) {
   runningJump(m, p, action);
   precisionFeet(m, p, action);
   supportBoots(m, p);
-  if (p.reverseGrip) captainGuard(m, t, p.reverseGrip === "face", p.viewYaw);
+  const resolve = p.selection ? selectionPose(m, t, p.selection, p.viewYaw) : 0;
   scoutHands(m, f);
   articulateArms(m);
   shoulderGirdle(m, f);
@@ -494,14 +475,16 @@ export function scoutPose(m, t, p = {}) {
   skirtWall(m, f, 1 - action);
   clearGround(m, p);
   tracePitch(m, f, 1 - action);
-  animateHead(m, t, f, p.land);
+  animateHead(m, t, f, p.land, 0, resolve);
   m.gear?.(t, f, p.ground || !f ? 0.022 : -1.26, p);
+  // In the banked preview the ribbons stream above the trailing elbow.
+  const banked = p.selection === "body" && m.scout === "Mikasa";
   m.scarf?.(
     t,
-    max(air * 0.4, sat(speed / 35)),
-    lean,
-    air * (0.36 + 0.38 * (f?.rush || 0)),
-    !!p.menu,
+    banked ? 0.56 : max(air * 0.4, sat(speed / 35)),
+    banked ? 0.22 : lean,
+    banked ? 0.38 : air * (0.36 + 0.38 * (f?.rush || 0)),
+    !!p.menu && !banked,
     streamers(m, f, t),
   );
 }

@@ -239,8 +239,10 @@ function hose(pos, first, limb, other, wind, floor, pressure, p, t, anchor) {
   // The reel takes up the loop under a trailing glove. Carry the
   // remaining slack aft in the slipstream as the scout accelerates.
   const run = (p?.flightState?.run || 0) * smooth(wind / 0.32);
-  // Take up the excess loop between the raised reverse grip and the hip.
-  const slack = (1 - smooth(start.distanceTo(end) / 1.28)) * (1 - 0.45 * run) * (p?.reverseGrip ? 0.52 : 1);
+  // Take up the excess loop between a raised guard and the hip.
+  const spanLength = start.distanceTo(end);
+  const reel = p?.selection ? 0.16 + 0.36 * smooth(spanLength / 0.75) : 1;
+  const slack = (1 - smooth(spanLength / 1.28)) * (1 - 0.45 * run) * reel;
   drop
     .set(0, -1, 0)
     .addScaledVector(side, (0.38 - 0.19 * run) * s)
@@ -263,12 +265,22 @@ function hose(pos, first, limb, other, wind, floor, pressure, p, t, anchor) {
   const span = s * offset.subVectors(end, start).dot(side);
   const guide = smooth((span + 0.055) / 0.5) * Math.max(0, 0.05 - s * drop.dot(side));
   drop.addScaledVector(side, s * guide * pressure);
+  // With crossed forearms, both pommels are beyond the centreline. Feed
+  // the hoses around the front of the belt, under the opposite sleeve.
+  const crossed = p?.selection && s * end.x < -0.05;
   for (let i = 0; i <= segments; i++) {
     const u = i / segments,
       curve = 4 * u * (1 - u);
     const p = points[i];
-    p.lerpVectors(start, end, u).addScaledVector(drop, curve);
-    p.addScaledVector(out, (0.13 - 0.19 * u) * curve);
+    p.lerpVectors(start, end, u);
+    if (crossed) {
+      p.x += s * (0.22 - 0.39 * u) * curve;
+      p.y -= (0.1 + 0.19 * u) * curve;
+      p.z += (s > 0 ? 0.53 - 0.18 * u : 0.15 - 0.1 * u) * curve;
+    } else {
+      p.addScaledVector(drop, curve);
+      p.addScaledVector(out, (0.13 - 0.19 * u) * curve);
+    }
     // Do not move either attachment when the scout kneels.
     p.y = Math.max(p.y, Math.min(floor, start.y, end.y));
   }
@@ -282,7 +294,7 @@ function hose(pos, first, limb, other, wind, floor, pressure, p, t, anchor) {
     cablePoint(normal, base, anchor, p, 0.05, t, s);
     separate(base.applyMatrix4(inverse), normal.applyMatrix4(inverse), 0.022);
   }
-  const clearance = route(s);
+  const clearance = crossed ? 0 : route(s);
   const ground = Math.min(floor, start.y, end.y);
   for (let i = 1; i < segments; i++) {
     const u = i / segments;

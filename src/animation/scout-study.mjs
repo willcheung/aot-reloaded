@@ -88,18 +88,42 @@ export function scoutStudy(stage, sample) {
 export function scoutPortrait(hero, stage, cam, key) {
   const portrait = stage.rest === "face";
   const aim = hero.root.position.clone();
-  if (portrait) {
-    hero.bones.head.getWorldPosition(aim);
-    aim.y += 0.018;
-    aim.z += 0.019;
-  } else aim.y += stage.pilot ? 1.4 : 0.846;
-  const span = portrait ? 0.575 : stage.pilot ? 1.31 : 2.98;
-  const range = stage.pilot
-    ? span / stage.zoom
-    : (span * Math.max(1, (portrait ? 0.61 : 0.82) / cam.aspect)) / stage.zoom;
-  const yaw = stage.yaw + (portrait ? 0.074 : 0.192);
+  const roster = !!stage.pilot;
+  let range, offset;
+  let yaw = stage.yaw;
+  if (roster) {
+    // A longer lens keeps the nose and jaw in proportion. Frame the
+    // current pose by height, leaving room for the panel on narrow tablets.
+    cam.fov = portrait ? 25 : 35;
+    let height;
+    if (portrait) {
+      hero.bones.head.getWorldPosition(aim);
+      aim.z += 0.037;
+      height = 0.436;
+      offset = -0.094;
+    } else {
+      hero.bones.chest.getWorldPosition(aim);
+      const diving = stage.pilot === "Mikasa";
+      aim.y += diving ? -0.063 : 0.059;
+      height = diving ? 1.62 : stage.pilot === "Hange" ? 1.26 : 1.14;
+      offset = -0.055;
+      if (!stage.stacked) height *= Math.max(1, 1.39 / cam.aspect);
+    }
+    range = height / (2 * Math.tan((cam.fov * Math.PI) / 360) * stage.zoom);
+  } else {
+    cam.fov = 49;
+    if (portrait) {
+      hero.bones.head.getWorldPosition(aim);
+      aim.y += 0.018;
+      aim.z += 0.019;
+    } else aim.y += 0.846;
+    const span = portrait ? 0.575 : 2.98;
+    range = (span * Math.max(1, (portrait ? 0.61 : 0.82) / cam.aspect)) / stage.zoom;
+    yaw += portrait ? 0.074 : 0.192;
+    offset = portrait ? 0.025 : 0.068;
+  }
   const pitch = clamp(
-    stage.pitch + (portrait ? 0.025 : 0.068),
+    stage.pitch + offset,
     Math.asin(Math.max(-1, (hero.root.position.y + 0.1 - aim.y) / range)),
     1.26,
   );
@@ -107,16 +131,14 @@ export function scoutPortrait(hero, stage, cam, key) {
   cam.position.copy(aim).addScaledVector(dir, range);
   cam.up.set(0, 1, 0);
   cam.lookAt(aim);
-  cam.fov = 49;
-  if (stage.pilot) {
-    // The roster is left of the actor in landscape, below in portrait.
-    const width = 2 * Math.tan((cam.fov * Math.PI) / 360) * range;
-    const x = stage.stacked ? 0 : -width * cam.aspect * 0.219;
-    const y = stage.stacked ? width * (portrait ? 0.227 : 0.265) : 0;
-    cam.translateX(x);
-    cam.translateY(-y);
-  }
   cam.updateProjectionMatrix();
+  if (roster) {
+    // Shift the portrait on the sensor. Moving the camera sideways to make
+    // room for the menu skews close faces as the screen gets wider.
+    cam.projectionMatrix.elements[8] = stage.stacked ? 0 : -0.438;
+    cam.projectionMatrix.elements[9] = stage.stacked ? (portrait ? -0.48 : -0.52) : 0;
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+  }
   cam.updateMatrixWorld();
   key.visible = true;
   key.intensity = 1.13;

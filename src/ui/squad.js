@@ -34,7 +34,7 @@ export function squadView({ story, interact, change, returnTo, device }) {
     const role = supportingRole(scout, chapter);
     const wearing = story.pilot(chapter) === scout;
     stage.pilot = scout.name;
-    stage.yaw = -0.27;
+    stage.yaw = 0;
     $("pilotName").textContent = scout.full;
     for (const [index, button] of buttons.entries()) {
       button.setAttribute("aria-pressed", index === selection);
@@ -113,7 +113,7 @@ export function squadView({ story, interact, change, returnTo, device }) {
     tick(dt) {
       if (!device().reduced) stage.clock += dt;
       stage.stacked = innerHeight >= innerWidth;
-      stage.zoom = stage.stacked ? (stage.rest === "face" ? 0.63 : 0.57) : 1;
+      stage.zoom = stage.stacked ? (stage.rest === "face" ? 0.54 : 0.57) : 1;
       return stage;
     },
     refresh() {

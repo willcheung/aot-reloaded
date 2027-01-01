@@ -33,9 +33,9 @@ GAME_URL=https://aot-reloaded.vibecodingdad.com/ npm run test:web
 
 ## Verify the Scout models
 
-Run `node --test tests/unit/scout-skins.test.mjs` for cable clearance, blade alignment, scarf switching and the transition from flight to a smooth jacket. They also check Levi’s cloak through both turns of Crosscut. The tests drive all three fitted models with the game controller. Run `npm run build:web && node tests/browser/web.cjs` to check model downloads and decoding on desktop and phone.
+Run `node --test tests/unit/scout-skins.test.mjs` for cable clearance, blade alignment, scarf switching and the transition from flight to a smooth jacket. The tests cover the three fitted models, Hange’s procedural rig, the four roster poses and the switch back to combat grips. Run `npm run build:web && node tests/browser/web.cjs` to check model downloads and decoding on desktop and phone.
 
-In Arcade, open the Scout roster. Switch between Mikasa, Armin and Levi, select **Face**, then rotate each model. Locked Scouts can still be previewed. In a hunt, hold **Space** and watch the cables leave the hip units. Strike on the blue cue. The blade trails should follow the swords and the jacket should settle on landing. Check that Levi’s cloak lifts with Crosscut and his crest stays on the cloth. After a campaign race, reopen Levi in the roster to check the handoff from race partner to playable Scout.
+In Arcade, open the Scout roster. On desktop and tall phones, check that the four thumbnails centre on the Scouts’ faces. Check Mikasa’s banked dive, Armin’s crossed arms, Hange’s raised blade and Levi’s two-level guard. Each Scout wears a jacket without a cloak. Select **Face** and rotate each model on desktop and phone. Both eyes should be clear from the front and the face should keep its proportions across screen sizes. Locked Scouts can still be previewed. In a hunt, hold **Space** and watch the cables leave the hip units. Strike on the blue cue. The blade trails should follow the swords and the jacket should settle on landing. Check that Levi’s cravat and jacket crest stay in place through Crosscut. After a campaign race, reopen Levi in the roster to check the handoff from race partner to playable Scout.
 
 ## Measure live frame pacing
 

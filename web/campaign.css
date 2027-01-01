@@ -1136,14 +1136,26 @@ body.touch #hud.story #toast.intercept {
   #candidates i {
     display: block;
     width: 100%;
-    height: min(3.24em, 6.42vh);
+    /* Keep the eyes centred as the cards change width. Offsets are
+       measured from the centre of each painting in thumbnail heights. */
+    --crop: min(3.24em, 6.42vh);
+    height: var(--crop);
     margin-bottom: 0.15em;
-    background-size: auto 245%;
+    background-size: auto 370%;
     box-shadow: inset 0 -0.38em 1em #080b1140;
   }
   #candidates i[data-scout="Mikasa"] {
-    background-size: max(398%, 22em) auto;
-    background-position: 74.4% 28%;
+    background-size: auto 855%;
+    background-position: calc(50% - 2.66 * var(--crop)) 30.7%;
+  }
+  #candidates i[data-scout="Armin"] {
+    background-position: calc(50% - 1.41 * var(--crop)) 12%;
+  }
+  #candidates i[data-scout="Hange"] {
+    background-position: calc(50% - 1.17 * var(--crop)) 25.5%;
+  }
+  #candidates i[data-scout="Levi"] {
+    background-position: calc(50% - 0.79 * var(--crop)) 21%;
   }
   #candidates button:not([aria-pressed="true"]) i {
     filter: saturate(0.62) brightness(0.77);
