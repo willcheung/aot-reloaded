@@ -94,34 +94,24 @@ function shadeScoutHair(meshes, { origin, headHeight, hairOcclusion = 0.68 } = {
       .sub(chin)
       .multiplyScalar(1000 / headHeight);
   }
-  const shaded = new Set(),
-    materials = new Set();
+  const shaded = new Set();
   for (const { o, mat } of meshes) {
     if (mat.name !== "Hair") continue;
     const { position: p, color: c, normal: n } = o.geometry.attributes;
     if (!p || !c || shaded.has(c)) continue;
     shaded.add(c);
-    if (!materials.has(mat)) {
-      materials.add(mat);
-      // Compensate for the darker lock sides. Sharpen the broken highlights
-      // lost to normal-map filtering without adding another render pass.
-      mat.color.r *= 1 + 0.115 * hairOcclusion;
-      mat.color.g *= 1 + 0.173 * hairOcclusion;
-      mat.color.b *= 1 + 0.295 * hairOcclusion;
-      if (mat.roughness != null) mat.roughness *= 1 - 0.18 * hairOcclusion;
-      mat.normalScale?.multiplyScalar(1 + 0.5 * hairOcclusion);
-    }
     normalMatrix.getNormalMatrix(o.matrixWorld);
     for (let i = 0; i < p.count; i++) {
       const v = local(o, i);
       field.assign(v);
       const q = Math.max(0, Math.min(1, v.y / 0.59));
-      let gain = 1 - hairOcclusion * (1 - q * q * (3 - 2 * q));
+      // The export already carries the root-to-tip gradient and fibre gloss.
+      let gain = 1 - 0.46 * hairOcclusion * (1 - q * q * (3 - 2 * q));
       if (n) {
         // Use the cap's outward direction, independent of camera and pose.
         outward.set(v.x, (v.y - 0.51) * 0.81, v.z + 0.04).normalize();
         const d = normal.fromBufferAttribute(n, i).applyNormalMatrix(normalMatrix).dot(outward);
-        gain *= 1 - 0.62 * hairOcclusion * (1 - d * d);
+        gain *= 1 - 0.38 * hairOcclusion * (1 - d * d);
       }
       c.setXYZ(i, c.getX(i) * gain, c.getY(i) * gain, c.getZ(i) * gain);
     }
