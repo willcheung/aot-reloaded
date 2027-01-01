@@ -33,7 +33,7 @@ import { pacePilot } from "./ghost.js";
 import { canister } from "../world/canister.js";
 import { belfry } from "../world/belfry.js";
 import { shiftTiming, shiftPose } from "../game/shift.mjs";
-export function viewport(canvas, playSound) {
+export function viewport(canvas, playSound, skins = new Map()) {
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -52,20 +52,37 @@ export function viewport(canvas, playSound) {
     weather = haze(scene, world.chimneys, world.dusk);
   const props = roost(scene);
   const scouts = new Map();
-  let hero, pace, edge;
+  // Keep the animation rig authoritative for gameplay, replays and controls.
+  // Only the visible actor contributes geometry, cable ports and blade trails.
+  let hero, avatar, pace, edge;
+  function poseSkin(time, player, portrait = false) {
+    if (avatar === hero) return;
+    avatar.root.visible = hero.root.visible;
+    if (hero.root.visible) avatar.pose(hero, time, player, portrait);
+  }
   function dress(name = "Mikasa") {
     if (hero?.scout === name) return;
     if (hero) {
-      hero.root.visible = false;
+      avatar.root.visible = false;
       pace.clear();
     }
     if (!scouts.has(name)) {
       const model = createActor("rider", 0, name);
-      scene.add(model.root);
-      scouts.set(name, { hero: model, pace: pacePilot(scene, model), edge: scoutLight(model.mesh.material) });
+      const view = skins.get(name) ?? model;
+      const rim = { value: 0 };
+      if (view === model) scoutLight(model.mesh.material, rim);
+      else {
+        const materials = new Set();
+        view.root.traverse((o) => {
+          if (o.isMesh && o.material.isMeshStandardMaterial) materials.add(o.material);
+        });
+        for (const material of materials) scoutLight(material, rim);
+      }
+      scene.add(view.root);
+      scouts.set(name, { hero: model, avatar: view, pace: pacePilot(scene, model), edge: rim });
     }
-    ({ hero, pace, edge } = scouts.get(name));
-    hero.root.visible = true;
+    ({ hero, avatar, pace, edge } = scouts.get(name));
+    avatar.root.visible = hero.root.visible = true;
     edge.value = 0;
     demo = null;
   }
@@ -181,6 +198,7 @@ export function viewport(canvas, playSound) {
       hero.root.rotation.set(0, pi + 0.08, 0);
       hero.root.visible = true;
       hero.poseAt(t, { menu: true });
+      poseSkin(t);
       const mobile = cam.aspect <= 1;
       cam.fov = mobile ? 60 : 51;
       cam.position.set(mobile ? -0.54 : -1.21, startPoint.y + (mobile ? 1.06 : 1.26), 117.6);
@@ -194,6 +212,7 @@ export function viewport(canvas, playSound) {
     }
     const f = select(roster[idx].id);
     frameOpening(t, cam, hero, f, forest);
+    poseSkin(t);
     for (const id of openingCrowd) {
       if (castCache[id]) castCache[id].root.visible = false;
       if (!swarm) continue;
@@ -236,8 +255,8 @@ export function viewport(canvas, playSound) {
     }
     if (m.id !== "rider") titanDetail(m, t, a.pose, a.fall);
   }
-  function launchGame(g, reduced, savedFlight = null) {
-    dress(g.p.scout.name);
+  function launchGame(g, reduced, savedFlight = null, pilot = g.p.scout.name) {
+    dress(pilot);
     previewForge(null);
     inspectionLight.visible = false;
     props(null);
@@ -302,6 +321,7 @@ export function viewport(canvas, playSound) {
     } else {
       poseScout(g);
     }
+    poseSkin(t, g.down || you ? null : p);
     flash *= Math.exp(-dt * 9.41);
     hurt *= Math.exp(-dt * 3.99);
     for (let k of events) {
@@ -402,7 +422,7 @@ export function viewport(canvas, playSound) {
       g.forest,
       cam.position,
     );
-    fx.draw(g, cam, hero, !!inspection, still);
+    fx.draw(g, cam, avatar, !!inspection, still);
     if (!you && !inspection && !g.down && !shift && !g.swarm?.failure) {
       // The collision root can be half a body length below a banked
       // scout. Centre the visibility cone on the animated harness.
@@ -498,7 +518,8 @@ export function viewport(canvas, playSound) {
         hero.root.rotation.set(0, 0, 0);
       }
       hero.poseAt(stage.clock, { menu: true });
-      const range = scoutPortrait(hero, stage, cam, inspectionLight);
+      poseSkin(stage.clock, null, true);
+      const range = scoutPortrait(avatar, stage, cam, inspectionLight);
       world.tick(stage.clock, cam, launch);
       weather(stage.clock, hero, null, launch.y, 0, 0, true);
       film.draw(scene, cam, stage.clock, 0, 0, 0, range);
@@ -509,7 +530,9 @@ export function viewport(canvas, playSound) {
       stage.seeking = false;
       function prepare(g) {
         if (g === demo) return;
-        launchGame(g, reduced);
+        // The move can be borrowed from another kit. Keep the gallery's
+        // selected Scout in view for the entire replay, including seeks.
+        launchGame(g, reduced, null, hero.scout);
         demo = g;
         fallView = grouping = false;
         last = g.total;
@@ -521,7 +544,8 @@ export function viewport(canvas, playSound) {
         prepare(g);
         if (!g.down) poseScout(g);
         for (const k of visibleEvents(g)) fx.event(g, k);
-        fx.draw(g, cam, hero, true, reduced);
+        poseSkin(g.time, g.down ? null : g.p);
+        fx.draw(g, cam, avatar, true, reduced);
       }
       const g = scoutStudy(stage, seeking ? sample : null);
       prepare(g);
@@ -539,10 +563,10 @@ export function viewport(canvas, playSound) {
       resetCast();
       props(null);
       fx.clear();
-      hero.root.visible = false;
       tower(null);
       spare(null);
     }
+    avatar.root.visible = hero.root.visible = false;
     if (stage.mode === 4) {
       fallView = true;
       previewForge(null);

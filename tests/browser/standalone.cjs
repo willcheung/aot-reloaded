@@ -7,6 +7,9 @@ const assert = require("node:assert/strict");
 async function check(browser, file) {
   const ctx = await isolatedContext(browser, { offline: true, viewport: { width: 1024, height: 640 } });
   const p = await ctx.newPage();
+  // On software WebGL a batch of frames can delay the next HUD read.
+  const qaTimeout = Number(process.env.QA_TIMEOUT_MS) || 0;
+  if (qaTimeout > 0) p.setDefaultTimeout(qaTimeout);
   const entry = await fixtureURL(p, pathToFileURL(file));
   const network = [],
     errors = [];
@@ -27,7 +30,7 @@ async function check(browser, file) {
     Object.defineProperty(navigator, "getGamepads", { value: deny });
   });
   await p.goto(entry);
-  await p.waitForSelector("body[data-ready]", { state: "attached", timeout: 20000 });
+  await p.waitForSelector("body[data-ready]", { state: "attached", timeout: Math.max(20000, qaTimeout) });
   const step = (n) => p.evaluate((n) => window.advance(n, 1000 / 30), n);
   const page = () => p.getAttribute("body", "data-screen");
   await step(4);

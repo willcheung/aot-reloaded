@@ -395,10 +395,9 @@ export function lens(renderer, world) {
 
 // A grazing key across the jacket and boots separates the fighter from
 // the shaded side of a Titan without a HUD outline or another draw pass.
-export function scoutLight(material) {
+export function scoutLight(material, strength = { value: 0 }) {
   const original = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
-  const strength = { value: 0 };
   material.customProgramCacheKey = () => key + "-scout-edge";
   material.onBeforeCompile = (shader, renderer) => {
     original(shader, renderer);

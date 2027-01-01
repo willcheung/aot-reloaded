@@ -101,6 +101,7 @@ async function build(testPage = false) {
       ".s16le": "binary",
       ".png": web ? "file" : "dataurl",
       ".webp": web ? "file" : "dataurl",
+      ".glb": web ? "file" : "binary",
       ".mp3": web ? "file" : "binary",
     },
     plugins: [assets],
@@ -153,7 +154,10 @@ async function build(testPage = false) {
   if (web) {
     // Retire only hashed artifacts from prior builds, after publishing the new HTML.
     for (const name of fs.readdirSync("dist/assets")) {
-      if (!generated.has(name) && /-(?:[A-Z0-9]{8}|[a-f0-9]{12})\.(?:css|js|woff2|mp3|webp|png)$/.test(name))
+      if (
+        !generated.has(name) &&
+        /-(?:[A-Z0-9]{8}|[a-f0-9]{12})\.(?:css|js|woff2|mp3|webp|png|glb)$/.test(name)
+      )
         fs.unlinkSync(path.join("dist/assets", name));
     }
   }
