@@ -12,6 +12,7 @@ const types = {
   ".woff2": "font/woff2",
   ".webp": "image/webp",
   ".png": "image/png",
+  ".glb": "model/gltf-binary",
   ".mp3": "audio/mpeg",
 };
 

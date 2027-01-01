@@ -31,6 +31,12 @@ Use `GAME_URL` to run the web check against a deployed site. Set `SHOTS` to choo
 GAME_URL=https://aot-reloaded.vibecodingdad.com/ npm run test:web
 ```
 
+## Verify the Scout models
+
+Run `node --test tests/unit/scout-skins.test.mjs` for cable clearance, blade alignment, scarf switching and the transition from flight to a smooth jacket. The tests drive the two shipped models with the game controller. Run `npm run build:web && node tests/browser/web.cjs` to check model downloads and decoding on desktop and phone.
+
+In Arcade, open the Scout roster. Switch between Mikasa and Armin, select **Face**, then rotate each model. Locked Scouts can still be previewed. In a hunt, hold **Space** and watch the cables leave the hip units. Strike on the blue cue. The blade trails should follow the swords and the jacket should settle on landing.
+
 ## Measure live frame pacing
 
 Run `npm run build` for each revision you want to compare. Stop other capture sessions, then run each measurement on its own. Keep display refresh rate, browser and power settings constant.

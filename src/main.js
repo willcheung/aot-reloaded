@@ -1,3 +1,4 @@
+import { loadScoutSkins } from "./characters/scouts/load.js";
 import { loadTextures, portraitTile } from "./render/assets.js";
 import { roster, cast, huntOrder, previewOnly } from "./characters/blueprints.mjs";
 import { viewport } from "./render/engine.js";
@@ -1209,8 +1210,11 @@ async function start() {
   useDefault(prefs.openings);
   if (prefs.music && !muted) prepareScore();
   body.classList.toggle("touch", touch);
-  await loadTextures((q) => ($("loadFill").style.width = q * 100 + "%"));
-  world = viewport(canvas, sound);
+  const [skins] = await Promise.all([
+    loadScoutSkins(),
+    loadTextures((q) => ($("loadFill").style.width = q * 100 + "%")),
+  ]);
+  world = viewport(canvas, sound, skins);
   initMenu();
   inputs = controller({
     canvas,

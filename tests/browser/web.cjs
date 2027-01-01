@@ -19,6 +19,12 @@ async function check(browser, base, mobile) {
   const failures = [];
   const requests = new Set();
   page.on("pageerror", (error) => failures.push(error.message));
+  page.on("console", (message) => {
+    if (
+      /Using the standard (Armin|Mikasa) model|THREE.GLTFLoader|GL_INVALID|shader error/i.test(message.text())
+    )
+      failures.push(message.text());
+  });
   page.on("response", (response) => {
     if (!response.url().startsWith(base)) return;
     const path = new URL(response.url()).pathname;
@@ -170,6 +176,9 @@ async function check(browser, base, mobile) {
     const count = (ext) => [...requests].filter((path) => ext.test(path)).length;
     assert.equal(count(/\.(webp|png)$/) - count(/\/levi-.*\.webp$/), 20);
     assert.equal(count(/\/levi-.*\.webp$/), 1);
+    for (const scout of ["armin", "mikasa"]) {
+      assert.equal(count(new RegExp("/assets/" + scout + "-[A-Z0-9]{8}\\.glb$")), 1, scout + " model");
+    }
     assert.equal(count(/\.mp3$/), 2);
     assert.equal(count(/\.m4a$/), 0);
     const scores = [];
