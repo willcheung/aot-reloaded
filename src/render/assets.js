@@ -1,4 +1,6 @@
 import * as T from "three";
+import { loadTitanModel } from "../characters/titan-model.mjs";
+import attackModel from "../../assets/titans/attack.glb";
 import armored from "../../assets/textures/revised/armored.png";
 import female from "../../assets/textures/revised/female.png";
 import war from "../../assets/textures/revised/war.png";
@@ -21,6 +23,15 @@ import woodland from "../../assets/textures/ward/woodland.png";
 import foliage from "../../assets/textures/ward/foliage.png";
 
 export const textures = {};
+export const titanModels = new Map();
+const models = { attack: attackModel };
+async function readModel(asset) {
+  if (!import.meta.webBuild) return asset;
+  const response = await fetch(asset, { signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw Error("Model HTTP " + response.status);
+  return response.arrayBuffer();
+}
+
 const sources = {
   woodland,
   foliage,
@@ -65,13 +76,25 @@ export function portraitTile({ face, revised: column }) {
 export async function loadTextures(progress = () => {}) {
   let n = 0;
   const loader = new T.TextureLoader();
+  const entries = Object.entries(sources);
   await Promise.all(
-    Object.entries(sources).map(async ([name, url]) => {
-      const t = await loader.loadAsync(url);
-      t.anisotropy = 4;
-      t.colorSpace = T.SRGBColorSpace;
-      textures[name] = t;
-      progress(++n / Object.keys(sources).length);
+    entries.map(async ([name, url]) => {
+      // Skip the procedural body atlas when its replacement is ready.
+      // The shared portrait sheet still supplies the menu and other Titans.
+      if (models[name] && !titanModels.has(name)) {
+        try {
+          titanModels.set(name, await loadTitanModel(name, await readModel(models[name])));
+        } catch (error) {
+          console.warn("Using the standard " + name + " model", error);
+        }
+      }
+      if (!titanModels.has(name)) {
+        const t = await loader.loadAsync(url);
+        t.anisotropy = 4;
+        t.colorSpace = T.SRGBColorSpace;
+        textures[name] = t;
+      }
+      progress(++n / entries.length);
     }),
   );
 }
