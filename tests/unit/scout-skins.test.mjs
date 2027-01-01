@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { Vector2, Vector3 } from "three";
+import { FrontSide, Vector2, Vector3 } from "three";
 import { figureRig } from "../../src/animation/rig.mjs";
 import { scoutFitting } from "../../src/characters/scout-fitting.mjs";
 import { suit } from "../../src/characters/costume.js";
@@ -30,7 +30,64 @@ globalThis.createImageBitmap = async (blob) => {
   return { width: 1, height: 1 };
 };
 
+test("Armin's overlapping locks share a continuous strand texture", async () => {
+  const file = new URL("../../assets/scouts/armin.glb", import.meta.url);
+  const { root } = await loadScoutSkin(await readFile(file), "Armin");
+  root.updateMatrixWorld(true);
+  const samples = new Map();
+  const point = new Vector3(),
+    texel = new Vector2();
+  let pairs = 0,
+    largestJump = 0;
+  root.traverse((mesh) => {
+    if (mesh.material?.name !== "Hair") return;
+    const { position, uv } = mesh.geometry.attributes;
+    const map = mesh.material.map;
+    map.updateMatrix();
+    for (let i = 0; i < position.count; i++) {
+      point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+      // Compare the outer locks in 1 mm cells, away from the crown where strands converge.
+      if (Math.hypot(point.x, point.z) < 0.075) continue;
+      const cell = point.multiplyScalar(1000).round().toArray().join(",");
+      const u = texel.fromBufferAttribute(uv, i).applyMatrix3(map.matrix).x;
+      if (samples.has(cell)) {
+        const delta = u - samples.get(cell);
+        // One full repeat of the grain is the same strand.
+        largestJump = Math.max(largestJump, Math.abs(delta - Math.round(delta)));
+        pairs++;
+      } else samples.set(cell, u);
+    }
+  });
+  assert.ok(pairs > 100, "expected overlapping locks");
+  assert.ok(largestJump < 0.02, "strand texture jump " + largestJump);
+});
+
 for (const name of ["Armin", "Mikasa"]) {
+  test(name + " keeps the exported hair finish and follows the lip control", async () => {
+    const file = new URL("../../assets/scouts/" + name.toLowerCase() + ".glb", import.meta.url);
+    const bytes = await readFile(file);
+    const skin = await loadScoutSkin(bytes, name);
+    let hair, face;
+    skin.root.traverse((o) => {
+      if (o.material?.name === "Hair") hair = o.material;
+      if (o.material?.name === "Complexion" && o.morphTargetDictionary?.Part !== undefined) face = o;
+    });
+    // Compare against the GLB, so a new Blender finish needs no change to this test.
+    const json = JSON.parse(bytes.toString("utf8", 20, 20 + bytes.readUInt32LE(12)));
+    const finish = json.materials.find((m) => m.name === "Hair");
+    assert.ok(hair.map && hair.normalMap);
+    assert.equal(hair.side, FrontSide, "the backs of overlapping locks must not catch the sun");
+    assert.equal(hair.roughness, finish.pbrMetallicRoughness.roughnessFactor);
+    assert.equal(hair.normalScale.x, finish.normalTexture.scale ?? 1);
+
+    const actor = driver(name);
+    for (const value of [0, 0.5, 1, 0]) {
+      actor.mesh.material.userData.partLips.value = value;
+      skin.pose(actor, 1.1, null, true);
+      assert.equal(face.morphTargetInfluences[face.morphTargetDictionary.Part], value);
+    }
+  });
+
   test(name + " keeps the hip cables, blades and jacket fitted through a grapple", async () => {
     const file = new URL("../../assets/scouts/" + name.toLowerCase() + ".glb", import.meta.url);
     const skin = await loadScoutSkin(await readFile(file), name);
