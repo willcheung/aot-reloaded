@@ -100,3 +100,20 @@ npm run test:web
 Keep one indexed skinned primitive, four contiguous weights per vertex and preferably 16-bit indices. The packing flags preserve joint names, vertex color and floating-point positions and UVs in bind space. No clips or textures travel with the mesh. The browser checks use isolated headless Chromium with Pointer Lock mocked before navigation. Also compare identical inputs at normal speed in Inspect, Hunt and Arcade, including night and touch controls. Check contact, steam, recovery, both fists and the original atlas fallback.
 
 For the next boss, generate its own rig, repeat the workflow and add its asset under the matching profile and atlas key in [assets.js](../../src/render/assets.js). Keep the procedural atlas entry. Check the profile's material and effort channels first. Jaw and War Hammer have different facial mechanisms and need their own material handling. Add per-profile tests before enabling a new mesh.
+
+## Pose and measure a working copy
+
+The [pose tool](../../scripts/titan-pose.mjs) creates a new display skeleton, applies a torso layer from the game's Quaternius bank when selected, solves the limbs and evaluates the same muscle helpers as the game. Keep pose recipes and sampled actions private. To transfer a held pose, use a new destination file.
+
+```sh
+node scripts/titan-pose.mjs attack local/models/pose.json > local/models/sample.json
+blender -b --factory-startup --disable-autoexec local/models/Attack.blend \
+  --python-exit-code 2 -P scripts/blender-titan-motion.py -- \
+  Attack "Pose" local/models/sample.json local/models/posed.blend
+```
+
+- Supply `core` angles for hips, spine, chest, neck and head as XYZ triples in degrees, applied in YXZ order. The actor faces +Z. Set `height` as a fraction of leg length. Each of `negative` and `positive` describes the arm and leg on the corresponding X side.
+- Leg `offset` is a pair of X and Z coordinates in leg lengths. Use `knee` for the bend direction and `yaw` for the foot direction. Set `thighRoll` and `shinRoll` in degrees. Check the soles against the actual ground after posing.
+- An arm accepts a shoulder-relative `target` in arm lengths and a `pole` direction for the elbow, or explicit `upper`, `forearm` and `hand` directions. Use `thumb` as a reference for palm orientation. Set `upperRoll`, `forearmRoll`, `palmRoll` and optional `wristLift` in degrees. Profile-specific finger and hair rotations in `details[id].rotation` use local radians.
+- An optional `layer` selects a torso `clip`, normalized `phase` and `weight`, and a `mirror` flag. See [imported motion](animation-import.md). For a full action, record `sample(actor)` after each detail pass and import the array with `--fps` set to the recording rate.
+- Create a reader once with `const read = anatomy(actor)` from the [anatomy helper](../../scripts/titan-anatomy.mjs). Call `read()` after each pose for bend planes, wrist alignment and 28 bilateral muscle paths. Length changes are geometric estimates relative to bind pose. The human range flags are authoring guides. They never constrain gameplay or estimate muscle force.
