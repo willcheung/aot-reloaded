@@ -39,6 +39,8 @@ Call `sample` before drawing a frame. The host owns the camera, lighting and clo
 
 ## Add a character
 
+For a new surface on an existing boss, follow the [Blender rig and export guide](titan-models.md).
+
 1. For a new look on an existing body, follow a slot in the street cast. Check the front and rear atlas samples, eye alignment, proportions and rest positions before changing movement.
 2. For a new body, register the profile and assets, then check the rig and surface weights against the named joints. Preserve the existing named joints for reusable motion. A different limb layout requires a rig adapter.
 3. Reuse the locomotion and recovery channels. Author the signature attack, grip and contact window separately. A new boss also needs explicit combat logic, roster registration and test coverage. The engine does not infer these from an image.

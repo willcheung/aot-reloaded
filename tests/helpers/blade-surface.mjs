@@ -276,6 +276,7 @@ export async function run() {
   // Standalone posing must work without Run or a renderer, including
   // two independently timed instances of the same character.
   const first = createActor("attack").poseAt(0.25, { walk: 1 });
+  if (!first.mesh.geometry.hasAttribute("color")) throw Error("Attack model failed to load");
   const hand = world(first.bones.hand1);
   const other = createActor("attack").poseAt(0.75, { walk: 1 });
   if (

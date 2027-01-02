@@ -41,6 +41,10 @@ async function controller(browser, localSite) {
   const { page, click, status, frame } = game;
   await click("#clash");
   await click("#faces button:nth-child(6)");
+  // Let the menu draw the selected Titan before starting the ranked round.
+  // Building both actors on the first frame can starve the five-second
+  // score request on software WebGL, even when the local server replies.
+  await frame();
   await click("#start");
   await page.keyboard.down("w");
   for (let i = 0; i < 90 && (await status()).screen === "play"; i++) {

@@ -1,5 +1,5 @@
-// Build the same skinned figures from the local texture atlases as the
-// release. Nothing in this browser-only check ships to players.
+// Use the same packed surface and local texture atlases as the release.
+// Nothing in this browser-only check ships to players.
 const { buildSync } = require("esbuild");
 const { isolatedContext, launch } = require("../helpers/chrome.cjs");
 const assert = require("node:assert/strict");
@@ -10,7 +10,8 @@ const assert = require("node:assert/strict");
     bundle: true,
     write: false,
     globalName: "surfaceStudy",
-    loader: { ".png": "dataurl", ".jpg": "dataurl", ".webp": "dataurl" },
+    define: { "import.meta.webBuild": "false", "import.meta.previewTitans": "[]" },
+    loader: { ".png": "dataurl", ".jpg": "dataurl", ".webp": "dataurl", ".glb": "binary" },
   }).outputFiles[0].text;
   const browser = await launch();
   try {

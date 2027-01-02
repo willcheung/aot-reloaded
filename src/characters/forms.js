@@ -7,7 +7,15 @@ import { wardHead, hairstyles } from "./ward-scout.js";
 import { swarmHead } from "./swarm-head.js";
 import { streetMaterial } from "./swarm-skin.js";
 import { groom } from "./groom.js";
-import { titanPainter, surface, hardening, crystal, roughness, lighting } from "./titan-finish.js";
+import {
+  titanPainter,
+  surface,
+  hardening,
+  crystal,
+  roughness,
+  lighting,
+  reliefNormal,
+} from "./titan-finish.js";
 import { capRing, loftTrunk, joinShoulder, joinHip } from "./titan-skin.js";
 import { sculptTorso, sculptLeg } from "./titan-sculpt.mjs";
 import { titanHinges } from "./titan-hinges.mjs";
@@ -22,7 +30,8 @@ import { pointsWithIndex } from "../animation/digits.mjs";
 import { throwingHand } from "./throwing-hand.js";
 import * as T from "three";
 import { pi, tau, clamp, lerp, smooth, sat, random } from "../shared.mjs";
-import { textures, relief } from "../render/assets.js";
+import { titanPigment } from "./titan-pigment.js";
+import { textures, relief, titanModels } from "../render/assets.js";
 
 const atlasMaterial = new Map();
 let grainTexture;
@@ -227,21 +236,7 @@ function portraitMat(map, faceMap, id, effort, cut) {
           "#include <normal_fragment_maps>",
           `
  #include <normal_fragment_maps>
- // Micro relief from the colour's local rate of change, in surface space.
- float ridge=dot(surface,vec3(.4,.45,.15))+grit*.48;
- vec3 kx=dFdx(-vViewPosition);
- vec3 ky=dFdy(-vViewPosition);
- vec3 sx=cross(ky,normal);
- vec3 sy=cross(normal,kx);
- vec3 grad=dFdx(ridge)*sx+dFdy(ridge)*sy;
- normal=normalize(normal-sign(dot(kx,sx))*clamp(grad/(max(length(sx),length(sy))+.000001),vec3(-.3),vec3(.3))*.78);
- if(hardened>0.){
-   // A cool sky and a fine sun stripe reflected across each knuckle.
-   vec3 reflected=reflect(-normalize(vViewPosition),normal);
-   float sky=smoothstep(.04,.38,reflected.y);
-   float key=pow(max(0.,dot(reflected,normalize(vec3(-.43,.77,.48)))),18.);
-   totalEmissiveRadiance+=vec3(.76,.87,1.)*vShade*hardened*(.15*sky+.57*key);
- }
+ ${reliefNormal}
  `,
         );
   };
@@ -285,10 +280,8 @@ export function makeFigure(id, slot = 0, scout = "Mikasa") {
         : updated
           ? textures.revised
           : textures.faces;
-  const map = p.normal ? faceMap : textures[p.map],
-    height = p.normal ? null : relief(map),
-    portrait = p.normal || rider ? null : relief(faceMap),
-    { width: tw, height: th } = map.image;
+  const map = p.normal ? faceMap : textures[p.map];
+  const model = titanModels.get(id);
   const { front, back, top, bottom, head: H } = p;
   const [chin, neck, shoulder, rib, waist, hip, seat, elbow, wrist, knee, ankle] = p.joints;
   const [S, P, R, W, B, N] = p.body,
@@ -304,9 +297,11 @@ export function makeFigure(id, slot = 0, scout = "Mikasa") {
     // copies read this actor's uniform through the shader closure.
     const streetLids = p.normal ? { value: new T.Vector2() } : null;
     const skinLoad = sides[0].scapula ? { value: new T.Vector4(0, 0, 0, 0) } : null;
-    const material = p.normal
-      ? streetMaterial(p, faceMap, grain(), streetLids)
-      : portraitMat(map, faceMap, id, skinLoad, cut);
+    const material = model
+      ? titanPigment(id, skinLoad, grain())
+      : p.normal
+        ? streetMaterial(p, faceMap, grain(), streetLids)
+        : portraitMat(map, faceMap, id, skinLoad, cut);
     const mesh = new T.SkinnedMesh(geo, material);
     mesh.add(hips);
     mesh.bind(new T.Skeleton(bones));
@@ -329,7 +324,11 @@ export function makeFigure(id, slot = 0, scout = "Mikasa") {
       skinLoad,
     };
   }
+  if (model) return bind(model);
   if (p.normal && streetGeometry.has(p)) return bind(streetGeometry.get(p));
+  const height = p.normal ? null : relief(map),
+    portrait = p.normal || rider ? null : relief(faceMap),
+    { width: tw, height: th } = map.image;
   const flexSkin = sides[0].scapula ? {} : null;
   const vertices = [],
     uv = [],

@@ -111,3 +111,21 @@ export const lighting = `
  float exposure=clamp(dot(irradiance,vec3(.16,.27,.07)),.12,1.12);
  outgoingLight+=exposure*vShade*(vec3(.56,.73,1.)*sheen+vec3(.064,.021,.012)*muscle*edge*edge);
 `;
+
+export const reliefNormal = `
+ // Micro relief from the colour's local rate of change, in surface space.
+ float ridge=dot(surface,vec3(.4,.45,.15))+grit*.48;
+ vec3 kx=dFdx(-vViewPosition);
+ vec3 ky=dFdy(-vViewPosition);
+ vec3 sx=cross(ky,normal);
+ vec3 sy=cross(normal,kx);
+ vec3 grad=dFdx(ridge)*sx+dFdy(ridge)*sy;
+ normal=normalize(normal-sign(dot(kx,sx))*clamp(grad/(max(length(sx),length(sy))+.000001),vec3(-.3),vec3(.3))*.78);
+ if(hardened>0.){
+   // A cool sky and a fine sun stripe reflected across each knuckle.
+   vec3 reflected=reflect(-normalize(vViewPosition),normal);
+   float sky=smoothstep(.04,.38,reflected.y);
+   float key=pow(max(0.,dot(reflected,normalize(vec3(-.43,.77,.48)))),18.);
+   totalEmissiveRadiance+=vec3(.76,.87,1.)*vShade*hardened*(.15*sky+.57*key);
+ }
+`;

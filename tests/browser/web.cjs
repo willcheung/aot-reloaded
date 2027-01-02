@@ -21,7 +21,7 @@ async function check(browser, base, mobile) {
   page.on("pageerror", (error) => failures.push(error.message));
   page.on("console", (message) => {
     if (
-      /Using the standard (Armin|Levi|Mikasa) model|THREE.GLTFLoader|GL_INVALID|shader error/i.test(
+      /Using the standard (Armin|Levi|Mikasa|attack) model|THREE.GLTFLoader|GL_INVALID|shader error/i.test(
         message.text(),
       )
     )
@@ -176,10 +176,11 @@ async function check(browser, base, mobile) {
     await click("#swarm");
     assert.match(await page.textContent("#description"), /scenery/);
     const count = (ext) => [...requests].filter((path) => ext.test(path)).length;
-    assert.equal(count(/\.(webp|png)$/) - count(/\/levi-.*\.webp$/), 20);
+    assert.equal(count(/\.(webp|png)$/) - count(/\/levi-.*\.webp$/), 19);
+    assert.equal(count(/\/attack-.*\.webp$/), 0, "the procedural atlas is only needed on fallback");
     assert.equal(count(/\/levi-.*\.webp$/), 1);
-    for (const scout of ["armin", "levi", "mikasa"]) {
-      assert.equal(count(new RegExp("/assets/" + scout + "-[A-Z0-9]{8}\\.glb$")), 1, scout + " model");
+    for (const actor of ["armin", "levi", "mikasa", "attack"]) {
+      assert.equal(count(new RegExp("/assets/" + actor + "-[A-Z0-9]{8}\\.glb$")), 1, actor + " model");
     }
     assert.equal(count(/\.mp3$/), 2);
     assert.equal(count(/\.m4a$/), 0);
@@ -214,8 +215,41 @@ async function check(browser, base, mobile) {
     console.log(
       "WEB",
       mobile ? "phone" : "desktop",
-      "menu, leg combo link, saved camera settings, fonts, 20 textures, stereo score, hunt and unranked campaign voice passed",
+      "menu, leg combo link, saved camera settings, fonts, 19 textures, four models, stereo score, hunt and unranked campaign voice passed",
     );
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function checkTitanFallback(browser, base) {
+  const ctx = await isolatedContext(browser, { viewport: { width: 900, height: 600 } });
+  try {
+    const page = await ctx.newPage();
+    if (Number(process.env.QA_TIMEOUT_MS) > 0) page.setDefaultTimeout(Number(process.env.QA_TIMEOUT_MS));
+    const errors = [];
+    const warnings = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (message) => {
+      if (/GL_INVALID|shader error/i.test(message.text())) errors.push(message.text());
+      if (message.text().includes("Using the standard attack model")) warnings.push(message.text());
+    });
+    await page.route(/\/attack-[A-Z0-9]{8}\.glb$/, (route) => route.fulfill({ status: 404 }));
+    const atlas = page.waitForResponse(/\/attack-.*\.webp$/);
+    await page.goto(base + "#arcade");
+    assert.ok((await atlas).ok());
+    await page.click("#hunt");
+    await page.click("#faces button:first-child");
+    await page.click("#inspect");
+    // The fixed game panels do not give the body a visible layout box.
+    const name = await page.waitForSelector('body[data-screen="gallery"] #studyName');
+    assert.equal(await name.textContent(), "Attack Titan");
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    assert.equal(warnings.length, 1);
+    assert.deepEqual(errors, []);
+    console.log("WEB Attack Titan Inspect with unavailable GLB passed");
   } finally {
     await ctx.close();
   }
@@ -248,6 +282,7 @@ async function main() {
     }
     await check(browser, base, false);
     await check(browser, base, true);
+    await checkTitanFallback(browser, base);
   } finally {
     if (app.listening) app.close();
     await browser.close();
