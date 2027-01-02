@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { FrontSide, Group, PerspectiveCamera, Vector2, Vector3 } from "three";
+import { FrontSide, Group, Line3, PerspectiveCamera, Vector2, Vector3 } from "three";
 import { scoutPose } from "../../src/animation/scout-pose.mjs";
 import { scoutPortrait } from "../../src/animation/scout-study.mjs";
 import { figureRig } from "../../src/animation/rig.mjs";
@@ -212,7 +212,7 @@ test("roster framing moves the portrait on screen without skewing the face", () 
 });
 
 for (const name of ["Levi", "Armin", "Mikasa", "Hange"]) {
-  test(name + " has a cloak-free guard, a clear portrait and both combat grips on exit", async () => {
+  test(name + " has a cloak-free roster pose, a clear portrait and both combat grips on exit", async () => {
     const actor = driver(name);
     const rig =
       name === "Hange"
@@ -240,37 +240,92 @@ for (const name of ["Levi", "Armin", "Mikasa", "Hange"]) {
     }
     const [right, left] = draw("body", 0.4);
     assert.ok(gaze.x > 0 && gaze.y > 0);
+    const [rightSide, leftSide] = rig.sides;
+    const rightKnee = position(rightSide.shin),
+      leftKnee = position(leftSide.shin);
+    const rightBoot = position(rightSide.foot),
+      leftBoot = position(leftSide.foot);
+    const hips = position(rig.bones.hips),
+      head = position(rig.bones.head);
     if (name === "Levi") {
-      assert.ok(right.edge.x > 0.55 && right.edge.y < -0.2, "reversed edge crosses the chest");
-      const head = position(rig.bones.head).sub(position(rig.bones.chest));
-      const height = left.hand.y + ((head.x - left.hand.x) * left.edge.y) / left.edge.x;
-      assert.ok(left.edge.x < -0.6 && height > head.y + 0.075, "raised blade clears both eyes");
+      assert.ok(
+        right.hand.x < -0.35 && left.hand.x < -0.14 && left.hand.z > 0.36,
+        "both grips lead the turn",
+      );
+      assert.ok(
+        right.edge.x < -0.59 && left.edge.x > 0.45 && left.edge.y < -0.54,
+        "reverse cut across the foreground",
+      );
+      assert.ok(head.x < hips.x - 0.16 && head.z > hips.z + 0.29, "lean into the cut");
+      assert.ok(rightKnee.y > leftKnee.y + 0.16 && leftBoot.y > leftKnee.y + 0.1, "tuck the trailing heel");
     } else if (name === "Armin") {
-      assert.ok(left.hand.x < -0.1 && right.hand.x > 0.04, "crossed forearms");
-      assert.ok(left.edge.y > 0.48 && right.edge.y > 0.48);
+      assert.ok(
+        left.hand.x < -0.22 && right.hand.x > 0.04 && left.hand.y > right.hand.y + 0.18,
+        "crossed forearms",
+      );
+      assert.ok(
+        left.edge.y > 0.37 && left.edge.z < -0.39 && right.edge.y > 0.52,
+        "rear blade passes behind the shoulder",
+      );
+      assert.ok(
+        Math.abs(rightKnee.y - leftKnee.y) < 0.06 && leftBoot.x - rightBoot.x > 0.42,
+        "braced stance",
+      );
       for (const s of [-1, 1]) {
         const hose = position(rig.bones["line" + s + "_05"]).sub(position(rig.bones.spine));
         assert.ok(hose.z > 0.2, "both hoses pass in front of the belt");
       }
     } else if (name === "Mikasa") {
-      assert.ok(right.hand.x < -0.4 && left.hand.x > 0.35);
-      assert.ok(left.edge.y < -0.5 && right.edge.x < -0.5);
+      assert.ok(right.hand.x < -0.4 && left.hand.x > 0.5 && right.hand.z < -0.29);
+      assert.ok(left.edge.y < -0.5 && right.edge.x < -0.5 && right.edge.y > 0.13);
+      assert.ok(
+        head.x < hips.x - 0.21 && leftBoot.x > hips.x + 0.44 && rightKnee.y > leftKnee.y + 0.11,
+        "long diagonal dive",
+      );
       assert.ok(rig.root.getObjectByName("Flight scarf").visible);
+      const [long, short] = actor.diveSilk.paths;
+      assert.ok(long.at(-1).p.y > short.at(-1).p.y + 0.25, "separate the scarf tails in the turn");
     } else {
-      assert.ok(right.hand.y > 0.22 && right.edge.y > 0.5 && left.hand.y < -0.19);
+      assert.ok(right.hand.y > 0.39 && right.edge.x > 0.74 && left.edge.y < -0.4, "high guard and low cut");
+      assert.ok(
+        leftKnee.y > rightKnee.y + 0.14 && leftBoot.x > rightBoot.x + 0.8,
+        "lead with the raised knee",
+      );
       assert.ok(actor.bones.head.getObjectByName("Spectacles")?.children[0]?.isMesh);
     }
-    // On a narrow tablet both hands must clear the menu. On a phone
-    // the panel moves below the Scout and frees the full screen width.
-    for (const aspect of [1.05, 390 / 844]) {
+    // Check the actual blades in three dimensions. A rear blade can cross
+    // the silhouette without touching the head as the camera goes around.
+    for (const t of [1.1, 1.86, 3.38]) {
+      draw("body", 0, t);
+      for (const { blade, tip } of rig.sides) {
+        const edge = new Line3(position(blade), position(tip));
+        for (const bone of [rig.bones.neck, rig.bones.head]) {
+          const p = position(bone);
+          assert.ok(
+            edge.closestPointToPoint(p, true, new Vector3()).distanceTo(p) > 0.115,
+            "blade clears the face and neck",
+          );
+        }
+      }
+    }
+    for (const aspect of [1.05, 16 / 10, 390 / 844]) {
       const stacked = aspect < 1;
       const cam = new PerspectiveCamera(35, aspect);
-      const stage = { pilot: name, rest: "body", yaw: 0, pitch: 0.128, stacked, zoom: stacked ? 0.57 : 1 };
-      scoutPortrait(rig, stage, cam, { position: new Vector3(), target: new Group() });
-      for (const { blade } of rig.sides) {
-        const { x, y } = position(blade).project(cam);
-        assert.ok(x > (stacked ? -1 : 0) && x < 1, "grip clear of the side panel");
-        assert.ok(y > (stacked ? 0 : -1) && y < 1, "grip clear of the bottom panel");
+      const stage = { pilot: name, rest: "body", yaw: 0, pitch: 0.128, stacked, zoom: stacked ? 0.466 : 1 };
+      for (let i = 0; i < 16; i++) {
+        stage.yaw = (i * Math.PI) / 8;
+        scoutPortrait(rig, stage, cam, { position: new Vector3(), target: new Group() });
+        for (const { blade, foot } of rig.sides) {
+          // The standing guard is framed to the knees.
+          for (const bone of name === "Armin" ? [blade] : [blade, foot]) {
+            const { x, y } = position(bone).project(cam);
+            assert.ok(x > (stacked ? -0.94 : 0) && x < 0.97, "hands and airborne feet clear the side panel");
+            assert.ok(
+              y > (stacked ? 0.08 : -0.96) && y < 0.94,
+              "hands and airborne feet clear the bottom panel",
+            );
+          }
+        }
       }
     }
     draw("face", Math.PI / 2);
@@ -285,8 +340,15 @@ for (const name of ["Levi", "Armin", "Mikasa", "Hange"]) {
     const clean = driver(name);
     for (const model of [actor, clean]) placeScout(model, player, 1.1);
     assert.deepEqual(gaze, clean.mesh.material.userData.gaze.value, "gameplay takes back the gaze");
-    for (const [i, { blade }] of actor.sides.entries()) {
-      assert.ok(blade.quaternion.angleTo(clean.sides[i].blade.quaternion) < 1e-6);
+    for (const [i, side] of actor.sides.entries()) {
+      const other = clean.sides[i];
+      assert.ok(side.blade.quaternion.angleTo(other.blade.quaternion) < 1e-6);
+      for (const joint of ["fore", "hand", "shin", "foot"]) {
+        assert.ok(
+          position(side[joint]).distanceTo(position(other[joint])) < 1e-6,
+          joint + " returns to the gameplay stance on the first frame",
+        );
+      }
     }
   });
 }

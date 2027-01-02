@@ -20,7 +20,7 @@ import { raisePounce, ridePounce } from "./scout-pounce.mjs";
 import { beltShift, carryShoulder } from "./scout-flow.mjs";
 import { spotPose } from "./spotting.mjs";
 import { animateHead } from "./scout-detail.mjs";
-import { streamers } from "../game/slipstream.mjs";
+import { diveSilk, streamers } from "../game/slipstream.mjs";
 import { footwork, clearGround } from "./footwork.mjs";
 import { balancePose, setAnkle } from "./acrobatics.mjs";
 import { joint, armPose, legs, grip, carry } from "./articulation.mjs";
@@ -477,14 +477,14 @@ export function scoutPose(m, t, p = {}) {
   tracePitch(m, f, 1 - action);
   animateHead(m, t, f, p.land, 0, resolve);
   m.gear?.(t, f, p.ground || !f ? 0.022 : -1.26, p);
-  // In the banked preview the ribbons stream above the trailing elbow.
+  // In the dive the long tail rolls overhead and the short one falls behind the elbow.
   const banked = p.selection === "body" && m.scout === "Mikasa";
   m.scarf?.(
     t,
-    banked ? 0.56 : max(air * 0.4, sat(speed / 35)),
-    banked ? 0.22 : lean,
-    banked ? 0.38 : air * (0.36 + 0.38 * (f?.rush || 0)),
+    max(air * 0.4, sat(speed / 35)),
+    lean,
+    air * (0.36 + 0.38 * (f?.rush || 0)),
     !!p.menu && !banked,
-    streamers(m, f, t),
+    banked ? diveSilk(m, t) : streamers(m, f, t),
   );
 }

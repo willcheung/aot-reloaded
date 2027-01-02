@@ -113,7 +113,7 @@ export function squadView({ story, interact, change, returnTo, device }) {
     tick(dt) {
       if (!device().reduced) stage.clock += dt;
       stage.stacked = innerHeight >= innerWidth;
-      stage.zoom = stage.stacked ? (stage.rest === "face" ? 0.54 : 0.57) : 1;
+      stage.zoom = stage.stacked ? (stage.rest === "face" ? 0.54 : 0.466) : 1;
       return stage;
     },
     refresh() {

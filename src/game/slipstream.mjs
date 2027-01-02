@@ -217,6 +217,39 @@ export function streamers(m, f, t) {
   }
   return cloth;
 }
+// The short end falls past the rear arm. The long end rolls over the
+// shoulder. Advance along each ribbon by arc length to keep its size.
+export function diveSilk(m, t) {
+  const cloth = (m.diveSilk ??= { paths: [points(), points()], weight: 0.63 });
+  for (const [s, path] of cloth.paths.entries()) {
+    const step = (s ? 0.745 : 1.045) / samples;
+    path[0].p.set(0.038, 0, -0.072);
+    path[0].edge.set(0, 1, 0);
+    for (let i = 1; i <= samples; i++) {
+      const u = i / samples;
+      const wave = Math.sin(9 * u - 3.1 * t);
+      const angle = -0.495 + 3.812 * smooth((u - 0.19) / 0.81) + 0.163 * wave;
+      if (s)
+        direction.set(
+          -0.47 - 0.73 * smooth(u * 3.1),
+          -0.48 - 0.14 * u + 0.22 * Math.sin(6 * u - t * 2.4),
+          -0.86 + u * 0.8,
+        );
+      else direction.set(Math.cos(angle) * 0.594, Math.sin(angle) * 0.594 - 0.129, -0.81 + 0.674 * u);
+      direction.normalize();
+      const prev = path[i - 1],
+        q = path[i];
+      q.p.copy(prev.p).addScaledVector(direction, step);
+      q.edge
+        .copy(prev.edge)
+        .addScaledVector(direction, -direction.dot(prev.edge))
+        .normalize()
+        .applyAxisAngle(direction, (s ? -0.008 : 0.079) + 0.048 * wave);
+    }
+  }
+  return cloth;
+}
+
 // Broken warp ends give the two tails different outlines. Spread the
 // displacement over the last few rows so the tip cannot fold backwards.
 const ends = [

@@ -274,9 +274,11 @@ function hose(pos, first, limb, other, wind, floor, pressure, p, t, anchor) {
     const p = points[i];
     p.lerpVectors(start, end, u);
     if (crossed) {
-      p.x += s * (0.22 - 0.39 * u) * curve;
-      p.y -= (0.1 + 0.19 * u) * curve;
-      p.z += (s > 0 ? 0.53 - 0.18 * u : 0.15 - 0.1 * u) * curve;
+      // The reel on the far hip feeds around the outside of the
+      // belt first. Take up the near loop before it reaches the glove.
+      p.x += s * ((s > 0 ? 0.16 : 0.305) - 0.34 * u) * curve;
+      p.y -= (0.123 + 0.164 * u) * curve;
+      p.z += (s > 0 ? 0.306 - 0.153 * u : 0.31 - 0.197 * u) * curve;
     } else {
       p.addScaledVector(drop, curve);
       p.addScaledVector(out, (0.13 - 0.19 * u) * curve);

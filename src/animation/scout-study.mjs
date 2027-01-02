@@ -83,6 +83,15 @@ export function scoutStudy(stage, sample) {
   }
   return g;
 }
+// Camera targets are in metres from the posed chest. The dive needs
+// room for the trailing boot, the guard for the two rising blades.
+const rosterShots = {
+  Levi: { x: -0.046, y: -0.283, z: -0.118, height: 1.648, pitch: 0.112, fov: 36 },
+  Armin: { x: -0.011, y: -0.09, z: 0.042, height: 1.381, pitch: 0.034, fov: 33 },
+  Mikasa: { x: 0.071, y: -0.2, z: 0.039, height: 1.982, pitch: 0.174, fov: 36 },
+  Hange: { x: -0.111, y: -0.153, z: -0.121, height: 2.108, pitch: 0.135, fov: 35 },
+};
+
 // The inspection lens follows the actual playing model and its moving
 // skull. Stay above the roof when the viewer drags below the horizon.
 export function scoutPortrait(hero, stage, cam, key) {
@@ -94,20 +103,25 @@ export function scoutPortrait(hero, stage, cam, key) {
   if (roster) {
     // A longer lens keeps the nose and jaw in proportion. Frame the
     // current pose by height, leaving room for the panel on narrow tablets.
-    cam.fov = portrait ? 25 : 35;
     let height;
     if (portrait) {
       hero.bones.head.getWorldPosition(aim);
       aim.z += 0.037;
+      cam.fov = 25;
       height = 0.436;
       offset = -0.094;
     } else {
       hero.bones.chest.getWorldPosition(aim);
-      const diving = stage.pilot === "Mikasa";
-      aim.y += diving ? -0.063 : 0.059;
-      height = diving ? 1.62 : stage.pilot === "Hange" ? 1.26 : 1.14;
-      offset = -0.055;
-      if (!stage.stacked) height *= Math.max(1, 1.39 / cam.aspect);
+      const shot = rosterShots[stage.pilot];
+      // In profile the trailing boot swings nearer the lens.
+      const side = Math.sin(yaw) ** 2;
+      aim.x += shot.x;
+      aim.y += shot.y - 0.04 * side;
+      aim.z += shot.z;
+      cam.fov = shot.fov;
+      height = shot.height * (1 + 0.135 * side + 0.047 * (1 - Math.cos(yaw)));
+      offset = shot.pitch - 0.128;
+      if (!stage.stacked) height *= Math.max(1, 1.58 / cam.aspect);
     }
     range = height / (2 * Math.tan((cam.fov * Math.PI) / 360) * stage.zoom);
   } else {
@@ -135,8 +149,8 @@ export function scoutPortrait(hero, stage, cam, key) {
   if (roster) {
     // Shift the portrait on the sensor. Moving the camera sideways to make
     // room for the menu skews close faces as the screen gets wider.
-    cam.projectionMatrix.elements[8] = stage.stacked ? 0 : -0.438;
-    cam.projectionMatrix.elements[9] = stage.stacked ? (portrait ? -0.48 : -0.52) : 0;
+    cam.projectionMatrix.elements[8] = stage.stacked ? 0 : portrait ? -0.438 : -0.462;
+    cam.projectionMatrix.elements[9] = stage.stacked ? (portrait ? -0.48 : -0.536) : 0;
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
   }
   cam.updateMatrixWorld();
