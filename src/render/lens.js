@@ -432,11 +432,6 @@ const scoutFinishes = {
       hair += grain * vec3(.36,.27,.17) * rim;
       outgoingLight = mix(outgoingLight,hair,nearby);
     #endif`,
-  Mantle: `
-    // The broad cape faces the sky in flight. Keep its grazing light
-    // diffuse so the entire embroidered panel doesn't flash white.
-    outgoingLight += .22 * reflectedLight.indirectDiffuse - .7 * totalSpecular;
-    edgeGain = .09;`,
   Hide: `
     float polish = pow(max(0.,dot(normal,halfKey)),16.);
     vec3 leather = outgoingLight * mix(.76,1.21,smoothstep(-.43,.9,facing));
@@ -487,7 +482,7 @@ export function scoutLight(material, strength = { value: 0 }) {
       "uniform float scoutEdge;\n" +
       shader.fragmentShader.replace(
         "#include <opaque_fragment>",
-        `float baseFill = .045, edgeGain = 1.;
+        `float baseFill = .045;
        vec3 scoutView = normalize(vViewPosition);
        float grazing=1.-clamp(abs(dot(normal,scoutView)),0.,1.);
        ${surface}
@@ -496,7 +491,7 @@ export function scoutLight(material, strength = { value: 0 }) {
        // Keep the dark fibres and face shading intact when inspecting
        // a joint at portrait distance. Retain the key in the chase view.
        float fill=.08+.92*smoothstep(.94,2.41,length(vViewPosition));
-       outgoingLight+=scoutEdge*fill*edgeGain*(thread*(baseFill+.88*grazing*grazing)*keyFacing);
+       outgoingLight+=scoutEdge*fill*(thread*(baseFill+.88*grazing*grazing)*keyFacing);
        #include <opaque_fragment>`,
       );
   };

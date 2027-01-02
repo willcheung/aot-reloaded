@@ -271,8 +271,7 @@ async function journey(browser) {
   assert.ok(await page.isHidden("#radio"));
   assert.ok(await page.locator("#crosscut.signature").count());
   assert.equal(await label("score"), "00000");
-  // A lethal hit switches the cloak from the wind pose to the falling
-  // body. Exercise the actual render and the transition back to play.
+  // Exercise the fall and return to play with a Scout who has no scarf.
   await key.down("w");
   await frame(420, 66);
   await key.up("w");

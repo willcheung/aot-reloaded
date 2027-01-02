@@ -16,12 +16,12 @@ export function blinkAt(t) {
 
 // Use velocity history sampled on simulation ticks. Rotating the inspection
 // camera, skipping a frame or scrubbing a replay must not move the hair.
-export function animateHead(m, t, f, land = 0, fallen = 0) {
+export function animateHead(m, t, f, land = 0, fallen = 0, resolve = 0) {
   const { head, bobLeft, bobRight, fringe, napeLocks } = m.bones;
   if (fallen) m.mesh?.material.userData.gaze?.value.set(0, 0);
   if (!fringe) return;
   shapeJacket(m);
-  express(m, f, 1 - smooth(fallen / 0.36));
+  express(m, f, 1 - smooth(fallen / 0.36), resolve);
   const lid = m.mesh?.material.userData.eyelid;
   if (lid) {
     // Keep the eyes on the target during a committed cut. Narrow the
@@ -73,10 +73,10 @@ export function animateHead(m, t, f, land = 0, fallen = 0) {
   looseEnds(m.bones, t, f, active, step, bounce);
 }
 
-function express({ bones, mesh }, f, active) {
+function express({ bones, mesh }, f, active, resolve) {
   if (!bones.chin) return;
   const effort = f?.expression?.muscles.value;
-  const brow = (effort?.x ?? 0) * active;
+  const brow = (effort?.x ?? resolve) * active;
   const cheek = (effort?.z ?? 0) * active;
   const jaw = (effort?.y ?? 0) * active;
   const lips = mesh?.material.userData.partLips;

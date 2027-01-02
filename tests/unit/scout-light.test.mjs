@@ -16,7 +16,7 @@ function prepare(name) {
 
 test("Scout finishes keep distinct shader programs regardless of draw order", () => {
   // Three shares a program between otherwise identical standard materials.
-  const finishes = ["Hair", "Complexion", "Iris", "Hide", "Mantle", "Sword"].map(prepare);
+  const finishes = ["Hair", "Complexion", "Iris", "Hide", "Sword"].map(prepare);
   assert.equal(new Set(finishes.map((f) => f.key)).size, finishes.length);
   assert.equal(new Set(finishes.map((f) => f.source)).size, finishes.length);
   assert.deepEqual(prepare("Hair"), finishes[0]);

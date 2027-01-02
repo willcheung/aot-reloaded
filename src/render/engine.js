@@ -302,7 +302,7 @@ export function viewport(canvas, playSound, skins = new Map()) {
     if (g.down) {
       sync(hero, g.down.e, t, true);
       animateHead(hero, t, p.flightState, 0, g.down.age);
-      hero.scarf(t, 0, 0, 0, false, null, g.down);
+      hero.scarf?.(t, 0, 0, 0, false, null, g.down);
       fallenGear(hero, g.down, g.district);
     } else if (shift?.age >= shiftTiming.appear) {
       actor = model("war", 1);
@@ -522,10 +522,10 @@ export function viewport(canvas, playSound, skins = new Map()) {
       }
       hero.poseAt(stage.clock, {
         menu: true,
-        reverseGrip: stage.pilot === "Levi" && stage.rest,
+        selection: stage.pilot && stage.rest,
         viewYaw: stage.yaw,
       });
-      poseSkin(stage.clock, null, true);
+      poseSkin(stage.clock, null, !(stage.pilot === "Mikasa" && stage.rest === "body"));
       const range = scoutPortrait(avatar, stage, cam, inspectionLight);
       world.tick(stage.clock, cam, launch);
       weather(stage.clock, hero, null, launch.y, 0, 0, true);

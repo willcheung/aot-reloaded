@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { FrontSide, Group, PerspectiveCamera, Vector2, Vector3 } from "three";
+import { FrontSide, Group, Line3, PerspectiveCamera, Vector2, Vector3 } from "three";
 import { scoutPose } from "../../src/animation/scout-pose.mjs";
-import { scoutStudy } from "../../src/animation/scout-study.mjs";
+import { scoutPortrait } from "../../src/animation/scout-study.mjs";
 import { figureRig } from "../../src/animation/rig.mjs";
 import { scoutFitting } from "../../src/characters/scout-fitting.mjs";
 import { suit } from "../../src/characters/costume.js";
@@ -185,83 +185,173 @@ for (const name of ["Armin", "Mikasa", "Levi"]) {
   });
 }
 
-test("Levi’s cape stays pinned through Crosscut, the landing roll and a roster reset", async () => {
-  const file = new URL("../../assets/scouts/levi.glb", import.meta.url);
-  const skin = await loadScoutSkin(await readFile(file), "Levi");
+test("roster framing moves the portrait on screen without skewing the face", () => {
   const actor = driver("Levi");
-  const stays = Array.from({ length: 9 }, (_, i) => skin.bones["cape" + i]);
-  const rest = stays.map((joint) => joint.position.clone());
-  const stage = { demo: 1, clock: 0 };
-  const hem = stays.at(-1);
-  const pose = (clock) => {
-    stage.clock = clock;
-    const g = scoutStudy(stage);
-    placeScout(actor, g.p, g.time);
-    skin.pose(actor, g.time, g.p);
-    assert.ok(stays[0].position.equals(rest[0]), "anchored at collar");
-    for (let i = 1; i < stays.length; i++) {
-      const span = stays[i].position.distanceTo(stays[i - 1].position);
-      const length = rest[i].distanceTo(rest[i - 1]);
-      assert.ok(Math.abs(span - length) < 0.001, "stretched stay " + i + " at " + clock);
+  scoutPose(actor, 1.1, { menu: true, selection: "face" });
+  const head = actor.bones.head.getWorldPosition(new Vector3());
+  const cam = new PerspectiveCamera();
+  const key = { position: new Vector3(), target: new Group() };
+  const stage = { rest: "face", pilot: "Levi", pitch: 0.128, zoom: 1, yaw: 0 };
+  for (const aspect of [16 / 9, 21 / 9, 4 / 3, 390 / 844]) {
+    cam.aspect = aspect;
+    const stacked = aspect < 1;
+    const shot = { ...stage, stacked, zoom: stacked ? 0.54 : 1 };
+    scoutPortrait(actor, shot, cam, key);
+    // Both temples must be the same distance from the lens, on phones
+    // as well as wide screens. The menu still needs its half of the frame.
+    assert.ok(Math.abs(cam.position.x - head.x) < 1e-6);
+    assert.ok(cam.position.z - head.z > 0.9);
+    const screen = head.clone().project(cam);
+    if (stacked) assert.ok(Math.abs(screen.x) < 1e-6 && screen.y > 0.4);
+    else assert.ok(screen.x > 0.4 && Math.abs(screen.y) < 0.05);
+    assert.ok(screen.unproject(cam).distanceTo(head) < 1e-6);
+  }
+  scoutPortrait(actor, { ...stage, pilot: undefined }, cam, key);
+  assert.equal(cam.projectionMatrix.elements[8], 0);
+  assert.equal(cam.projectionMatrix.elements[9], 0);
+});
+
+for (const name of ["Levi", "Armin", "Mikasa", "Hange"]) {
+  test(name + " has a cloak-free roster pose, a clear portrait and both combat grips on exit", async () => {
+    const actor = driver(name);
+    const rig =
+      name === "Hange"
+        ? actor
+        : await loadScoutSkin(
+            await readFile(new URL("../../assets/scouts/" + name.toLowerCase() + ".glb", import.meta.url)),
+            name,
+          );
+    assert.equal(!!actor.scarf, name === "Mikasa");
+    assert.equal(actor.cape, undefined);
+    rig.root.traverse((o) => {
+      assert.doesNotMatch(o.name, /^cape[0-9]+$/i);
+      assert.notEqual(o.material?.name, "Mantle");
+    });
+    const gaze = actor.mesh.material.userData.gaze.value;
+    const position = (bone) => bone.getWorldPosition(new Vector3());
+    function draw(selection, viewYaw, t = 1.1) {
+      scoutPose(actor, t, { menu: true, selection, viewYaw });
+      if (rig !== actor) rig.pose(actor, t, null, selection === "face");
+      const chest = position(rig.bones.chest);
+      return rig.sides.map(({ blade, tip }) => ({
+        hand: position(blade).sub(chest),
+        edge: position(tip).sub(position(blade)),
+      }));
     }
-    return hem.position.clone();
-  };
-  const lifted = pose(0.74);
-  assert.ok(lifted.z < rest.at(-1).z - 0.18);
-  assert.ok(hem.scale.x > 1);
-  assert.ok(new Vector3(0, 0, -1).applyQuaternion(stays[4].quaternion).y > 0.65, "crest turns with cloth");
-  for (const clock of [0.97, 1.22, 1.47, 1.85, 2.14, 2.8]) pose(clock);
-  assert.ok(pose(0.74).distanceTo(lifted) < 1e-5, "rewind must repeat the same fold");
+    const [right, left] = draw("body", 0.4);
+    assert.ok(gaze.x > 0 && gaze.y > 0);
+    const [rightSide, leftSide] = rig.sides;
+    const rightKnee = position(rightSide.shin),
+      leftKnee = position(leftSide.shin);
+    const rightBoot = position(rightSide.foot),
+      leftBoot = position(leftSide.foot);
+    const hips = position(rig.bones.hips),
+      head = position(rig.bones.head);
+    if (name === "Levi") {
+      assert.ok(
+        right.hand.x < -0.35 && left.hand.x < -0.14 && left.hand.z > 0.36,
+        "both grips lead the turn",
+      );
+      assert.ok(
+        right.edge.x < -0.59 && left.edge.x > 0.45 && left.edge.y < -0.54,
+        "reverse cut across the foreground",
+      );
+      assert.ok(head.x < hips.x - 0.16 && head.z > hips.z + 0.29, "lean into the cut");
+      assert.ok(rightKnee.y > leftKnee.y + 0.16 && leftBoot.y > leftKnee.y + 0.1, "tuck the trailing heel");
+    } else if (name === "Armin") {
+      assert.ok(
+        left.hand.x < -0.22 && right.hand.x > 0.04 && left.hand.y > right.hand.y + 0.18,
+        "crossed forearms",
+      );
+      assert.ok(
+        left.edge.y > 0.37 && left.edge.z < -0.39 && right.edge.y > 0.52,
+        "rear blade passes behind the shoulder",
+      );
+      assert.ok(
+        Math.abs(rightKnee.y - leftKnee.y) < 0.06 && leftBoot.x - rightBoot.x > 0.42,
+        "braced stance",
+      );
+      for (const s of [-1, 1]) {
+        const hose = position(rig.bones["line" + s + "_05"]).sub(position(rig.bones.spine));
+        assert.ok(hose.z > 0.2, "both hoses pass in front of the belt");
+      }
+    } else if (name === "Mikasa") {
+      assert.ok(right.hand.x < -0.4 && left.hand.x > 0.5 && right.hand.z < -0.29);
+      assert.ok(left.edge.y < -0.5 && right.edge.x < -0.5 && right.edge.y > 0.13);
+      assert.ok(
+        head.x < hips.x - 0.21 && leftBoot.x > hips.x + 0.44 && rightKnee.y > leftKnee.y + 0.11,
+        "long diagonal dive",
+      );
+      assert.ok(rig.root.getObjectByName("Flight scarf").visible);
+      const [long, short] = actor.diveSilk.paths;
+      assert.ok(long.at(-1).p.y > short.at(-1).p.y + 0.25, "separate the scarf tails in the turn");
+    } else {
+      assert.ok(right.hand.y > 0.39 && right.edge.x > 0.74 && left.edge.y < -0.4, "high guard and low cut");
+      assert.ok(
+        leftKnee.y > rightKnee.y + 0.14 && leftBoot.x > rightBoot.x + 0.8,
+        "lead with the raised knee",
+      );
+      assert.ok(actor.bones.head.getObjectByName("Spectacles")?.children[0]?.isMesh);
+    }
+    // Check the actual blades in three dimensions. A rear blade can cross
+    // the silhouette without touching the head as the camera goes around.
+    for (const t of [1.1, 1.86, 3.38]) {
+      draw("body", 0, t);
+      for (const { blade, tip } of rig.sides) {
+        const edge = new Line3(position(blade), position(tip));
+        for (const bone of [rig.bones.neck, rig.bones.head]) {
+          const p = position(bone);
+          assert.ok(
+            edge.closestPointToPoint(p, true, new Vector3()).distanceTo(p) > 0.115,
+            "blade clears the face and neck",
+          );
+        }
+      }
+    }
+    for (const aspect of [1.05, 16 / 10, 390 / 844]) {
+      const stacked = aspect < 1;
+      const cam = new PerspectiveCamera(35, aspect);
+      const stage = { pilot: name, rest: "body", yaw: 0, pitch: 0.128, stacked, zoom: stacked ? 0.466 : 1 };
+      for (let i = 0; i < 16; i++) {
+        stage.yaw = (i * Math.PI) / 8;
+        scoutPortrait(rig, stage, cam, { position: new Vector3(), target: new Group() });
+        for (const { blade, foot } of rig.sides) {
+          // The standing guard is framed to the knees.
+          for (const bone of name === "Armin" ? [blade] : [blade, foot]) {
+            const { x, y } = position(bone).project(cam);
+            assert.ok(x > (stacked ? -0.94 : 0) && x < 0.97, "hands and airborne feet clear the side panel");
+            assert.ok(
+              y > (stacked ? 0.08 : -0.96) && y < 0.94,
+              "hands and airborne feet clear the bottom panel",
+            );
+          }
+        }
+      }
+    }
+    draw("face", Math.PI / 2);
+    if (name === "Mikasa") assert.equal(rig.root.getObjectByName("Flight scarf").visible, false);
+    assert.equal(gaze.length(), 0, "eyes relax at profile");
+    const portrait = draw("face", -0.4);
+    assert.ok(gaze.x < 0 && gaze.y > 0);
+    for (const { hand, edge } of portrait) assert.ok(hand.y < 0.05 && edge.y < 0);
+    assert.ok(draw("body", 0.4)[0].hand.distanceTo(right.hand) < 1e-6, "return to the same pose");
 
-  // The end of the narrow streamer reverses during the hard landing roll.
-  // A broad hem should follow the fold over several simulation ticks.
-  stage.demo = 3;
-  pose(93 / 120);
-  const previous = hem.quaternion.clone();
-  for (let tick = 94; tick <= 103; tick++) {
-    pose(tick / 120);
-    assert.ok(previous.angleTo(hem.quaternion) < Math.PI / 5, "hem snapped on tick " + tick);
-    previous.copy(hem.quaternion);
-  }
-  skin.pose(actor, 1.1, null, true);
-  for (const [i, joint] of stays.entries()) {
-    assert.ok(joint.position.equals(rest[i]));
-    assert.equal(joint.scale.x, 1);
-    assert.ok(Math.abs(joint.quaternion.w) > 0.9999);
-  }
-});
-
-test("Levi lowers his reverse grip for the close-up and switches back to both combat grips", async () => {
-  const skin = await loadScoutSkin(
-    await readFile(new URL("../../assets/scouts/levi.glb", import.meta.url)),
-    "Levi",
-  );
-  const actor = driver("Levi");
-  const t = 1.1;
-  const gaze = actor.mesh.material.userData.gaze.value;
-  function draw(reverseGrip, viewYaw) {
-    scoutPose(actor, t, { menu: true, reverseGrip, viewYaw });
-    skin.pose(actor, t, null, true);
-    const { blade, tip } = skin.sides[0];
-    const grip = blade.getWorldPosition(new Vector3());
-    return { grip, edge: tip.getWorldPosition(new Vector3()).sub(grip) };
-  }
-  draw("face", Math.PI / 2);
-  assert.equal(gaze.length(), 0, "eyes relax at profile");
-  const body = draw("body", 0.4);
-  assert.ok(gaze.x > 0 && gaze.y > 0);
-  assert.ok(body.edge.x > 0.55, "edge crosses the chest");
-  const face = draw("face", -0.4);
-  assert.ok(gaze.x < 0 && gaze.y > 0);
-  assert.ok(face.grip.y < body.grip.y - 0.07, "wrist clears the portrait");
-  const player = new Run({ mode: "hunt", start: 0, scout: "Levi" }).p;
-  const clean = driver("Levi");
-  for (const rig of [actor, clean]) placeScout(rig, player, t);
-  assert.deepEqual(gaze, clean.mesh.material.userData.gaze.value, "gameplay takes back the gaze");
-  for (const [i, { blade }] of actor.sides.entries()) {
-    assert.ok(blade.quaternion.angleTo(clean.sides[i].blade.quaternion) < 1e-6);
-  }
-});
+    const player = new Run({ mode: "hunt", start: 0, scout: name }).p;
+    const clean = driver(name);
+    for (const model of [actor, clean]) placeScout(model, player, 1.1);
+    assert.deepEqual(gaze, clean.mesh.material.userData.gaze.value, "gameplay takes back the gaze");
+    for (const [i, side] of actor.sides.entries()) {
+      const other = clean.sides[i];
+      assert.ok(side.blade.quaternion.angleTo(other.blade.quaternion) < 1e-6);
+      for (const joint of ["fore", "hand", "shin", "foot"]) {
+        assert.ok(
+          position(side[joint]).distanceTo(position(other[joint])) < 1e-6,
+          joint + " returns to the gameplay stance on the first frame",
+        );
+      }
+    }
+  });
+}
 
 test("Levi can return from the roster as the race and rescue partner with either skin", async () => {
   const bytes = await readFile(new URL("../../assets/scouts/levi.glb", import.meta.url));

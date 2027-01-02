@@ -5,9 +5,8 @@ import { suit } from "../characters/costume.js";
 import { shapeJacket, shoulderGirdle } from "../animation/scout-back.mjs";
 import { recorder, replay } from "../game/pace.mjs";
 
-// Reuse the scout's skinned geometry, with an independent skeleton. A
-// second animated scarf and the vapor trail make the silhouette legible
-// against both the shadowed trunks and the sunlit gaps between them.
+// Reuse the Scout’s geometry with an independent skeleton. The vapor
+// trail keeps the silhouette legible against the trees and sky.
 function double(scene, hero) {
   const m = suit({ ...rig("rider", 0, true), scout: hero.scout });
   const material = new T.MeshLambertMaterial({
@@ -71,7 +70,7 @@ function double(scene, hero) {
     m.root.visible = true;
     shoulderGirdle(m);
     shapeJacket(m);
-    m.scarf(t.clock, 0.87, 0, 0.3, false);
+    m.scarf?.(t.clock, 0.87, 0, 0.3, false);
     m.gear(t.clock);
     material.opacity = fade * 0.53;
     const prev = points[0];

@@ -43,14 +43,19 @@ export function scoutFace({ sweep, push, bones, p }, width = 1, jawWidth = 1) {
     const x = u * w,
       a = abs(x);
     const bridge = 7.1 * bell(x, y - 97, 7.2, 16);
-    const nose = 11.6 * bell(x, y - 112, 6.8, 6.4) + 3.6 * bell(a - 6.1, y - 113, 4.3, 3.3);
+    const nose = 10.4 * bell(x, y - 112, 6.8, 6.4) + 3.6 * bell(a - 6.1, y - 113, 4.3, 3.3);
     const brow = 2.5 * bell(a - 21, y - 81, 15, 5.4);
     const eye = -3.7 * bell(a - 23, y - 91, 13, 6.9) + 2.7 * bell(a - 23, y - 92, 7.9, 5.1);
     const cheek = 3.5 * bell(a - 27, y - 104, 15, 10);
-    const mouth = 2.8 * bell(x, y - 128, 16, 5.4) - 1.7 * bell(x, y - 128, 12, 1.1);
-    const chin = 3.1 * bell(x, y - 146, 13, 8);
+    // Support the lips with a gently convex upper jaw. The small dip
+    // between them should never cut into the plane of the cheeks.
+    const maxilla = 4.3 * bell(x, y - 122, 32, 22);
+    const mouth =
+      3.2 * bell(x, y - 126, 14, 3.6) + 2.1 * bell(x, y - 130, 11, 2.6) - 1.3 * bell(x, y - 128, 12, 1.3);
+    const chin = 4.2 * bell(x, y - 146, 17, 10);
     const front = c > 0 ? 1 - 0.76 * (1 - c) - 0.24 * (1 - c) ** 3 : c;
-    const height = z + d * front + Math.max(0, c) * (bridge + nose + brow + eye + cheek + mouth + chin);
+    const height =
+      z + d * front + Math.max(0, c) * (bridge + nose + brow + eye + cheek + maxilla + mouth + chin);
     // Projected eye line at 530 and closed lips at 985 in the face atlas.
     // Tighten the UVs as the jaw narrows. Sampling beyond the painted chin
     // would put a straight strip of the atlas neck on the underside.
@@ -60,7 +65,7 @@ export function scoutFace({ sweep, push, bones, p }, width = 1, jawWidth = 1) {
     const py = clamp(y < 92 ? 530 + (y - 92) * 10.5 : 530 + (y - 92) * 12.45 - 178 * jaw, 78, 1210);
     const outline = 0.87 * (1254 - py);
     const px = 627 + clamp(offset, -outline, outline);
-    const shade = 1.03 - 0.22 * (1 - smooth((y - 42) / 48)) - 0.32 * smooth((y - 144) / 17);
+    const shade = 1.03 - 0.22 * (1 - smooth((y - 42) / 48)) - 0.24 * smooth((y - 144) / 17);
     const temple = smooth((0.28 - c) / 0.5);
     push(
       x * width * lerp(1, jawWidth, smooth((y - 101) / 40)),
