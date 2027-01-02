@@ -77,7 +77,9 @@ These example gains are fractions of the local dimensions. Use values between âˆ
 
 Measure height from the standing view. The report uses the crown through the chin for one head, excluding hanging locks below the jaw. It cuts the torso at the shoulder, chest and spine pivots and measures limbs across their own axes. Divide widths by `head` to compare figures drawn at different scales. Check the side and back views for depth and the shape of the shoulder blades, hamstrings and calves. A crouched or foreshortened pose is useful for checking tension and contact.
 
-The masks follow the current profile's joints and weights. Hand and foot influences lock their vertices. The controls leave bone lengths and animation alone. Keep testing nape and limb contact after a fit. Sculpt the individual Titan's muscle contours, face and hair on its own surface and tune the recipe for that figure.
+The masks follow the current profile's joints and weights. Hand and foot influences lock their vertices. The controls leave bone lengths and animation alone. For other contact areas, paint an optional vertex group named `FormLock` before fitting. A weight of one holds the sculpt fixed. Feather the edge toward zero on both the skin and any overlying strokes. The fitting tool reads that mask when it creates the shape keys.
+
+On Attack, a Scout exiting a nape cut skims the upper back. Protect that path across the shoulder blades and test the approach, cut and exit with `node tests/browser/blade-surface.cjs`. For each new profile, check both immediate and delayed grapple strikes and mark its own contact areas. Sculpt its muscle contours, face and hair on its own surface and tune the recipe for that figure.
 
 ## Pack and verify
 

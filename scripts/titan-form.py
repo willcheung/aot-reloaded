@@ -24,10 +24,11 @@ def fields(points, groups, bones, crown):
     x = np.abs(points[:, 0])
     front = -points[:, 1]
     z = points[:, 2]
-    skull, arm, leg, contact = groups.T
+    skull, arm, leg, contact, lock = groups.T
     # A point with any palm, finger, foot or toe weight stays on its
     # contact surface, even when another channel influences its neighbours.
-    body = (1 - skull) * (contact == 0)
+    movable = (contact == 0) * (1 - lock)
+    body = (1 - skull) * movable
     shoulder = bones["arm1"]
     span = shoulder[0]
     height = shoulder[2] - bones["hips"][2]
@@ -44,7 +45,7 @@ def fields(points, groups, bones, crown):
     # Scale facial components together about the crown.
     # Anchor depth between the head pivot and the front of the face.
     origin = np.array([0, bones["head"][1] - .21 * span, crown])
-    yield "Head", (points - origin) * (skull * (contact == 0))[:, None]
+    yield "Head", (points - origin) * (skull * movable)[:, None]
 
     trap = band(-.48, -.30, -.17, .04, t) * ramp(.98, .58, w) * collar
     ridge = band(-.52, -.37, -.25, -.02, t - .17 * (w - .45))
@@ -130,8 +131,10 @@ def regions(obj, rig):
     def pair(*prefixes):
         return set(descendants(*(name + side for name in prefixes for side in ("1", "-1"))))
 
+    # FormLock is an optional artist-painted mask, independent of skinning.
+    # A Scout may pass close to the back and shoulder after the nape cut.
     groups = [set(descendants("head")), pair("arm", "deltoid", "upperTwist"),
-              pair("thigh", "hipFold"), pair("hand", "foot")]
+              pair("thigh", "hipFold"), pair("hand", "foot"), {"FormLock"}]
     lookup = np.array([[g.name in region for region in groups] for g in obj.vertex_groups], float)
     result = np.zeros((len(obj.data.vertices), len(groups)))
     for v in obj.data.vertices:
@@ -227,7 +230,7 @@ def measure(rig):
         roles.append(role)
 
     p = np.concatenate(points)
-    skull, arms, legs, _ = np.concatenate(weights).T
+    skull, arms, legs = np.concatenate(weights).T[:3]
     role = np.concatenate(roles)
     head = skull > .5
     face = head & ((role < 4) | (role >= 5))
